@@ -1,0 +1,14 @@
+groups:
+  - name: sre-training-demo
+    interval: 5s
+    rules:
+      - alert: SREDemoSlowStep
+        expr: |
+          (max by(cluster_id, namespace, run_id) (sre_training_step_duration_seconds) > 0.65)
+          and on(cluster_id, namespace, run_id)
+          (time() - max by(cluster_id, namespace, run_id) (sre_training_last_step_timestamp_seconds) < 12)
+        for: 10s
+        labels:
+          severity: warning
+        annotations:
+          summary: CPU demo training Step is slow

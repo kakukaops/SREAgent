@@ -1,0 +1,3 @@
+.sre-demo/
+__pycache__/
+*.sqlite3

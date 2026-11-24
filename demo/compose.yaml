@@ -1,0 +1,47 @@
+services:
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.15.5
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: 'false'
+      ES_JAVA_OPTS: -Xms512m -Xmx512m
+    ports:
+      - "127.0.0.1:19200:9200"
+    volumes:
+      - elastic-data:/usr/share/elasticsearch/data
+
+  prometheus:
+    image: prom/prometheus:v3.2.1
+    network_mode: host
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--web.listen-address=127.0.0.1:19090", "--storage.tsdb.path=/prometheus"]
+    volumes:
+      - ./prometheus.yaml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+
+  metrics:
+    image: python:3.12.9-slim
+    network_mode: host
+    command: ["python", "-m", "http.server", "--bind", "127.0.0.1", "--directory", "/metrics", "18088"]
+    volumes:
+      - ${SRE_DEMO_STATE:?set SRE_DEMO_STATE}/metrics:/metrics:ro
+
+  redis:
+    image: redis:7.4.2-alpine
+    ports:
+      - "127.0.0.1:16379:6379"
+
+  nightingale:
+    profiles: ["assistant"]
+    image: flashcatcloud/nightingale:9.3.0
+    network_mode: host
+    command: ["/sre-demo/n9e", "-configs", "/sre-demo/nightingale-etc"]
+    volumes:
+      - ${SRE_DEMO_STATE:?set SRE_DEMO_STATE}:/sre-demo
+    environment:
+      SRE_TOOLS_URL: http://127.0.0.1:8086
+      SRE_TOOLS_TOKEN: ${SRE_TOOLS_TOKEN:-}
+      SRE_TOOLS_USERS: ${SRE_TOOLS_USERS:-root}
+
+volumes:
+  elastic-data:
+  prometheus-data:
