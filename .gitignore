@@ -1,3 +1,5 @@
 .sre-demo/
 __pycache__/
 *.sqlite3
+
+/客户汇报/
