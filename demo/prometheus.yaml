@@ -10,3 +10,13 @@ scrape_configs:
     fallback_scrape_protocol: PrometheusText0.0.4
     static_configs:
       - targets: ["127.0.0.1:18088"]
+  - job_name: sre-demo-a5
+    metrics_path: /a5
+    fallback_scrape_protocol: PrometheusText0.0.4
+    static_configs:
+      - targets: ["127.0.0.1:18088"]
+  - job_name: sre-demo-topology
+    metrics_path: /topology
+    fallback_scrape_protocol: PrometheusText0.0.4
+    static_configs:
+      - targets: ["127.0.0.1:18088"]

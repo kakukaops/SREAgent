@@ -13,10 +13,12 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 if __package__:
+    from .profile_analysis import ProfileAnalysis
     from .training_profile import read_profile
     from .clusterops import ClusterOps
     from .mindcluster import RESOURCES, ranktable_candidates
 else:
+    from profile_analysis import ProfileAnalysis
     from training_profile import read_profile
     from clusterops import ClusterOps
     from mindcluster import RESOURCES, ranktable_candidates
@@ -40,6 +42,7 @@ class Tools:
         self.namespace = namespace
         self.job_kind = job_kind
         self.clusterops = clusterops
+        self.profile_analysis = ProfileAnalysis()
         with self.connect() as db:
             db.execute("""CREATE TABLE IF NOT EXISTS task (
                 id TEXT PRIMARY KEY, job_uid TEXT, pod_uid TEXT, created REAL,
@@ -111,13 +114,21 @@ class Tools:
                 "job_uid": uid, "job_status": job.get("status", {}), "pods": pods}
 
     def call(self, tool, args):
-        if tool == "get_training_profile":
+        if tool == "get_profile_analysis":
+            task_id = args.get("task_id")
+            if not isinstance(task_id, str) or not TASK_ID.fullmatch(task_id):
+                raise ToolError(400, "invalid task_id")
+            return self.profile_analysis.get(task_id)
+        if tool in {"get_training_profile", "analyze_training_profile"}:
             try:
+                if tool == "analyze_training_profile":
+                    return self.profile_analysis.submit(args, self.namespace)
                 return read_profile(os.getenv("SRE_PROFILE_ROOT"), self.namespace, args)
             except PermissionError as error:
                 raise ToolError(403, str(error)) from error
             except ValueError as error:
                 raise ToolError(400, str(error)) from error
+
         if tool == "get_faultdiag_result":
             task_id = args.get("task_id")
             if not isinstance(task_id, str) or not TASK_ID.fullmatch(task_id):
@@ -249,7 +260,8 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
-    with ThreadingHTTPServer((os.getenv("SRE_TOOLS_BIND", "127.0.0.1"), 8086), Handler) as server:
+    address = (os.getenv("SRE_TOOLS_BIND", "127.0.0.1"), int(os.getenv("SRE_TOOLS_PORT", "8086")))
+    with ThreadingHTTPServer(address, Handler) as server:
         server.token = os.environ["SRE_TOOLS_TOKEN"]
         if not server.token:
             raise ValueError("set SRE_TOOLS_TOKEN")

@@ -106,3 +106,76 @@ KUBECONFIG="$SRE_ADMIN_CONFIG" python -m demo.slow_demo --state "$SRE_DEMO_STATE
 慢 Step 告警提交的请求携带事件上下文并指定使用 [training-slow-step Skill](demo/skills/training-slow-step/SKILL.md)。
 运行中可查看状态目录的 `<run_id>-result.json`，其中记录告警、会话、调查状态和恢复，调查成功后可按其中的报告文件名回查结论。
 已有昇腾 Profile 时，可在启动工具服务的环境设置 `SRE_PROFILE_ROOT`。登记格式、归因边界和验收场景见[训练接入规范](./reports/训练指标与日志接入规范.md#慢-step-skill-与-profile-取证)。
+
+## A5 SuperPod 设备故障演练
+
+在独立的 `kind-sreagent-npu-sim` 集群安装 KWOK 和 [MindCluster Simulator](https://gitcode.com/dongpeng18/mindcluster-simulator)。使用上游 `a5x8_superpod` 模板创建一个 SuperPod，试点可设为两个机柜。演练固定使用 `kwok-node-a5x8-superpod-0-0-0` 的 `Ascend910-0`。
+
+在仿真集群应用 `demo/rbac.yaml`，并将 `kube-system` 中该节点对应的 `mindx-dl-deviceinfo-kwok-node-a5x8-superpod-0-0-0` ConfigMap 的 `get` 权限单独授予 `sre-demo:sre-reader`。管理 kubeconfig 用于创建仿真 Job 及注入和恢复。只读 kubeconfig 用于采证。准备现有夜莺、Prometheus、Elasticsearch、指标文件服务及支持工具调用的模型。重载 Prometheus 配置以启用 `/a5` 抓取项。
+
+```bash
+python -m demo.a5_demo --state "$SRE_DEMO_STATE" \
+  --admin /path/to/simulator-admin.kubeconfig \
+  --reader /path/to/simulator-reader.kubeconfig \
+  --simulator /path/to/mindcluster-simulator
+```
+
+脚本采集健康、故障、恢复快照，向 Prometheus 暴露故障状态，并把设备字段及 Pod 分配注解写入 Elasticsearch。夜莺告警产生后由演练脚本发起一次调查。验收要求恢复的告警指纹一致，模型实际调用工具并引用匹配的设备和故障码。记录和报告保存在状态目录。该流程验证的是仿真设备故障调查，训练 Pod 和设备分配均由模拟环境提供。
+
+## 离线昇腾 Profile 调查
+
+保留官方样例或现场采集包的原始文件。解压后，将包含各 rank 的
+`ascend_pytorch_profiler_*.db` 和同目录 `analysis.db` 的根目录登记到 Profile 注册目录。
+
+```bash
+python -m demo.import_training_profile \
+  --capture /path/to/extracted-capture --registry "$SRE_DEMO_STATE/profiles" \
+  --cluster-id public-replay --namespace sre-demo --run-id msinsight-system \
+  --attempt-id sample-1 --step-id 2 --trace-ref multi-node-14-15.zip
+```
+
+以 `SRE_PROFILE_ROOT="$SRE_DEMO_STATE/profiles"` 启动 SRE 工具服务，
+并使用包含当前 Go 工具适配器的夜莺版本。在夜莺中请求调用 `get_training_profile`，
+传入与登记一致的五个身份字段。工具直接返回原始 SQLite 表提取的摘要与文件引用。
+摘要包含各 rank 的 Step 窗口、设备、阶段汇总、首个通信操作和按 Step 窗口分组的操作数、等待样本数及累计时间。总时长可能包含重叠；传输时长依现场工具的字段口径另行取证。
+报告应区分观测到的时间差与因果判断，并说明通信组覆盖和时钟对齐情况。
+[慢 Step Skill](demo/skills/training-slow-step/SKILL.md) 也可直接接收离线样例身份，先做逐 rank 摘要对照，再按需进入专项分析。
+
+### MindStudio Profiler Agent 异步分析
+
+可选启用单实例的深度分析工具。为工具服务配置：
+
+- `SRE_MSAGENT_EXECUTABLE` 指向已验证可运行的 `msagent`，并给该服务配置独立的 `MSAGENT_HOME` 和可访问的模型。
+- `SRE_MSAGENT_CAPTURE_ROOT` 指向运维登记的只读原始制品目录。布置为 `<cluster_id>/<namespace>/<run_id>/<attempt_id>/`，并用前述导入命令登记对应 Step。
+- `SRE_MSAGENT_RESULT_ROOT` 指向工具服务可写的结果目录。以任务 ID 建子目录，存放 `report.md`、`trace.jsonl` 和 `profiler.log`。分析超时默认 240 秒，可用 `SRE_MSAGENT_TIMEOUT` 调整。
+
+`analyze_training_profile` 接收和摘要工具相同的五个身份字段并返回任务 ID。
+`get_profile_analysis` 接收任务 ID，返回运行状态或结果。已查询并在返回报告中出现的 rank 计为覆盖，缺少预期 rank 时返回 `partial`，并保留报告和缺失列表。该检查用于筛查漏 rank，仍需复核逐 rank 数值和 Step。每实例同时运行一个任务。
+任务查询状态在内存中保存，服务重启后可在结果目录回查已产生的文件。部署时用独立服务身份，
+只挂载授权的制品目录、运行配置和可写的任务目录。
+
+## SuperPod 拓扑调度 PoC
+
+在独立 kind 集群 `sreagent-topology-poc` 运行真实 Volcano v1.13.0
+scheduler 和 controller manager，启用 `network-topology-aware` 插件。
+将这些控制器固定到真实 kubelet 节点。在 KWOK 中用 MindCluster Simulator 的
+`a5x8_superpod` 模板各取一个机柜节点
+`kwok-node-a5x8-superpod-0-0-0` 和 `kwok-node-a5x8-superpod-0-1-0`。
+使用 [Volcano 安装清单](https://raw.githubusercontent.com/volcano-sh/volcano/v1.13.0/installer/volcano-development.yaml)
+及 [openFuyao 的 SuperPod/HyperNode 对象约定](https://docs.openfuyao.cn/zh/docs/v26.09/user_guide/superpod_user_guide.html)。
+PoC 手工配置 HyperNode，使用 Volcano 调度证据。
+
+重载 Prometheus 以抓取 `/topology`。沿用本地夜莺、Elasticsearch 和模型配置。
+在尚未建立父 HyperNode 的实验集群上运行：
+
+```bash
+python -m demo.topology_demo --state "$SRE_DEMO_STATE" \
+  --admin /path/to/topology-poc-admin.kubeconfig
+```
+
+两个 Worker 每个请求 6 张虚拟卡。集群中两个机柜各有 8 张，单个机柜无法满足
+整个 PodGroup。脚本保存真实 Job、PodGroup、HyperNode、节点分配量和 Events 快照。
+夜莺告警触发后，脚本创建调查会话，然后增加覆盖两个机柜的 Tier 2 HyperNode。
+验收检查原 Job UID 下的两个 Pod 被绑定到不同节点，同一指纹恢复，且报告引用
+调度器的实际证据。快照和报告保存在状态目录，实验保留恢复后的拓扑。
+在新的隔离集群可重新运行完整演练。

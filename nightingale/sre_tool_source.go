@@ -46,6 +46,13 @@ func SREToolSources(_ *models.AIAgent, user *models.User) []aiagent.ToolSource {
 
 func (*sreToolSource) DiscoverTools(_ context.Context) ([]aiagent.AgentTool, error) {
 	job := aiagent.ToolParameter{Name: "job_name", Type: "string", Required: true, Description: "Training job name in the configured namespace"}
+	profile := []aiagent.ToolParameter{
+		{Name: "cluster_id", Type: "string", Required: true},
+		{Name: "namespace", Type: "string", Required: true},
+		{Name: "run_id", Type: "string", Required: true},
+		{Name: "attempt_id", Type: "string", Required: true},
+		{Name: "step_id", Type: "string", Required: true, Description: "Step number in decimal"},
+	}
 	return []aiagent.AgentTool{
 		{Name: "get_training_context", Description: "Read Job, owned Pods, their execution attempts and failure evidence from Kubernetes.", Parameters: []aiagent.ToolParameter{job}},
 		{Name: "query_k8s", Description: "Read Kubernetes events for the Job and its Pods.", Parameters: []aiagent.ToolParameter{job}},
@@ -55,12 +62,10 @@ func (*sreToolSource) DiscoverTools(_ context.Context) ([]aiagent.AgentTool, err
 		{Name: "get_faultdiag_result", Description: "Read diagnostic task status, source and coverage. Repeat after other queries if still running.", Parameters: []aiagent.ToolParameter{
 			{Name: "task_id", Type: "string", Required: true},
 		}},
-		{Name: "get_training_profile", Description: "Read a registered profile summary for an exact training Step. This tool does not start profiling.", Parameters: []aiagent.ToolParameter{
-			{Name: "cluster_id", Type: "string", Required: true},
-			{Name: "namespace", Type: "string", Required: true},
-			{Name: "run_id", Type: "string", Required: true},
-			{Name: "attempt_id", Type: "string", Required: true},
-			{Name: "step_id", Type: "string", Required: true, Description: "Step number in decimal"},
+		{Name: "get_training_profile", Description: "Read a registered profile summary for an exact training Step. This tool does not start profiling.", Parameters: profile},
+		{Name: "analyze_training_profile", Description: "Start asynchronous offline analysis of a registered capture by MindStudio Profiler. Save the returned task_id and check get_profile_analysis later.", Parameters: profile},
+		{Name: "get_profile_analysis", Description: "Read status or report for a MindStudio Profiler task.", Parameters: []aiagent.ToolParameter{
+			{Name: "task_id", Type: "string", Required: true},
 		}},
 	}, nil
 }

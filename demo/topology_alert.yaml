@@ -1,0 +1,11 @@
+groups:
+  - name: sre-topology-poc
+    interval: 5s
+    rules:
+      - alert: SREDemoTopologyPending
+        expr: sre_topology_job_pending > 0 and (time() - sre_topology_snapshot_timestamp_seconds < 120)
+        for: 10s
+        labels:
+          severity: warning
+        annotations:
+          summary: Volcano job remains unscheduled in topology drill

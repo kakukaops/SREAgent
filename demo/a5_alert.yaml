@@ -1,0 +1,11 @@
+groups:
+  - name: sre-a5-simulator
+    interval: 5s
+    rules:
+      - alert: SREDemoA5NPUFault
+        expr: sre_simulated_npu_fault > 0 and (time() - sre_simulated_npu_snapshot_timestamp_seconds < 90)
+        for: 60s
+        labels:
+          severity: warning
+        annotations:
+          summary: Simulated A5 NPU fault

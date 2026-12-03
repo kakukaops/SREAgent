@@ -33,18 +33,18 @@ def get(path, token):
     return reply.get("dat", reply.get("data", reply))
 
 
-def provision(token, group):
+def provision(token, group, rule_name=RULE, rule_file=None):
     path = f"/busi-group/{group}/alert-rules"
     existing = get(path, token)
     if isinstance(existing, dict):
         existing = existing["list"]
     for rule in existing:
-        if rule["name"] == RULE:
+        if rule["name"] == rule_name:
             if rule.get("disabled"):
-                raise RuntimeError(f"existing demo rule {RULE} is disabled")
+                raise RuntimeError(f"existing demo rule {rule_name} is disabled")
             return rule["id"]
     data = request(path + "/import-prom-rule", {
-        "payload": Path(__file__).with_name("slow_alert.yaml").read_text(),
+        "payload": (rule_file or Path(__file__).with_name("slow_alert.yaml")).read_text(),
         "datasource_queries": [{"match_type": 0, "op": "in", "values": ["sre-demo-prometheus"]}],
         "disabled": 0,
     }, token)
@@ -53,7 +53,7 @@ def provision(token, group):
     existing = get(path, token)
     if isinstance(existing, dict):
         existing = existing["list"]
-    return next(rule["id"] for rule in existing if rule["name"] == RULE)
+    return next(rule["id"] for rule in existing if rule["name"] == rule_name)
 
 
 def get_event(token, path, rule, run_id):

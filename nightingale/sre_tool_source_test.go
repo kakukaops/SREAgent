@@ -32,7 +32,7 @@ func TestSREToolSources(t *testing.T) {
 	}
 	ctx := context.Background()
 	tools, err := sources[0].DiscoverTools(ctx)
-	if err != nil || len(tools) != 5 {
+	if err != nil || len(tools) != 7 {
 		t.Fatalf("discover tools: %v, error: %v", tools, err)
 	}
 	result, err := sources[0].CallTool(ctx, &tools[0], map[string]interface{}{"job_name": "demo-train"})

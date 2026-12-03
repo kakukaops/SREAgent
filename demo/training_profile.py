@@ -8,7 +8,7 @@ IDENTIFIER = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9_.:-]{0,127}")
 MAX_BYTES = 200 * 1024
 
 
-def read_profile(root, namespace, args):
+def profile_identity(args):
     identity = {key: args.get(key) for key in IDENTITY}
     for key in IDENTITY[:-1]:
         if not isinstance(identity[key], str) or not IDENTIFIER.fullmatch(identity[key]):
@@ -16,6 +16,12 @@ def read_profile(root, namespace, args):
     step = identity["step_id"]
     if not isinstance(step, str) or not re.fullmatch(r"0|[1-9][0-9]{0,17}", step):
         raise ValueError("invalid step_id")
+    return identity
+
+
+def read_profile(root, namespace, args):
+    identity = profile_identity(args)
+    step = identity["step_id"]
     if namespace != identity["namespace"]:
         raise PermissionError("profile namespace is outside tool scope")
 
