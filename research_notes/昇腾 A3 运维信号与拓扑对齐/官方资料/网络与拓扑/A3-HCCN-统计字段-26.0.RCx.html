@@ -1,0 +1,477 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="search_title" content=""></head><body><a name="ZH-CN_TOPIC_0000002516263058"></a><a name="ZH-CN_TOPIC_0000002516263058"></a>
+
+<h1 class="topictitle1">获取统计信息</h1>
+<div id="body1572837822109"><div class="section" id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000001405357256_zh-cn_topic_0202182592_section2083668161015"><h4 class="sectiontitle">命令格式</h4><p id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000001405357256_zh-cn_topic_0202182592_p89491041983"><strong id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000001405357256_zh-cn_topic_0202182592_b718224317812">hccn_tool [-i %d] -stat -g</strong></p>
+</div>
+<div class="section" id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000001405357256_zh-cn_topic_0202182592_section1383319120101"><h4 class="sectiontitle">功能说明</h4><p id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000001405357256_zh-cn_topic_0202182592_p19632519181016">获取统计信息。</p>
+</div>
+<div class="section" id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000001405357256_zh-cn_topic_0202182592_section10465854096"><h4 class="sectiontitle">参数说明</h4>
+<div class="tablenoborder"><table cellpadding="4" cellspacing="0" summary="" id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000001405357256_zh-cn_topic_0202182592_table827101275518" frame="border" border="1" rules="all"><thead align="left"><tr id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000001405357256_zh-cn_topic_0202182592_row429121265517"><th align="left" class="cellrowborder" valign="top" width="39.129999999999995%" id="mcps1.3.3.2.1.3.1.1"><p id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000001405357256_zh-cn_topic_0202182592_p1329121214558">参数</p>
+</th>
+<th align="left" class="cellrowborder" valign="top" width="60.870000000000005%" id="mcps1.3.3.2.1.3.1.2"><p id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000001405357256_zh-cn_topic_0202182592_p83121275519">说明</p>
+</th>
+</tr>
+</thead>
+<tbody><tr id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000001405357256_zh-cn_topic_0202182592_row1131131265511"><td class="cellrowborder" valign="top" width="39.129999999999995%" headers="mcps1.3.3.2.1.3.1.1 "><p id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000001405357256_zh-cn_topic_0202182592_p91902281586">-i</p>
+</td>
+<td class="cellrowborder" valign="top" width="60.870000000000005%" headers="mcps1.3.3.2.1.3.1.2 "><p id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_p4599195692713">指定芯片物理ID，<span id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_zh-cn_topic_0000002098923189_text7105722145217"><span id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_text756482817292">Atlas 9000 A3 SuperPoD 集群算力系统</span></span>的取值范围：0~7，<span id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_zh-cn_topic_0000002098923189_text15292194825214"><span id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_text1245111533019">Atlas 900 A3 SuperPoD 超节点</span></span>、<span id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_text11907021193516">Atlas 800T A3 超节点</span>、<span id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_ph1186712212232">Atlas 800I A3 系列硬件产品</span>、<span id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_ph10867192112311">A200T A3 Box8 系列硬件产品</span>的取值范围：0~15。</p>
+</td>
+</tr>
+<tr id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000001405357256_zh-cn_topic_0202182592_row191899195459"><td class="cellrowborder" valign="top" width="39.129999999999995%" headers="mcps1.3.3.2.1.3.1.1 "><p id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000001405357256_zh-cn_topic_0202182592_p3926154615715">-stat</p>
+</td>
+<td class="cellrowborder" valign="top" width="60.870000000000005%" headers="mcps1.3.3.2.1.3.1.2 "><p id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000001405357256_zh-cn_topic_0202182592_p1068194815710">指定统计属性。</p>
+</td>
+</tr>
+<tr id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000001405357256_zh-cn_topic_0202182592_row75804131382"><td class="cellrowborder" valign="top" width="39.129999999999995%" headers="mcps1.3.3.2.1.3.1.1 "><p id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000001405357256_zh-cn_topic_0202182592_p658041310814">-g</p>
+</td>
+<td class="cellrowborder" valign="top" width="60.870000000000005%" headers="mcps1.3.3.2.1.3.1.2 "><p id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000001405357256_zh-cn_topic_0202182592_p1251919431881">获取属性。</p>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+<div class="section" id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000001264536697_zh-cn_topic_0000001117437350_section2106140121613"><h4 class="sectiontitle">使用指南</h4><ul id="ZH-CN_TOPIC_0000002516263058__ul1754185223715"><li id="ZH-CN_TOPIC_0000002516263058__li954165263718">roce_unexpected_ack_num、roce_out_of_order_num、roce_verification_err_num、roce_qp_status_err_num这四个报文数是通过软件统计的，可能会比实际异常报文数量少。</li><li id="ZH-CN_TOPIC_0000002516263058__li564966311">当执行<a href="a3hccntoolrcx-045.html">RoCE带宽时延测试</a>命令设置包大小（-s参数）较大，打流测试时长（-D参数）较小，打流结束时RoCE还在收发包，会导致收发方向存在包异常情况，执行当前的获取统计信息命令<span style="color:#252B3A;">查看到回显中的“roce_rx_err_pkt_num”</span>值为非0。</li><li id="ZH-CN_TOPIC_0000002516263058__li9170757143216">执行<a href="a3hccntoolrcx-092.html">Shut down网口</a>命令使网口link状态为down后，使用该命令查询nic_tx_all_pkg_num、nic_tx_all_oct_num、nic_rx_all_pkg_num和nic_rx_all_oct_num数据返回值会为0。此时可执行<a href="a3hccntoolrcx-117.html">Link up网口</a>命令使网口link状态为up后，恢复正常数据值的查询。</li></ul>
+
+<div class="tablenoborder"><table cellpadding="4" cellspacing="0" summary="" id="ZH-CN_TOPIC_0000002516263058__table17481317184015" frame="border" border="1" rules="all"><caption><b>表1 </b><span id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_ph2240141262612">不同部署场景下的支持情况</span></caption><thead align="left"><tr id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_zh-cn_topic_0000002062844850_row5420336204112"><th align="left" class="cellrowborder" rowspan="2" valign="top" id="mcps1.3.4.3.2.9.1.1"><p id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_zh-cn_topic_0000002062844850_p44201360411">硬件型号/场景</p>
+</th>
+<th align="left" class="cellrowborder" colspan="2" valign="top" id="mcps1.3.4.3.2.9.1.2"><p id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_zh-cn_topic_0000002062844850_p75637171408">物理机场景（裸机）</p>
+</th>
+<th align="left" class="cellrowborder" valign="top" id="mcps1.3.4.3.2.9.1.3"><p id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_p187611624184817">物理机+特权容器场景</p>
+</th>
+<th align="left" class="cellrowborder" valign="top" id="mcps1.3.4.3.2.9.1.4"><p id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_p2761324104819">物理机+普通容器场景</p>
+</th>
+<th align="left" class="cellrowborder" valign="top" id="mcps1.3.4.3.2.9.1.5"><p id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_p1476142414488">直通虚拟机场景</p>
+</th>
+<th align="left" class="cellrowborder" valign="top" id="mcps1.3.4.3.2.9.1.6"><p id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_p7761524164817">直通虚拟机+特权容器场景</p>
+</th>
+<th align="left" class="cellrowborder" valign="top" id="mcps1.3.4.3.2.9.1.7"><p id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_p5761142419484">直通虚拟机+普通容器场景</p>
+</th>
+</tr>
+<tr id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_zh-cn_topic_0000002062844850_row14266172713411"><th align="left" class="cellrowborder" valign="top" id="mcps1.3.4.3.2.9.2.1"><p id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_zh-cn_topic_0000002062844850_p15564417174012">root用户</p>
+</th>
+<th align="left" class="cellrowborder" valign="top" id="mcps1.3.4.3.2.9.2.2"><p id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_zh-cn_topic_0000002062844850_p14564617114019">运行用户组（非root用户）</p>
+</th>
+<th align="left" class="cellrowborder" valign="top" id="mcps1.3.4.3.2.9.2.3"><p id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_p576152444819">root用户</p>
+</th>
+<th align="left" class="cellrowborder" valign="top" id="mcps1.3.4.3.2.9.2.4"><p id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_p67611424144816">root用户</p>
+</th>
+<th align="left" class="cellrowborder" valign="top" id="mcps1.3.4.3.2.9.2.5"><p id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_p776152411481">root用户</p>
+</th>
+<th align="left" class="cellrowborder" valign="top" id="mcps1.3.4.3.2.9.2.6"><p id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_p1376142411481">root用户</p>
+</th>
+<th align="left" class="cellrowborder" valign="top" id="mcps1.3.4.3.2.9.2.7"><p id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_p676192444812">root用户</p>
+</th>
+</tr>
+</thead>
+<tbody><tr id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_zh-cn_topic_0000002062844850_row185641517124016"><td class="cellrowborder" valign="top" width="12.5%" headers="mcps1.3.4.3.2.9.1.1 mcps1.3.4.3.2.9.2.1 "><p id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_zh-cn_topic_0000002062844850_p1856441714010"><span id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_zh-cn_topic_0000002062844850_text16810221379"><span id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_text473973315305">Atlas 9000 A3 SuperPoD 集群算力系统</span></span></p>
+</td>
+<td class="cellrowborder" valign="top" width="12.5%" headers="mcps1.3.4.3.2.9.1.2 mcps1.3.4.3.2.9.2.2 "><p id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_p13270131794814">Y</p>
+</td>
+<td class="cellrowborder" valign="top" width="12.5%" headers="mcps1.3.4.3.2.9.1.2 mcps1.3.4.3.2.9.2.3 "><p id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_p6270317174815">Y</p>
+</td>
+<td class="cellrowborder" valign="top" width="12.5%" headers="mcps1.3.4.3.2.9.1.3 mcps1.3.4.3.2.9.2.4 "><p id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_p1627001710483">Y</p>
+</td>
+<td class="cellrowborder" valign="top" width="12.5%" headers="mcps1.3.4.3.2.9.1.4 mcps1.3.4.3.2.9.2.5 "><p id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_p18270181716483">Y</p>
+</td>
+<td class="cellrowborder" valign="top" width="12.5%" headers="mcps1.3.4.3.2.9.1.5 mcps1.3.4.3.2.9.2.6 "><p id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_p347291875710">NA</p>
+</td>
+<td class="cellrowborder" valign="top" width="12.5%" headers="mcps1.3.4.3.2.9.1.6 mcps1.3.4.3.2.9.2.7 "><p id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_p134759184575">NA</p>
+</td>
+<td class="cellrowborder" valign="top" width="12.5%" headers="mcps1.3.4.3.2.9.1.7 "><p id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_p1477718155715">NA</p>
+</td>
+</tr>
+<tr id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_zh-cn_topic_0000002062844850_row11566201712405"><td class="cellrowborder" valign="top" width="12.5%" headers="mcps1.3.4.3.2.9.1.1 mcps1.3.4.3.2.9.2.1 "><p id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_zh-cn_topic_0000002062844850_p856611714408"><span id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_zh-cn_topic_0000002062844850_text2814916203719"><span id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_text619544014307">Atlas 900 A3 SuperPoD 超节点</span></span></p>
+</td>
+<td class="cellrowborder" valign="top" width="12.5%" headers="mcps1.3.4.3.2.9.1.2 mcps1.3.4.3.2.9.2.2 "><p id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_p1527041764814">Y</p>
+</td>
+<td class="cellrowborder" valign="top" width="12.5%" headers="mcps1.3.4.3.2.9.1.2 mcps1.3.4.3.2.9.2.3 "><p id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_p16270111711484">Y</p>
+</td>
+<td class="cellrowborder" valign="top" width="12.5%" headers="mcps1.3.4.3.2.9.1.3 mcps1.3.4.3.2.9.2.4 "><p id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_p15270161713481">Y</p>
+</td>
+<td class="cellrowborder" valign="top" width="12.5%" headers="mcps1.3.4.3.2.9.1.4 mcps1.3.4.3.2.9.2.5 "><p id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_p19270151715487">Y</p>
+</td>
+<td class="cellrowborder" valign="top" width="12.5%" headers="mcps1.3.4.3.2.9.1.5 mcps1.3.4.3.2.9.2.6 "><p id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_p02701017184820">Y</p>
+</td>
+<td class="cellrowborder" valign="top" width="12.5%" headers="mcps1.3.4.3.2.9.1.6 mcps1.3.4.3.2.9.2.7 "><p id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_p1027081713485">Y</p>
+</td>
+<td class="cellrowborder" valign="top" width="12.5%" headers="mcps1.3.4.3.2.9.1.7 "><p id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_p1427091719486">Y</p>
+</td>
+</tr>
+<tr id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_row93811226103510"><td class="cellrowborder" valign="top" width="12.5%" headers="mcps1.3.4.3.2.9.1.1 mcps1.3.4.3.2.9.2.1 "><p id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_p1338192616358"><span id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_text9954942101813">Atlas 800T A3 超节点</span></p>
+</td>
+<td class="cellrowborder" valign="top" width="12.5%" headers="mcps1.3.4.3.2.9.1.2 mcps1.3.4.3.2.9.2.2 "><p id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_p82701917154819">Y</p>
+</td>
+<td class="cellrowborder" valign="top" width="12.5%" headers="mcps1.3.4.3.2.9.1.2 mcps1.3.4.3.2.9.2.3 "><p id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_p10270217154817">Y</p>
+</td>
+<td class="cellrowborder" valign="top" width="12.5%" headers="mcps1.3.4.3.2.9.1.3 mcps1.3.4.3.2.9.2.4 "><p id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_p10270171718483">Y</p>
+</td>
+<td class="cellrowborder" valign="top" width="12.5%" headers="mcps1.3.4.3.2.9.1.4 mcps1.3.4.3.2.9.2.5 "><p id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_p227018175480">Y</p>
+</td>
+<td class="cellrowborder" valign="top" width="12.5%" headers="mcps1.3.4.3.2.9.1.5 mcps1.3.4.3.2.9.2.6 "><p id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_p923661924319">NA</p>
+</td>
+<td class="cellrowborder" valign="top" width="12.5%" headers="mcps1.3.4.3.2.9.1.6 mcps1.3.4.3.2.9.2.7 "><p id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_p2241131912438">NA</p>
+</td>
+<td class="cellrowborder" valign="top" width="12.5%" headers="mcps1.3.4.3.2.9.1.7 "><p id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_p52446191438">NA</p>
+</td>
+</tr>
+<tr id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_row183811626163510"><td class="cellrowborder" valign="top" width="12.5%" headers="mcps1.3.4.3.2.9.1.1 mcps1.3.4.3.2.9.2.1 "><p id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_p3381926193517"><span id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_ph4351249111612">Atlas 800I A3 系列硬件产品</span></p>
+</td>
+<td class="cellrowborder" valign="top" width="12.5%" headers="mcps1.3.4.3.2.9.1.2 mcps1.3.4.3.2.9.2.2 "><p id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_p2270181713483">Y</p>
+</td>
+<td class="cellrowborder" valign="top" width="12.5%" headers="mcps1.3.4.3.2.9.1.2 mcps1.3.4.3.2.9.2.3 "><p id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_p1627019179482">Y</p>
+</td>
+<td class="cellrowborder" valign="top" width="12.5%" headers="mcps1.3.4.3.2.9.1.3 mcps1.3.4.3.2.9.2.4 "><p id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_p17270141719483">Y</p>
+</td>
+<td class="cellrowborder" valign="top" width="12.5%" headers="mcps1.3.4.3.2.9.1.4 mcps1.3.4.3.2.9.2.5 "><p id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_p1727118175484">Y</p>
+</td>
+<td class="cellrowborder" valign="top" width="12.5%" headers="mcps1.3.4.3.2.9.1.5 mcps1.3.4.3.2.9.2.6 "><p id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_p324531994311">NA</p>
+</td>
+<td class="cellrowborder" valign="top" width="12.5%" headers="mcps1.3.4.3.2.9.1.6 mcps1.3.4.3.2.9.2.7 "><p id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_p12247319124318">NA</p>
+</td>
+<td class="cellrowborder" valign="top" width="12.5%" headers="mcps1.3.4.3.2.9.1.7 "><p id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_p17251161914320">NA</p>
+</td>
+</tr>
+<tr id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_row791614315358"><td class="cellrowborder" valign="top" width="12.5%" headers="mcps1.3.4.3.2.9.1.1 mcps1.3.4.3.2.9.2.1 "><p id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_p1056985803616"><span id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_ph744922011618">A200T A3 Box8 系列硬件产品</span></p>
+</td>
+<td class="cellrowborder" valign="top" width="12.5%" headers="mcps1.3.4.3.2.9.1.2 mcps1.3.4.3.2.9.2.2 "><p id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_p327118172487">Y</p>
+</td>
+<td class="cellrowborder" valign="top" width="12.5%" headers="mcps1.3.4.3.2.9.1.2 mcps1.3.4.3.2.9.2.3 "><p id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_p132715177488">Y</p>
+</td>
+<td class="cellrowborder" valign="top" width="12.5%" headers="mcps1.3.4.3.2.9.1.3 mcps1.3.4.3.2.9.2.4 "><p id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_p15271217124819">Y</p>
+</td>
+<td class="cellrowborder" valign="top" width="12.5%" headers="mcps1.3.4.3.2.9.1.4 mcps1.3.4.3.2.9.2.5 "><p id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_p427110175483">Y</p>
+</td>
+<td class="cellrowborder" valign="top" width="12.5%" headers="mcps1.3.4.3.2.9.1.5 mcps1.3.4.3.2.9.2.6 "><p id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_p192718179483">Y</p>
+</td>
+<td class="cellrowborder" valign="top" width="12.5%" headers="mcps1.3.4.3.2.9.1.6 mcps1.3.4.3.2.9.2.7 "><p id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_p20271201794815">Y</p>
+</td>
+<td class="cellrowborder" valign="top" width="12.5%" headers="mcps1.3.4.3.2.9.1.7 "><p id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_p122712177481">Y</p>
+</td>
+</tr>
+<tr id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_row1090441572511"><td class="cellrowborder" colspan="8" valign="top" headers="mcps1.3.4.3.2.9.1.1 mcps1.3.4.3.2.9.1.2 mcps1.3.4.3.2.9.1.3 mcps1.3.4.3.2.9.1.4 mcps1.3.4.3.2.9.1.5 mcps1.3.4.3.2.9.1.6 mcps1.3.4.3.2.9.1.7 mcps1.3.4.3.2.9.2.1 mcps1.3.4.3.2.9.2.2 mcps1.3.4.3.2.9.2.3 mcps1.3.4.3.2.9.2.4 mcps1.3.4.3.2.9.2.5 mcps1.3.4.3.2.9.2.6 mcps1.3.4.3.2.9.2.7 "><p id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000002516263104_zh-cn_topic_0000002338979954_p12881158154715">注：Y表示支持；N表示不支持；NA表示不涉及，当前未规划此场景。</p>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+<div class="section" id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000001405357256_zh-cn_topic_0202182592_section1684018331898"><h4 class="sectiontitle">使用示例</h4><p id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000001405357256_zh-cn_topic_0202182592_p175785331599"><strong id="ZH-CN_TOPIC_0000002516263058__zh-cn_topic_0000001405357256_zh-cn_topic_0202182592_b32274598919">hccn_tool -i 0 -stat -g</strong></p>
+<p id="ZH-CN_TOPIC_0000002516263058__p0116155914325">获取芯片0的统计信息。</p>
+<pre class="screen" id="ZH-CN_TOPIC_0000002516263058__screen179503464332">packet statistics:
+mac_tx_mac_pause_num:0
+mac_rx_mac_pause_num:0
+mac_tx_pfc_pkt_num:0
+mac_tx_pfc_pri0_pkt_num:0
+mac_tx_pfc_pri1_pkt_num:0
+mac_tx_pfc_pri2_pkt_num:0
+mac_tx_pfc_pri3_pkt_num:0
+mac_tx_pfc_pri4_pkt_num:0
+mac_tx_pfc_pri5_pkt_num:0
+mac_tx_pfc_pri6_pkt_num:0
+mac_tx_pfc_pri7_pkt_num:0
+mac_rx_pfc_pkt_num:0
+mac_rx_pfc_pri0_pkt_num:0
+mac_rx_pfc_pri1_pkt_num:0
+mac_rx_pfc_pri2_pkt_num:0
+mac_rx_pfc_pri3_pkt_num:0
+mac_rx_pfc_pri4_pkt_num:0
+mac_rx_pfc_pri5_pkt_num:0
+mac_rx_pfc_pri6_pkt_num:0
+mac_rx_pfc_pri7_pkt_num:0
+mac_tx_total_pkt_num:0
+mac_tx_total_oct_num:0
+mac_tx_bad_pkt_num:0
+mac_tx_bad_oct_num:0
+mac_rx_total_pkt_num:0
+mac_rx_total_oct_num:0
+mac_rx_bad_pkt_num:0
+mac_rx_bad_oct_num:0
+mac_rx_fcs_err_pkt_num:0
+roce_rx_rc_pkt_num:0
+roce_rx_all_pkt_num:0
+roce_rx_err_pkt_num:0
+roce_tx_rc_pkt_num:0
+roce_tx_all_pkt_num:0
+roce_tx_err_pkt_num:0
+roce_cqe_num:0
+roce_rx_cnp_pkt_num:0
+roce_tx_cnp_pkt_num:0
+roce_unexpected_ack_num:0
+roce_out_of_order_num:0
+roce_verification_err_num:0
+roce_qp_status_err_num:0
+roce_new_pkt_rty_num:0
+roce_ecn_db_num:0
+nic_tx_all_pkg_num:0
+nic_tx_all_oct_num:0
+nic_rx_all_pkg_num:0
+nic_rx_all_oct_num:0</pre>
+</div>
+<div class="section" id="ZH-CN_TOPIC_0000002516263058__section238265593311"><h4 class="sectiontitle">输出说明</h4>
+<div class="tablenoborder"><table cellpadding="4" cellspacing="0" summary="" id="ZH-CN_TOPIC_0000002516263058__table87751549104814" frame="border" border="1" rules="all"><caption><b>表2 </b>打印信息说明</caption><thead align="left"><tr id="ZH-CN_TOPIC_0000002516263058__row10775194912489"><th align="left" class="cellrowborder" valign="top" width="39.09%" id="mcps1.3.6.2.2.3.1.1"><p id="ZH-CN_TOPIC_0000002516263058__p1377519494485">字段</p>
+</th>
+<th align="left" class="cellrowborder" valign="top" width="60.91%" id="mcps1.3.6.2.2.3.1.2"><p id="ZH-CN_TOPIC_0000002516263058__p4775149174815">说明</p>
+</th>
+</tr>
+</thead>
+<tbody><tr id="ZH-CN_TOPIC_0000002516263058__row177524912484"><td class="cellrowborder" valign="top" width="39.09%" headers="mcps1.3.6.2.2.3.1.1 "><p id="ZH-CN_TOPIC_0000002516263058__p5775134934812">mac_tx_mac_pause_num</p>
+</td>
+<td class="cellrowborder" valign="top" width="60.91%" headers="mcps1.3.6.2.2.3.1.2 "><p id="ZH-CN_TOPIC_0000002516263058__p87751549194813">MAC发送的pause帧总报文数。</p>
+</td>
+</tr>
+<tr id="ZH-CN_TOPIC_0000002516263058__row16775174924815"><td class="cellrowborder" valign="top" width="39.09%" headers="mcps1.3.6.2.2.3.1.1 "><p id="ZH-CN_TOPIC_0000002516263058__p12775149144819">mac_rx_mac_pause_num</p>
+</td>
+<td class="cellrowborder" valign="top" width="60.91%" headers="mcps1.3.6.2.2.3.1.2 "><p id="ZH-CN_TOPIC_0000002516263058__p87754497486">MAC接收的pause帧总报文数。</p>
+</td>
+</tr>
+<tr id="ZH-CN_TOPIC_0000002516263058__row677513494486"><td class="cellrowborder" valign="top" width="39.09%" headers="mcps1.3.6.2.2.3.1.1 "><p id="ZH-CN_TOPIC_0000002516263058__p147755491484">mac_tx_pfc_pkt_num</p>
+</td>
+<td class="cellrowborder" valign="top" width="60.91%" headers="mcps1.3.6.2.2.3.1.2 "><p id="ZH-CN_TOPIC_0000002516263058__p6775949174810">MAC发送的PFC帧总报文数。</p>
+</td>
+</tr>
+<tr id="ZH-CN_TOPIC_0000002516263058__row27759493489"><td class="cellrowborder" valign="top" width="39.09%" headers="mcps1.3.6.2.2.3.1.1 "><p id="ZH-CN_TOPIC_0000002516263058__p167761649194812">mac_tx_pfc_pri0_pkt_num</p>
+</td>
+<td class="cellrowborder" valign="top" width="60.91%" headers="mcps1.3.6.2.2.3.1.2 "><p id="ZH-CN_TOPIC_0000002516263058__p4776174984810">MAC 0号调度队列发送的PFC帧总报文数。</p>
+</td>
+</tr>
+<tr id="ZH-CN_TOPIC_0000002516263058__row57761549204818"><td class="cellrowborder" valign="top" width="39.09%" headers="mcps1.3.6.2.2.3.1.1 "><p id="ZH-CN_TOPIC_0000002516263058__p1377611499489">mac_tx_pfc_pri1_pkt_num</p>
+</td>
+<td class="cellrowborder" valign="top" width="60.91%" headers="mcps1.3.6.2.2.3.1.2 "><p id="ZH-CN_TOPIC_0000002516263058__p10776194918488">MAC 1号调度队列发送的PFC帧总报文数。</p>
+</td>
+</tr>
+<tr id="ZH-CN_TOPIC_0000002516263058__row477614912482"><td class="cellrowborder" valign="top" width="39.09%" headers="mcps1.3.6.2.2.3.1.1 "><p id="ZH-CN_TOPIC_0000002516263058__p1977634918484">mac_tx_pfc_pri2_pkt_num</p>
+</td>
+<td class="cellrowborder" valign="top" width="60.91%" headers="mcps1.3.6.2.2.3.1.2 "><p id="ZH-CN_TOPIC_0000002516263058__p57761449174812">MAC 2号调度队列发送的PFC帧总报文数。</p>
+</td>
+</tr>
+<tr id="ZH-CN_TOPIC_0000002516263058__row1477694913485"><td class="cellrowborder" valign="top" width="39.09%" headers="mcps1.3.6.2.2.3.1.1 "><p id="ZH-CN_TOPIC_0000002516263058__p87761349174811">mac_tx_pfc_pri3_pkt_num</p>
+</td>
+<td class="cellrowborder" valign="top" width="60.91%" headers="mcps1.3.6.2.2.3.1.2 "><p id="ZH-CN_TOPIC_0000002516263058__p1877694916481">MAC 3号调度队列发送的PFC帧总报文数。</p>
+</td>
+</tr>
+<tr id="ZH-CN_TOPIC_0000002516263058__row8776134904813"><td class="cellrowborder" valign="top" width="39.09%" headers="mcps1.3.6.2.2.3.1.1 "><p id="ZH-CN_TOPIC_0000002516263058__p677604924815">mac_tx_pfc_pri4_pkt_num</p>
+</td>
+<td class="cellrowborder" valign="top" width="60.91%" headers="mcps1.3.6.2.2.3.1.2 "><p id="ZH-CN_TOPIC_0000002516263058__p777611499484">MAC 4号调度队列发送的PFC帧总报文数。</p>
+</td>
+</tr>
+<tr id="ZH-CN_TOPIC_0000002516263058__row117761549144818"><td class="cellrowborder" valign="top" width="39.09%" headers="mcps1.3.6.2.2.3.1.1 "><p id="ZH-CN_TOPIC_0000002516263058__p11776174914820">mac_tx_pfc_pri5_pkt_num</p>
+</td>
+<td class="cellrowborder" valign="top" width="60.91%" headers="mcps1.3.6.2.2.3.1.2 "><p id="ZH-CN_TOPIC_0000002516263058__p2077610493487">MAC 5号调度队列发送的PFC帧总报文数。</p>
+</td>
+</tr>
+<tr id="ZH-CN_TOPIC_0000002516263058__row37765495481"><td class="cellrowborder" valign="top" width="39.09%" headers="mcps1.3.6.2.2.3.1.1 "><p id="ZH-CN_TOPIC_0000002516263058__p11776184917484">mac_tx_pfc_pri6_pkt_num</p>
+</td>
+<td class="cellrowborder" valign="top" width="60.91%" headers="mcps1.3.6.2.2.3.1.2 "><p id="ZH-CN_TOPIC_0000002516263058__p17776149184812">MAC 6号调度队列发送的PFC帧总报文数。</p>
+</td>
+</tr>
+<tr id="ZH-CN_TOPIC_0000002516263058__row37766497483"><td class="cellrowborder" valign="top" width="39.09%" headers="mcps1.3.6.2.2.3.1.1 "><p id="ZH-CN_TOPIC_0000002516263058__p117768495488">mac_tx_pfc_pri7_pkt_num</p>
+</td>
+<td class="cellrowborder" valign="top" width="60.91%" headers="mcps1.3.6.2.2.3.1.2 "><p id="ZH-CN_TOPIC_0000002516263058__p1577794919484">MAC 7号调度队列发送的PFC帧总报文数。</p>
+</td>
+</tr>
+<tr id="ZH-CN_TOPIC_0000002516263058__row577764964812"><td class="cellrowborder" valign="top" width="39.09%" headers="mcps1.3.6.2.2.3.1.1 "><p id="ZH-CN_TOPIC_0000002516263058__p147771849174811">mac_rx_pfc_pkt_num</p>
+</td>
+<td class="cellrowborder" valign="top" width="60.91%" headers="mcps1.3.6.2.2.3.1.2 "><p id="ZH-CN_TOPIC_0000002516263058__p0777184964819">MAC接收的PFC帧总报文数。</p>
+</td>
+</tr>
+<tr id="ZH-CN_TOPIC_0000002516263058__row14777349104819"><td class="cellrowborder" valign="top" width="39.09%" headers="mcps1.3.6.2.2.3.1.1 "><p id="ZH-CN_TOPIC_0000002516263058__p277714492489">mac_rx_pfc_pri0_pkt_num</p>
+</td>
+<td class="cellrowborder" valign="top" width="60.91%" headers="mcps1.3.6.2.2.3.1.2 "><p id="ZH-CN_TOPIC_0000002516263058__p577704915486">MAC 0号调度队列接收的PFC帧总报文数。</p>
+</td>
+</tr>
+<tr id="ZH-CN_TOPIC_0000002516263058__row97771349144813"><td class="cellrowborder" valign="top" width="39.09%" headers="mcps1.3.6.2.2.3.1.1 "><p id="ZH-CN_TOPIC_0000002516263058__p1377814916482">mac_rx_pfc_pri1_pkt_num</p>
+</td>
+<td class="cellrowborder" valign="top" width="60.91%" headers="mcps1.3.6.2.2.3.1.2 "><p id="ZH-CN_TOPIC_0000002516263058__p1577824917484">MAC 1号调度队列接收的PFC帧总报文数。</p>
+</td>
+</tr>
+<tr id="ZH-CN_TOPIC_0000002516263058__row167781949154820"><td class="cellrowborder" valign="top" width="39.09%" headers="mcps1.3.6.2.2.3.1.1 "><p id="ZH-CN_TOPIC_0000002516263058__p1977944915489">mac_rx_pfc_pri2_pkt_num</p>
+</td>
+<td class="cellrowborder" valign="top" width="60.91%" headers="mcps1.3.6.2.2.3.1.2 "><p id="ZH-CN_TOPIC_0000002516263058__p15779449144810">MAC 2号调度队列接收的PFC帧总报文数。</p>
+</td>
+</tr>
+<tr id="ZH-CN_TOPIC_0000002516263058__row1977934911486"><td class="cellrowborder" valign="top" width="39.09%" headers="mcps1.3.6.2.2.3.1.1 "><p id="ZH-CN_TOPIC_0000002516263058__p177914910484">mac_rx_pfc_pri3_pkt_num</p>
+</td>
+<td class="cellrowborder" valign="top" width="60.91%" headers="mcps1.3.6.2.2.3.1.2 "><p id="ZH-CN_TOPIC_0000002516263058__p877924924813">MAC 3号调度队列接收的PFC帧总报文数。</p>
+</td>
+</tr>
+<tr id="ZH-CN_TOPIC_0000002516263058__row167791491486"><td class="cellrowborder" valign="top" width="39.09%" headers="mcps1.3.6.2.2.3.1.1 "><p id="ZH-CN_TOPIC_0000002516263058__p37796496483">mac_rx_pfc_pri4_pkt_num</p>
+</td>
+<td class="cellrowborder" valign="top" width="60.91%" headers="mcps1.3.6.2.2.3.1.2 "><p id="ZH-CN_TOPIC_0000002516263058__p14779184954811">MAC 4号调度队列接收的PFC帧总报文数。</p>
+</td>
+</tr>
+<tr id="ZH-CN_TOPIC_0000002516263058__row7779194911480"><td class="cellrowborder" valign="top" width="39.09%" headers="mcps1.3.6.2.2.3.1.1 "><p id="ZH-CN_TOPIC_0000002516263058__p577904984813">mac_rx_pfc_pri5_pkt_num</p>
+</td>
+<td class="cellrowborder" valign="top" width="60.91%" headers="mcps1.3.6.2.2.3.1.2 "><p id="ZH-CN_TOPIC_0000002516263058__p4779114924810">MAC 5号调度队列接收的PFC帧总报文数。</p>
+</td>
+</tr>
+<tr id="ZH-CN_TOPIC_0000002516263058__row1877924984819"><td class="cellrowborder" valign="top" width="39.09%" headers="mcps1.3.6.2.2.3.1.1 "><p id="ZH-CN_TOPIC_0000002516263058__p1577934910485">mac_rx_pfc_pri6_pkt_num</p>
+</td>
+<td class="cellrowborder" valign="top" width="60.91%" headers="mcps1.3.6.2.2.3.1.2 "><p id="ZH-CN_TOPIC_0000002516263058__p1677904964818">MAC 6号调度队列接收的PFC帧总报文数。</p>
+</td>
+</tr>
+<tr id="ZH-CN_TOPIC_0000002516263058__row47791449194813"><td class="cellrowborder" valign="top" width="39.09%" headers="mcps1.3.6.2.2.3.1.1 "><p id="ZH-CN_TOPIC_0000002516263058__p12779204934813">mac_rx_pfc_pri7_pkt_num</p>
+</td>
+<td class="cellrowborder" valign="top" width="60.91%" headers="mcps1.3.6.2.2.3.1.2 "><p id="ZH-CN_TOPIC_0000002516263058__p1677910492489">MAC 7号调度队列接收的PFC帧总报文数。</p>
+</td>
+</tr>
+<tr id="ZH-CN_TOPIC_0000002516263058__row5779184918488"><td class="cellrowborder" valign="top" width="39.09%" headers="mcps1.3.6.2.2.3.1.1 "><p id="ZH-CN_TOPIC_0000002516263058__p16780049204813">mac_tx_total_pkt_num</p>
+</td>
+<td class="cellrowborder" valign="top" width="60.91%" headers="mcps1.3.6.2.2.3.1.2 "><p id="ZH-CN_TOPIC_0000002516263058__p278014491489">MAC发送的总报文数。</p>
+</td>
+</tr>
+<tr id="ZH-CN_TOPIC_0000002516263058__row278014918485"><td class="cellrowborder" valign="top" width="39.09%" headers="mcps1.3.6.2.2.3.1.1 "><p id="ZH-CN_TOPIC_0000002516263058__p117801549174815">mac_tx_total_oct_num</p>
+</td>
+<td class="cellrowborder" valign="top" width="60.91%" headers="mcps1.3.6.2.2.3.1.2 "><p id="ZH-CN_TOPIC_0000002516263058__p3780184919481">MAC发送的总报文字节数。</p>
+</td>
+</tr>
+<tr id="ZH-CN_TOPIC_0000002516263058__row157802491483"><td class="cellrowborder" valign="top" width="39.09%" headers="mcps1.3.6.2.2.3.1.1 "><p id="ZH-CN_TOPIC_0000002516263058__p5780184920487">mac_tx_bad_pkt_num</p>
+</td>
+<td class="cellrowborder" valign="top" width="60.91%" headers="mcps1.3.6.2.2.3.1.2 "><p id="ZH-CN_TOPIC_0000002516263058__p20780104914482">MAC发送的坏包总报文数。</p>
+</td>
+</tr>
+<tr id="ZH-CN_TOPIC_0000002516263058__row10780249114818"><td class="cellrowborder" valign="top" width="39.09%" headers="mcps1.3.6.2.2.3.1.1 "><p id="ZH-CN_TOPIC_0000002516263058__p87801449114812">mac_tx_bad_oct_num</p>
+</td>
+<td class="cellrowborder" valign="top" width="60.91%" headers="mcps1.3.6.2.2.3.1.2 "><p id="ZH-CN_TOPIC_0000002516263058__p137801649164817">MAC发送的坏包总报文字节数。</p>
+</td>
+</tr>
+<tr id="ZH-CN_TOPIC_0000002516263058__row2780164964817"><td class="cellrowborder" valign="top" width="39.09%" headers="mcps1.3.6.2.2.3.1.1 "><p id="ZH-CN_TOPIC_0000002516263058__p137802049154812">mac_rx_total_pkt_num</p>
+</td>
+<td class="cellrowborder" valign="top" width="60.91%" headers="mcps1.3.6.2.2.3.1.2 "><p id="ZH-CN_TOPIC_0000002516263058__p1778014974811">MAC接收的总报文数。</p>
+</td>
+</tr>
+<tr id="ZH-CN_TOPIC_0000002516263058__row778020495482"><td class="cellrowborder" valign="top" width="39.09%" headers="mcps1.3.6.2.2.3.1.1 "><p id="ZH-CN_TOPIC_0000002516263058__p1478015495487">mac_rx_total_oct_num</p>
+</td>
+<td class="cellrowborder" valign="top" width="60.91%" headers="mcps1.3.6.2.2.3.1.2 "><p id="ZH-CN_TOPIC_0000002516263058__p1178094915489">MAC接收的总报文字节数。</p>
+</td>
+</tr>
+<tr id="ZH-CN_TOPIC_0000002516263058__row7780124914814"><td class="cellrowborder" valign="top" width="39.09%" headers="mcps1.3.6.2.2.3.1.1 "><p id="ZH-CN_TOPIC_0000002516263058__p17780249134816">mac_rx_bad_pkt_num</p>
+</td>
+<td class="cellrowborder" valign="top" width="60.91%" headers="mcps1.3.6.2.2.3.1.2 "><p id="ZH-CN_TOPIC_0000002516263058__p1078084912488">MAC接收的坏包总报文数。</p>
+</td>
+</tr>
+<tr id="ZH-CN_TOPIC_0000002516263058__row57811649114819"><td class="cellrowborder" valign="top" width="39.09%" headers="mcps1.3.6.2.2.3.1.1 "><p id="ZH-CN_TOPIC_0000002516263058__p7781154974818">mac_rx_bad_oct_num</p>
+</td>
+<td class="cellrowborder" valign="top" width="60.91%" headers="mcps1.3.6.2.2.3.1.2 "><p id="ZH-CN_TOPIC_0000002516263058__p12781949124811">MAC接收的坏包总报文字节数。</p>
+</td>
+</tr>
+<tr id="ZH-CN_TOPIC_0000002516263058__row10781134918489"><td class="cellrowborder" valign="top" width="39.09%" headers="mcps1.3.6.2.2.3.1.1 "><p id="ZH-CN_TOPIC_0000002516263058__p157816497482">mac_rx_fcs_err_pkt_num</p>
+</td>
+<td class="cellrowborder" valign="top" width="60.91%" headers="mcps1.3.6.2.2.3.1.2 "><p id="ZH-CN_TOPIC_0000002516263058__p7563132514398">MAC接收的FCS错误报文数。FCS：帧校验序列。</p>
+<ul id="ZH-CN_TOPIC_0000002516263058__ul9560825133914"><li id="ZH-CN_TOPIC_0000002516263058__li7425123303917">字段值为0时，表示情况正常。</li><li id="ZH-CN_TOPIC_0000002516263058__li15617257392">字段值为非0时，表示当前网络通信质量不佳。网络通信质量不佳不一定会导致FCS位出现值，只有特定的错误（上一个检查点到本端传输过程中，报文内容发生改变）会反映在FCS上。</li></ul>
+<p id="ZH-CN_TOPIC_0000002516263058__p89241930122215">Atlas A3 中心推理和训练硬件产品中，<span id="ZH-CN_TOPIC_0000002516263058__text2814916203719">Atlas 900 A3 SuperPoD 超节点</span>、<span id="ZH-CN_TOPIC_0000002516263058__text630334177">Atlas 800T A3 超节点</span>、<span id="ZH-CN_TOPIC_0000002516263058__ph1980624482617">Atlas 800I A3 系列硬件产品</span>、<span id="ZH-CN_TOPIC_0000002516263058__ph5806184432618">A200T A3 Box8 系列硬件产品</span>有该回显字段。</p>
+</td>
+</tr>
+<tr id="ZH-CN_TOPIC_0000002516263058__row17811949204816"><td class="cellrowborder" valign="top" width="39.09%" headers="mcps1.3.6.2.2.3.1.1 "><p id="ZH-CN_TOPIC_0000002516263058__p478118490482">roce_rx_rc_pkt_num</p>
+</td>
+<td class="cellrowborder" valign="top" width="60.91%" headers="mcps1.3.6.2.2.3.1.2 "><p id="ZH-CN_TOPIC_0000002516263058__p4781114914813">RoCEE接收的RC类型报文数。</p>
+</td>
+</tr>
+<tr id="ZH-CN_TOPIC_0000002516263058__row1178116493480"><td class="cellrowborder" valign="top" width="39.09%" headers="mcps1.3.6.2.2.3.1.1 "><p id="ZH-CN_TOPIC_0000002516263058__p19781194919480">roce_rx_all_pkt_num</p>
+</td>
+<td class="cellrowborder" valign="top" width="60.91%" headers="mcps1.3.6.2.2.3.1.2 "><p id="ZH-CN_TOPIC_0000002516263058__p678113498481">RoCEE接收的总报文数。</p>
+</td>
+</tr>
+<tr id="ZH-CN_TOPIC_0000002516263058__row15782124934813"><td class="cellrowborder" valign="top" width="39.09%" headers="mcps1.3.6.2.2.3.1.1 "><p id="ZH-CN_TOPIC_0000002516263058__p6782154934814">roce_rx_err_pkt_num</p>
+</td>
+<td class="cellrowborder" valign="top" width="60.91%" headers="mcps1.3.6.2.2.3.1.2 "><p id="ZH-CN_TOPIC_0000002516263058__p5782549194812">RoCEE接收的坏包总报文数。</p>
+</td>
+</tr>
+<tr id="ZH-CN_TOPIC_0000002516263058__row57821349174819"><td class="cellrowborder" valign="top" width="39.09%" headers="mcps1.3.6.2.2.3.1.1 "><p id="ZH-CN_TOPIC_0000002516263058__p8782194912489">roce_tx_rc_pkt_num</p>
+</td>
+<td class="cellrowborder" valign="top" width="60.91%" headers="mcps1.3.6.2.2.3.1.2 "><p id="ZH-CN_TOPIC_0000002516263058__p1378213497484">RoCEE发送的RC类型报文数。</p>
+</td>
+</tr>
+<tr id="ZH-CN_TOPIC_0000002516263058__row578264974818"><td class="cellrowborder" valign="top" width="39.09%" headers="mcps1.3.6.2.2.3.1.1 "><p id="ZH-CN_TOPIC_0000002516263058__p1278234974814">roce_tx_all_pkt_num</p>
+</td>
+<td class="cellrowborder" valign="top" width="60.91%" headers="mcps1.3.6.2.2.3.1.2 "><p id="ZH-CN_TOPIC_0000002516263058__p378244911484">RoCEE发送的总报文数。</p>
+</td>
+</tr>
+<tr id="ZH-CN_TOPIC_0000002516263058__row13782104934811"><td class="cellrowborder" valign="top" width="39.09%" headers="mcps1.3.6.2.2.3.1.1 "><p id="ZH-CN_TOPIC_0000002516263058__p1178284916487">roce_tx_err_pkt_num</p>
+</td>
+<td class="cellrowborder" valign="top" width="60.91%" headers="mcps1.3.6.2.2.3.1.2 "><p id="ZH-CN_TOPIC_0000002516263058__p1278264912486">RoCEE发送的坏包总报文数。</p>
+</td>
+</tr>
+<tr id="ZH-CN_TOPIC_0000002516263058__row4782149104817"><td class="cellrowborder" valign="top" width="39.09%" headers="mcps1.3.6.2.2.3.1.1 "><p id="ZH-CN_TOPIC_0000002516263058__p12782449184815">roce_cqe_num</p>
+</td>
+<td class="cellrowborder" valign="top" width="60.91%" headers="mcps1.3.6.2.2.3.1.2 "><p id="ZH-CN_TOPIC_0000002516263058__p87831049104818">RoCEE任务完成的总元素个数。</p>
+</td>
+</tr>
+<tr id="ZH-CN_TOPIC_0000002516263058__row278394914485"><td class="cellrowborder" valign="top" width="39.09%" headers="mcps1.3.6.2.2.3.1.1 "><p id="ZH-CN_TOPIC_0000002516263058__p2783549184814">roce_rx_cnp_pkt_num</p>
+</td>
+<td class="cellrowborder" valign="top" width="60.91%" headers="mcps1.3.6.2.2.3.1.2 "><p id="ZH-CN_TOPIC_0000002516263058__p578334910483">RoCEE接收的CNP类型报文数。</p>
+</td>
+</tr>
+<tr id="ZH-CN_TOPIC_0000002516263058__row878317492486"><td class="cellrowborder" valign="top" width="39.09%" headers="mcps1.3.6.2.2.3.1.1 "><p id="ZH-CN_TOPIC_0000002516263058__p13783114917483">roce_tx_cnp_pkt_num</p>
+</td>
+<td class="cellrowborder" valign="top" width="60.91%" headers="mcps1.3.6.2.2.3.1.2 "><p id="ZH-CN_TOPIC_0000002516263058__p67831649104816">RoCEE发送的CNP类型报文数。</p>
+</td>
+</tr>
+<tr id="ZH-CN_TOPIC_0000002516263058__row1678354984817"><td class="cellrowborder" valign="top" width="39.09%" headers="mcps1.3.6.2.2.3.1.1 "><p id="ZH-CN_TOPIC_0000002516263058__p47831849174813">roce_unexpected_ack_num</p>
+</td>
+<td class="cellrowborder" valign="top" width="60.91%" headers="mcps1.3.6.2.2.3.1.2 "><p id="ZH-CN_TOPIC_0000002516263058__p177831949204820">RoCEE接收的非预期ACK报文数，NPU做丢弃处理，不影响业务。</p>
+</td>
+</tr>
+<tr id="ZH-CN_TOPIC_0000002516263058__row97831349144812"><td class="cellrowborder" valign="top" width="39.09%" headers="mcps1.3.6.2.2.3.1.1 "><p id="ZH-CN_TOPIC_0000002516263058__p20784134911481">roce_out_of_order_num</p>
+</td>
+<td class="cellrowborder" valign="top" width="60.91%" headers="mcps1.3.6.2.2.3.1.2 "><p id="ZH-CN_TOPIC_0000002516263058__p478474994814">RoCEE接收的PSN&gt;预期PSN的报文，或重复PSN报文数。乱序或丢包，会触发重传。</p>
+</td>
+</tr>
+<tr id="ZH-CN_TOPIC_0000002516263058__row07841349174815"><td class="cellrowborder" valign="top" width="39.09%" headers="mcps1.3.6.2.2.3.1.1 "><p id="ZH-CN_TOPIC_0000002516263058__p12784749154818">roce_verification_err_num</p>
+</td>
+<td class="cellrowborder" valign="top" width="60.91%" headers="mcps1.3.6.2.2.3.1.2 "><p id="ZH-CN_TOPIC_0000002516263058__p778454914811">RoCEE接收的域段校验错误的报文数，如：ICRC、报文长度、目的端口号等校验失败。</p>
+</td>
+</tr>
+<tr id="ZH-CN_TOPIC_0000002516263058__row15784144914486"><td class="cellrowborder" valign="top" width="39.09%" headers="mcps1.3.6.2.2.3.1.1 "><p id="ZH-CN_TOPIC_0000002516263058__p10784134934819">roce_qp_status_err_num</p>
+</td>
+<td class="cellrowborder" valign="top" width="60.91%" headers="mcps1.3.6.2.2.3.1.2 "><p id="ZH-CN_TOPIC_0000002516263058__p6784104920483">RoCEE接收的QP连接状态异常产生的报文数。</p>
+</td>
+</tr>
+<tr id="ZH-CN_TOPIC_0000002516263058__row18784124964815"><td class="cellrowborder" valign="top" width="39.09%" headers="mcps1.3.6.2.2.3.1.1 "><p id="ZH-CN_TOPIC_0000002516263058__p157841049144817">roce_new_pkt_rty_num</p>
+</td>
+<td class="cellrowborder" valign="top" width="60.91%" headers="mcps1.3.6.2.2.3.1.2 "><p id="ZH-CN_TOPIC_0000002516263058__p207841349194820">RoCEE发送的重传的数量统计。</p>
+</td>
+</tr>
+<tr id="ZH-CN_TOPIC_0000002516263058__row2078417499483"><td class="cellrowborder" valign="top" width="39.09%" headers="mcps1.3.6.2.2.3.1.1 "><p id="ZH-CN_TOPIC_0000002516263058__p8785249104811">roce_ecn_db_num</p>
+</td>
+<td class="cellrowborder" valign="top" width="60.91%" headers="mcps1.3.6.2.2.3.1.2 "><p id="ZH-CN_TOPIC_0000002516263058__p174681526377">RoCEE接收的存在ECN标记位的报文数。ECN：拥塞控制标记。</p>
+<ul id="ZH-CN_TOPIC_0000002516263058__ul0355359379"><li id="ZH-CN_TOPIC_0000002516263058__li162221720103719">字段值为0时，表示网段内不曾发生过拥塞。</li><li id="ZH-CN_TOPIC_0000002516263058__li1635514543718">字段值为非0时，表示网段内发生拥塞，需注意网段内是否存在组网的设计问题，或是否有某个节点故障导致了拥塞的产生。</li></ul>
+<p id="ZH-CN_TOPIC_0000002516263058__p154611553203419">Atlas A3 中心推理和训练硬件产品中，<span id="ZH-CN_TOPIC_0000002516263058__text346843762015">Atlas 900 A3 SuperPoD 超节点</span>、<span id="ZH-CN_TOPIC_0000002516263058__text768114016171">Atlas 800T A3 超节点</span>、<span id="ZH-CN_TOPIC_0000002516263058__ph02831722174017">Atlas 800I A3 系列硬件产品</span>、<span id="ZH-CN_TOPIC_0000002516263058__ph5283152210409">A200T A3 Box8 系列硬件产品</span>有该回显字段。</p>
+</td>
+</tr>
+<tr id="ZH-CN_TOPIC_0000002516263058__row1378574914486"><td class="cellrowborder" valign="top" width="39.09%" headers="mcps1.3.6.2.2.3.1.1 "><p id="ZH-CN_TOPIC_0000002516263058__p97850496487">nic_tx_all_pkg_num</p>
+</td>
+<td class="cellrowborder" valign="top" width="60.91%" headers="mcps1.3.6.2.2.3.1.2 "><p id="ZH-CN_TOPIC_0000002516263058__p107852496481">NIC发送的总报文数。</p>
+</td>
+</tr>
+<tr id="ZH-CN_TOPIC_0000002516263058__row378584964813"><td class="cellrowborder" valign="top" width="39.09%" headers="mcps1.3.6.2.2.3.1.1 "><p id="ZH-CN_TOPIC_0000002516263058__p6785549204810">nic_tx_all_oct_num</p>
+</td>
+<td class="cellrowborder" valign="top" width="60.91%" headers="mcps1.3.6.2.2.3.1.2 "><p id="ZH-CN_TOPIC_0000002516263058__p57851049134818">NIC发送的总报文字节数。</p>
+</td>
+</tr>
+<tr id="ZH-CN_TOPIC_0000002516263058__row157858492481"><td class="cellrowborder" valign="top" width="39.09%" headers="mcps1.3.6.2.2.3.1.1 "><p id="ZH-CN_TOPIC_0000002516263058__p10785124944813">nic_rx_all_pkg_num</p>
+</td>
+<td class="cellrowborder" valign="top" width="60.91%" headers="mcps1.3.6.2.2.3.1.2 "><p id="ZH-CN_TOPIC_0000002516263058__p0785174994816">NIC接收的总报文数。</p>
+</td>
+</tr>
+<tr id="ZH-CN_TOPIC_0000002516263058__row1278574924819"><td class="cellrowborder" valign="top" width="39.09%" headers="mcps1.3.6.2.2.3.1.1 "><p id="ZH-CN_TOPIC_0000002516263058__p1778615498485">nic_rx_all_oct_num</p>
+</td>
+<td class="cellrowborder" valign="top" width="60.91%" headers="mcps1.3.6.2.2.3.1.2 "><p id="ZH-CN_TOPIC_0000002516263058__p1178634917486">NIC接收的总报文字节数。</p>
+</td>
+</tr>
+<tr id="ZH-CN_TOPIC_0000002516263058__row078634919480"><td class="cellrowborder" colspan="2" valign="top" headers="mcps1.3.6.2.2.3.1.1 mcps1.3.6.2.2.3.1.2 "><p id="ZH-CN_TOPIC_0000002516263058__p117861491487">注：RoCEE，全称为RoCE Engine，是基于RoCE（RDMA over Converged Ethernet）协议开发的硬件设备，实现传输层和网络层的RDMA功能。</p>
+<p id="ZH-CN_TOPIC_0000002516263058__p39551712143719">roce_unexpected_ack_num、roce_out_of_order_num、roce_verification_err_num、roce_qp_status_err_num这四个报文数是通过软件统计的，会比实际异常报文数量少。</p>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+</div>
+<div>
+<div class="familylinks">
+<div class="parentlink"><strong>父主题：</strong> <a href="a3hccntoolrcx-005.html">信息查询</a></div>
+</div>
+</div>
+
+</body></html>
