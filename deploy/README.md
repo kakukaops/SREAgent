@@ -32,6 +32,17 @@ docker compose logs --tail=100
 
 默认访问 http://127.0.0.1:17086。首次登录后更换初始管理员密码，配置专用工具用户和白名单，再接通现场批准的入口、模型、Prometheus 和 Elasticsearch。Redis 与工具服务通过 Compose 私网通信。停机使用 docker compose down，保留默认命名卷。备份前停掉服务，将 nightingale-data、redis-data、tools-data 卷以及环境配置按发行版本备份至客户认可位置。恢复在独立测试环境用同版镜像和配置复验。
 
+## 真实 A3 数据验收
+
+离线包包含 `deploy/a3-integration.example.json`、只读检查脚本和现场指南。使用 Python 3.11+ 从解包目录运行，无需模型。
+
+```bash
+cp deploy/a3-integration.example.json a3-acceptance.json
+python3 -m deploy.check_a3_integration a3-acceptance.json --output a3-acceptance-result.json
+```
+
+现场指南位于 `deploy/docs/昇腾训练慢 Step 现场对接与验收指南.md`，包含操作顺序和返回码说明。
+
 ## 启用训练集群全景页
 
 离线包随附 `topology-site/index.html` 和可选的 `topology.compose.yaml`。全景模块仅发布视图，复用工具镜像中的 Python 运行时。该容器只读挂载静态发布目录，部署配置无需提供夜莺或工具令牌。

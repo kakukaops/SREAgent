@@ -6,7 +6,7 @@
 
 ## 1. 接入方式与范围
 
-- 调查在我方部署的夜莺 AI 中执行，复用慢 Step Skill 和只读诊断工具。按客户网络要求部署在授权区域。
+- 现场基础验收使用 Python 只读检查脚本和确定性诊断工具。夜莺接告警；具备授权模型时可启用智能体辅助解释。两条验收结果分别记录。
 - 客户已有夜莺时，可配置告警订阅和 Webhook，经接收服务调用我方夜莺的调查接口。客户侧保留原夜莺部署。告警接收、跨进程去重和自动发起调查需现场联调。若接入桥尚未就绪，首轮可用脱敏真实告警样例手工发起调查，并将自动触发单独验收。
 - 客户侧 MCP 按需启用，用于回查客户夜莺告警或规则。指标、日志、K8s 和 Profile 各自配置访问路径。客户使用其他告警系统时，按其实际回调样本适配。
 - 首轮以既有采集、只读查询和授权样本回放为主。新增框架埋点、在线 Profiling、故障注入或生产配置修改，由对应负责人在约定窗口执行。支持训练中断的 FaultDiag 属于可选旁路，慢 Step 优先使用阶段数据和性能 Profile。
@@ -63,9 +63,9 @@ Step 默认按框架一次 optimizer step 定义，现场记录梯度累积、mi
 ## 5. 现场联调与验收
 
 1. **确认可查。** 从部署侧逐一验证时序查询、日志查询、K8s 读权限和制品读取。核对同一作业真实样本的时间、字段、单位、覆盖率和重试语义。
-2. **确认可关联。** 选定正常和慢步窗口，人工建立参考结论。用事故时拓扑核对两个 rank 的物理绑定，再跑夜莺调查。人工参考结论在运行前不作为模型输入。
+2. **确认可关联。** 选定正常和慢步窗口，人工建立参考结论。用事故时拓扑核对两个 rank 的物理绑定，再跑规则诊断并与人工参考结果对照。具备夜莺回调时追加自动调查验收。
 3. **确认告警闭环。** 用约定测试规则或历史回放记录触发、重复投递、恢复、调查任务与报告。若已接 Webhook，确认同一事件重复投递只创建一次调查，恢复与同一事件关联。
-4. **确认性能与回退。** 记录采集前后 Step 耗时、时序基数、日志量、查询时延、模型调查耗时和 Profile 开销。由双方在执行前约定预算与停止条件。结束后停用临时规则、回调或采样配置，按约定处理样本和临时权限。
+4. **确认性能与回退。** 记录采集前后 Step 耗时、时序基数、日志量、查询与规则诊断时延和 Profile 开销。由双方在执行前约定预算与停止条件。结束后停用临时规则、回调或采样配置，按约定处理样本和临时权限。
 
 | 用例 | 通过判据 |
 | --- | --- |
@@ -144,3 +144,108 @@ Step 默认按框架一次 optimizer step 定义，现场记录梯度累积、mi
 先选取同配置、同 tokens 的健康窗口验证覆盖率和耗时波动，再用已知拖尾与纯等待样本校准。记录候选是否落在实际拖尾 rank、只等待的 rank 是否入选、缺样时是否保留未知，以及两端查询耗时。训练侧需要现场确认计时点和并行组的导出方式。A3 设备采集指标用于候选旁证。
 
 字段和查询规则见 [全作业慢 Step 筛查](../../modules/fault_isolation/docs/README.md#无设备告警的全作业慢-step-筛查)。
+
+## 9. 现场开工顺序
+
+现场已知有 Prometheus、Elasticsearch 和映射到本机的 Profiling 共享目录。网络监控平台、技术接口和覆盖范围在首次会上确认。选同一试点集群、命名空间和作业作为联调对象。请训练负责人提前标记一个健康窗口、一个已知慢步窗口和一个重启或重调度后的窗口，每个窗口保存确切的 Step、时区和截止时间。
+
+| 步骤 | 客户侧确认与现场操作 | 完成证据 |
+| --- | --- | --- |
+| 连通性和授权 | 从实际工具容器核对 DNS、路由、代理、TLS 证书与 CA、认证有效期以及索引／命名空间权限。确认离线机的 Python、镜像架构、时钟同步和磁盘空间。若监控必须用认证，提供经批准的只读查询代理供工具访问。 | 留存脱敏地址、HTTP 状态和查询耗时；分别记录部署机和工具执行环境的结果。 |
+| Prometheus | 确认最终查询入口是本地 Prometheus、联邦还是远程 PromQL 服务。核对保留期、抓取周期、重复标签、降采样、时间戳保留和限流。先运行定向查询，再核对整个作业的覆盖。 | 提供同一窗口的原始矩阵样本，标明秒、比例、Hz、摄氏度等单位和 counter/gauge 类型。 |
+| Elasticsearch | 核对授权索引／别名、滚动与保留策略、`@timestamp` 日期映射、`.keyword` 精确匹配、数字 `rank`、延迟与明细时效。原始日志保留原文引用，解析失败样本单独统计。 | 针对同一身份和截止时间的结构化命中、原文引用和迟到抽测。 |
+| 历史拓扑 | 导出真实 RankTable、实际 Pod 和设备分配。核对同节点多卡、容器索引与物理设备 ID、重复卡号、节点 UID、历史有效期。对更换设备后的旧时间窗复跑检查。 | 所有预期 rank 在目标时刻各命中一份有效绑定。抽查候选和对照 rank 的实体。 |
+| 共享 Profiling | 确认宿主挂载点和容器挂载点、文件 UID/GID、执行身份读取权限、软链接策略以及挂载重连行为。核对正常和慢步两个已完整发布的批次。 | 两次只读读取结果一致；覆盖目标 rank；确认本地写入的摘要目录与客户共享目录是独立挂载。 |
+| 回调与回归 | 手工用同一输入调用规则诊断工具，然后联调告警触发、重复投递和恢复。复查从告警时间查询原轮次，服务重启后调查可恢复。 | 保存脚本 JSON、调查 ID、人工参考结论和异常差异。没有大模型也能签收这一项。 |
+
+### 9.1 Prometheus 与 Elasticsearch 的对齐
+
+- Step 耗时默认使用 `sre_training_step_duration_seconds`，单位秒。必须能从 Prometheus 查询到原始样本时刻。若客户端只使用抓取时刻、同一抓取周期包含多个 Step 或远端降采样，应补采集适配来保留真实 Step 锚点。脚本使用原始 range vector 校验毫秒级关联。
+- 按 `cluster_id + namespace + run_id + attempt_id + source` 查询。现场 `source=customer_observed`。ES 使用这些字段的 `.keyword`，以及 `step_id.keyword`、`kind.keyword`。每个 Step 只能有一条 `kind=step` 主事件，包含 `completed`、`baseline`、`stage`、`config`、`tokens` 和目标 Step 的 `expected_ranks`。`duration_ms` 有值时，与 Prometheus 秒值换算后的差应在 0.001 ms 容差内。
+- 所列 Step 和阶段事件使用完成时刻作为关联锚点；原始日志内的事件发生和入库时间另存。跨 rank 的 ready 时间比较需记录同步依据和误差，时间锚点一致只证明能关联。晚到日志先用原截止时间复核是否漏报，再记录补证时刻。
+- 步骤号重复时按 attempt 隔离。训练配置、tokens、阶段不一致的 Step 不能混进健康对照。基本规则至少需要五个同口径健康 Step；确认持续异常还要三个连续慢 Step。正常和慢步各跑一份配置。把 `expected_step_status` 分别设为 `normal` 与 `confirmed`。
+
+### 9.2 网络平台暂未确定
+
+先向网络团队确认平台、访问方式、导出周期、保留期、只读权限、RoCE 和灵衢的覆盖程度，并取得同事故窗的端口样本和双端库存。
+
+| 可用输出 | 联调路径 | 可验收范围 |
+| --- | --- | --- |
+| 已进入 Prometheus | 标准化 `cluster_id`、`switch_uid`、`port`；保留原始计数器、光功率、方向和原始采样时间。脚本用事故时绑定的精确标签查询。 | 端口时序可达及与历史资产连接。 |
+| 已进入 Elasticsearch | 解析成 `kind=a3_resource_event`，填 `source`、`cluster_id`、`switch_uid`、`port`、发生时间、原文引用，保留告警代码和级别。用一个已知该端口有事件的窗口验收。 | 端口事件可达及与历史资产连接。 |
+| 仅有厂商 API、SNMP、Syslog 或文件导出 | 先取得脱敏样本并核对资产字典、端口拆分、方向、计数器清零和时间，再转换到上述任一标准入口。 | 有库存时可验收物理邻接。指标和日志接入保持待完成，通信路径仍需同次 collective 证据。 |
+
+Prometheus 的网络探针建议使用最终交给诊断引擎的 `sre_a3_switch_interface_rx_discards_total` 或 `sre_a3_switch_optical_rx_power_dbm`。若探针使用客户原始指标名，成功只证明该原始数据源可查。计数器的增量、复位、端口方向和单位还要和设备侧人工对照。网络适配未完成时保留 `network: null`。严格验收会明确返回待补证。
+
+### 9.3 Profiling 共享目录交付
+
+客户先在临时目录完成采集，结束写入并关闭或 checkpoint SQLite，再整体发布批次。共享目录映射为宿主机路径，部署时用该宿主路径配置 `SRE_ADMIN_CAPTURE_DIRECTORY`，管理容器以只读方式挂到 `/captures`。在部署机用 `findmnt -T /实际挂载路径` 核对真实挂载和来源，防止网络文件系统断开后回落到同名空目录。再以实际运行用户验证读权限。摘要写入本地 `input/profiles`。批次目录示例如下。
+
+```text
+sample-batch/
+  profile-batch.json
+  capture/rank-0/ascend_pytorch_profiler_0.db
+  capture/rank-1/ascend_pytorch_profiler_1.db
+```
+
+`profile-batch.json` 填写与验收配置完全相同的五字段 `identity`，另有 `"capture_dir": "capture"`、`"expected_ranks": [0, 1]` 和客户可回查的 `trace_ref`。目录名仅供组织，真正的 rank 以数据库 `RANK_DEVICE_MAP` 为准。数据库必须能读取 `STEP_TIME`、`RANK_DEVICE_MAP`、`COMMUNICATION_OP` 和 `STRING_IDS`；同目录可提供用于摘要的 `analysis.db`。其他 Profiling 导出格式应先用正常样本适配再验收。检查脚本使用正式导入器的只读准备步骤，拒绝符号链接、不合法路径和未清空的 WAL／回滚日志，不写入注册表。
+
+试点可按明确的对照 rank 或完整通信组收集，脚本核验配置、批次清单、实际数据库的覆盖完全一致，并核验这些 rank 属于目标 Step。覆盖通过后仍需人工核对该集合是否覆盖了要归因的通信组、Profiling 工具版本和跨机时钟依据。原始 Profile 的时间戳可能是进程或设备相对时钟，不能直接和 ES 墙钟做差。
+
+## 10. 无大模型的自动验收
+
+在仓库或离线交付包根目录运行 Python 3.11+。复制并填写 [验收配置示例](../a3-integration.example.json)，使用与部署工具一致的查询入口、索引、资源前缀和命名空间。脚本使用标准库，无需联网安装依赖。部署后如需检查容器内的真实访问，可从 Compose 网络点测相同端点，并在配置中填 `tools_url` 调用真实诊断工具。工具令牌通过 `SRE_TOOLS_TOKEN` 环境变量注入。监控 URL 不填写用户名、密码或签名参数。若客户服务只允许专用认证，在客户批准的入口完成认证转换，并让脚本和工具使用同一路径。
+
+```bash
+cp deploy/a3-integration.example.json a3-acceptance.json
+python3 -m deploy.check_a3_integration a3-acceptance.json --output a3-acceptance-result.json
+```
+
+若工具端口只在 Compose 私网，且验收机无法直接访问，使用已部署的同一 Compose 项目启动一次性检查容器。从解包根目录执行以下命令，将配置中的 `profile.mount_root` 设为 `/profile-share`、`tools_url` 设为 `http://tools:8086`，并把 `实际共享挂载点` 换成宿主机绝对路径。相对的 `topology_root` 和 `profile.registry_root` 以 `/acceptance` 为基准。脚本输出可从标准输出留存。
+
+```bash
+docker compose run --rm --no-deps \
+  -v "$PWD:/acceptance:ro" -v "/实际共享挂载点:/profile-share:ro" \
+  --workdir /acceptance --entrypoint python tools \
+  -m deploy.check_a3_integration a3-acceptance.json > a3-acceptance-result.json
+```
+
+| 返回码 | 判定 |
+| --- | --- |
+| 0 | 所有必查项通过。报告列出实际检查的范围。 |
+| 1 | 至少一项已配置检查失败。查 JSON 中该项的原因，再用同一冻结窗口复验。 |
+| 2 | 已执行的检查通过，仍有必查项待补证。 |
+
+`network` 可配置为 `{"mode":"prometheus","rank":0,"metric":"sre_a3_switch_interface_rx_discards_total","max_age_seconds":15}`，或 `{"mode":"elasticsearch","rank":0,"device_index":"sre-a3-device-evidence-v1"}`。选择的 rank 必须有事故时的已核验设备、端口及物理链路。默认网络和真实工具都是必查项。首轮仅验收训练主链路时，可以显式设 `require_network: false`，并将网络项签为待补证。工具暂未部署时也可临时设 `require_tools: false`。未启用逐 rank 计时的接入可设 `check_rank_progress: false`，报告仍保留该项状态。
+
+如需验收 NPU、主机、存储或原生日志，可在 `resource_probes` 登记多个具名探针。每个已配置探针都会成为必查项。以下示例中的字段来自事故时的历史绑定；同类设备的多种字段可以逐个添加。节点日志探针应使用已知该卡确实有事件的事故窗口。未登记的资源类别不会因其他检查通过而获得验收结论。
+
+```json
+{
+  "npu_frequency": {
+    "rank": 0,
+    "metric": "npu_chip_info_aicore_current_freq",
+    "binding_labels": {"node_uid": "node_uid", "vdie_id": "exporter_vdie_id"}
+  },
+  "storage_reads": {
+    "rank": 0,
+    "metric": "node_disk_reads_completed_total",
+    "binding_labels": {"node_uid": "node_uid", "device": "storage_device"}
+  },
+  "device_event": {"rank": 0, "device_index": "sre-a3-device-evidence-v1"}
+}
+```
+
+原生指标默认只含资产作用域。如果是带五字段作业标签的归一化指标，可加 `"include_job_scope": true`。对探针可配置采样时效 `max_age_seconds`，设备日志使用引擎固定的 15 秒窗口。探针只验证采样存在和标签确切命中，计数器复位与单位量纲仍按第 2 节核对。
+
+对具体用例可设置 `expected_diagnosis_status`，例如 `candidates` 或 `insufficient_evidence`。需要覆盖阶段或集合通信的用例可设置 `required_step_evidence` 为 `["rank_phases", "collectives"]`。要验收经过核实的通信实际路径，可在相应用例设 `require_verified_collective_path: true`。硬件或网络旁证不足时，用真实工具报告复查相应的归因边界。脚本对给定样本检查结构、关联与覆盖；还需人工确认数据单位定义、源系统时钟偏差、历史链路真实性和抽样范围。告警回调、生产性能开销和连续采集留存须按第 5、7 节实测。
+
+| 常见结果 | 先核查 |
+| --- | --- |
+| HTTP 401／403 | 查询身份和索引范围、代理身份透传、容器与宿主机是否使用同一入口。 |
+| HTTP 404 或空结果 | API 路径、索引别名、`.keyword` 字段、运行轮次和窗口是否已超出保留期。 |
+| Prometheus 有值，Step 无法关联 | 是否使用原始完成时间、单位是否正确、时区或毫秒舍入、日志入库延迟。 |
+| rank 样本多但覆盖不足 | 组成员和角色标签是否一致、是否有双副本时序、健康样本少于五次、个别 cohort 样本低于 90%。 |
+| 拓扑未命中 | 确认查询用事故时间，检查 RankTable、Pod UID、物理设备绑定和有效期重叠。 |
+| Profile 读不到或少 rank | 检查挂载是否指向正确存储、权限、是否仍在写入、版本与表结构、Step 和 rank 清单。 |
+| 网络尚未核验 | 记录平台负责人和开放接口日期，同时保存一条可实测的双端链路作为首个验收样本。 |

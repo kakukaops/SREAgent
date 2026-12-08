@@ -1,0 +1,35 @@
+{
+  "identity": {
+    "cluster_id": "customer-a3",
+    "namespace": "training",
+    "run_id": "replace-run-id",
+    "attempt_id": "replace-attempt-id",
+    "step_id": "108"
+  },
+  "event_time": "2026-01-01T12:00:10+08:00",
+  "lookback_seconds": 1800,
+  "expected_step_status": "confirmed",
+  "prometheus": {
+    "url": "https://prometheus.example.invalid",
+    "step_metric": "sre_training_step_duration_seconds"
+  },
+  "elasticsearch": {
+    "url": "https://elasticsearch.example.invalid",
+    "training_index": "sre-training-evidence-v1"
+  },
+  "resource_prefix": "sre_",
+  "topology_root": "./input/topology",
+  "profile": {
+    "mount_root": "/mnt/shared-profiles",
+    "batch": "sample-batch",
+    "registry_root": "./input/profiles",
+    "expected_ranks": [0, 1]
+  },
+  "check_rank_progress": true,
+  "required_step_evidence": [],
+  "resource_probes": {},
+  "require_network": true,
+  "network": null,
+  "require_tools": true,
+  "tools_url": null
+}
