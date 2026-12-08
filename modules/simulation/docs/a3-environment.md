@@ -1,0 +1,52 @@
+# A3 模拟环境
+
+A3 演练使用独立的 kind CPU 集群验证 Kubernetes 只读取证，用 A3 四超节点合成资产、训练日志和端口遥测验证回放、故障定界及大盘。CPU 作业运行在 Kubernetes 中，A3 设备和互联由合成样本表示。
+
+## 首次准备
+
+在仓库根目录执行。先按 [CPU 演练的夜莺构建步骤](../../../demos/README.md#1-构建夜莺并启动依赖)准备 Demo 二进制和配置，并按[离线构建说明](../../../deploy/README.md#构建发行包)构建工具镜像。默认使用本机的 `sreagent/tools:admin-smoke`，其他标签用 `SRE_RELEASE` 指定。
+
+```bash
+export SRE_DEMO_STATE="$PWD/.sre-demo"
+export SRE_REPLAY_DATA="$SRE_DEMO_STATE/a3-replay"
+# SRE_TOOLS_TOKEN 使用 Nightingale Demo 的工具令牌。
+bash modules/simulation/environment/setup_cluster.sh
+bash modules/simulation/environment/prepare_tools.sh
+python -m modules.simulation.src.generate_training_topology "$SRE_REPLAY_DATA"
+```
+
+`setup_cluster.sh` 创建或复用 kind 集群并配置只读取证。在现有环境执行统一启动入口时，若只读权限检查失败，入口会为同一 `sre-reader` 服务账号续签并重新检查。服务运行期间可用 `python3 modules/simulation/environment/renew_reader.py` 提前续签，默认签发 24 小时；`SRE_READER_DURATION` 可调整请求时长。工具 SQLite、Profile 及其他已登记证据保存在 `sreagent-demo-tools-state` 卷中。
+
+## 登记 A3 诊断证据
+
+使用新版工具镜像启动 A3 环境后，在配置后台的「A3 模拟数据与采集」点击「生成数据并启动采集」。首次启动会按工具命名空间生成 19 个合成诊断场景，并在该区显示数量。含双端连线的样本保存在 `$SRE_DEMO_STATE/diagnosis-replay/dataset-a3-wired`。工具服务通过只读挂载直接读取故障窗口和历史绑定。暂停采集后，已生成的诊断数据仍可查询，再次启动会重用这批数据。Prometheus 历史文件和 Elasticsearch Bulk 文件也会生成，供独立导入。
+
+「A3 故障注入」区域显示当前故障。采集启动后可以选择设备故障、无设备告警的慢 Step 或慢 Step 诊断对照，点击「注入故障」或「恢复健康」。各选项对应的数据和预期结论见[场景说明](README.md#在-a3-后台实时注入)。
+
+### 实时告警与诊断闭环
+
+本地规则「SREAgent A3 实时故障诊断」只查询 A3 模拟数据源。每次注入建立一个独立的模拟 attempt，使用合成健康基线和三步持续异常。Exporter 将带原始时间的 Step 样本交给 Prometheus，并向 Elasticsearch 写入同一轮次的 Step 元数据。设备场景还提供阶段和 collective 证据。全作业场景发布逐 rank 耗时和角色、组标签，再以历史拓扑查候选设备。Step 8 的证据已发布且耗时超过 120 ms 后，夜莺触发告警并通过本机回调提交调查。
+
+点击「恢复健康」后，Exporter 先发布同工作量的健康 Step，再清除告警触发条件。夜莺恢复通知会排入独立复查，保留原报告。可用 `list_fault_investigations` 查找 `run_id=a3-live` 的任务，再用 `get_fault_investigation` 查原始报告和 `recovery_task_id`。实时回放保留单独的 Prometheus 序列与 Elasticsearch 索引 `sre-synthetic-live-training`。
+
+首次部署本地开发规则时，使用现有工具令牌并运行 `python -m modules.simulation.src.provision_live_diagnosis "$SRE_DEMO_STATE/n9e.db"`。该命令只维护本地运行的 A3 专用规则和通知，默认使用业务组 1、`sre-topology-replay` 数据源和本机工具回调。已部署的旧回放目录可用 `--scrape-config-only` 刷新 Prometheus 配置，再重启回放 Prometheus。现场告警配置仍用常规 Webhook 接入。复查只验证模拟性能回落。
+
+需要在后台之外登记单个场景时，可用命令行：
+
+```bash
+python -m modules.simulation.src.generate_fault_telemetry /tmp/sre-a3-tool-fixtures \
+  --namespace sre-demo --case network-slow
+bash modules/simulation/environment/prepare_tools.sh /tmp/sre-a3-tool-fixtures
+```
+
+用生成的 `manifest.json` 中的身份调用 `analyze_fault_window`。用同一记录的事件时间和 rank 调用 `get_training_topology`。制品保留 `synthetic` 来源标记。工具优先读取按钮生成的同身份合成样本。
+
+## 启动与检查
+
+```bash
+bash modules/simulation/environment/start_a3.sh
+```
+
+启动入口覆盖 kind、工具服务、夜莺、Redis、CPU 指标服务、Demo Prometheus 和 Elasticsearch，以及 A3 回放 exporter、Prometheus、Elasticsearch 和本机配置后台。开发后台默认通过 `127.0.0.1:18090` 免管理令牌访问。启动脚本验证 Kubernetes Ready、工具认证和观测后端 HTTP 连通性。kind CPU 节点与 Compose 服务均使用 `unless-stopped` 恢复策略。已停止的 kind CPU 节点会被启动，现有集群数据保留。A3 回放样本默认存放在 `$SRE_DEMO_STATE/a3-replay`。配置后台的模拟开关控制回放采集，状态随回放卷保留。
+
+如需核对 A3 场景的诊断结果，按[后端回放说明](README.md#用实际-prometheus-和-elasticsearch-跑全景回放)运行五场景回放。A5/KWOK 和使用 A5 虚拟节点的 Volcano PoC 属于历史演练，本入口只启动 A3 范围。

@@ -1,0 +1,11 @@
+services:
+  profile-admin:
+    environment:
+      SRE_ADMIN_DIAGNOSIS_DIRECTORY: /diagnosis-replay
+    volumes:
+      - type: bind
+        source: ${SRE_DEMO_STATE:?set SRE_DEMO_STATE}/profiles
+        target: /registry
+        bind:
+          create_host_path: false
+      - "${SRE_DEMO_STATE:?set SRE_DEMO_STATE}/diagnosis-replay:/diagnosis-replay"

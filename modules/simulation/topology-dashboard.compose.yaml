@@ -1,0 +1,32 @@
+services:
+  nightingale:
+    image: sreagent/nightingale:${SRE_RELEASE:-admin-smoke}
+    pull_policy: never
+    ports:
+      - "127.0.0.1:${SRE_DASHBOARD_PORT:-28086}:17086"
+    volumes:
+      - dashboard-data:/var/lib/sreagent
+    networks:
+      dashboard:
+      replay:
+    depends_on:
+      dashboard-redis:
+        condition: service_healthy
+  dashboard-redis:
+    image: redis:7.4.2-alpine
+    pull_policy: never
+    networks:
+      dashboard:
+        aliases: [redis]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 2s
+      retries: 10
+volumes:
+  dashboard-data:
+networks:
+  dashboard:
+  replay:
+    external: true
+    name: ${SRE_REPLAY_NETWORK:-sreagent-topology-replay_default}

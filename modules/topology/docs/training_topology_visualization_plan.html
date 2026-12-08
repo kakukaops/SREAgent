@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>训练故障全景拓扑开发计划</title>
+<style>body{max-width:62rem;margin:3rem auto;padding:0 1rem;font:16px/1.7 system-ui;color:#173039}h1,h2{color:#124b54}li{margin:.65rem 0}</style>
+<main>
+<h1>训练故障全景拓扑开发计划</h1>
+<p><a href="training_topology_visualization_requirements.html">需求</a> · <a href="training_topology_visualization_design.html">技术方案与选型</a></p>
+<ol>
+<li id="p1"><strong>构建模拟拓扑。</strong> 生成 1536 卡、树形层级、路径映射和固定场景。状态：已完成。4 个超节点、32 个分组交换机、192 台主机、1536 张卡，设备及 rank 唯一性通过测试。</li>
+<li id="p2"><strong>复用诊断并映射状态。</strong> 由模型输出候选资源，验证共享交换机、单卡、路径未知及正常场景。状态：已完成。模型指向 A3-02-leaf-03 时计算 48 卡下挂范围和 16 rank 观测影响。单卡场景与未知路径用例通过。</li>
+<li id="p3"><strong>实现离线互动页面。</strong> 全景和逐级下钻、异常配色、候选与受影响证据。状态：已完成。生成可离线打开的 HTML，默认显示所有服务器和每台 8 卡。灵衢与 RoCE 分开展示，支持点击看证据。</li>
+<li id="p4"><strong>验证和交付。</strong> 测试规模、关联键、定位和无法定界的表现，生成可打开的 HTML 与数据包。状态：已完成。16 项相关 Python 测试通过，覆盖服务器布局所用拓扑及灵衢与 RoCE 候选隔离。无头 Chrome 验证全景、四层下钻、受影响与暴露的颜色区分、未知路径和正常对照。已生成单文件 HTML 和含原始模拟指标、日志、拓扑的压缩包。</li>
+</ol>
+<p>Docker 交付已接入可选的 topology 服务，实测容器启动和 HTTP 返回内容与生成页面一致。部署方式见 <a href="../../../deploy/README.md#启用训练集群全景页">部署指南</a>。</p>
+<p>运行说明和生成命令见 <a href="../../../README.md#训练集群全景回放">README</a>。客户资产导入、访问入口和夜莺报告深链属于现场集成。</p>
+<p>跨源联调：已添加隔离 Prometheus 与 ES 测试栈、真实查询回放及页面旁证。19 项相关 Python 测试通过，覆盖 Step 缺测、错误资产映射和 Prometheus 耗时改变诊断结果。Docker 五场景实测已通过。RoCE 定界 A3-02-leaf-03，灵衢定界 A3-02-lingqu-02，单卡定界 rank 488，路径缺失时保留 16 个观测受影响 rank 且不标记交换机，正常对照无告警。结果已发布至本机 Docker 拓扑页。</p>
+<p>服务器总览简化已实现：使用夜莺 v9.3.0 原生蜂窝面板，从 Prometheus 查诊断状态。Docker 验证五个场景各 192 条服务器状态、总览显示四组蜂窝，并验证候选红格携带场景和服务器身份跳转，共享详情盘能显示该服务器的八张卡。独立拓扑用于展示布线。</p>
+</main>
+</html>

@@ -1,0 +1,39 @@
+services:
+  elasticsearch:
+    restart: unless-stopped
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.15.5
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "false"
+      ES_JAVA_OPTS: -Xms512m -Xmx512m
+    ports:
+      - "127.0.0.1:${SRE_REPLAY_ES_PORT:-29200}:9200"
+  prometheus:
+    restart: unless-stopped
+    image: prom/prometheus:v3.2.1
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=3d
+      - --web.console.libraries=/usr/share/prometheus/console_libraries
+      - --web.console.templates=/usr/share/prometheus/consoles
+    ports:
+      - "127.0.0.1:${SRE_REPLAY_PROM_PORT:-29090}:9090"
+    volumes:
+      - "${SRE_REPLAY_DATA:?set the generated data directory}/prometheus.yaml:/etc/prometheus/prometheus.yml:ro"
+      - replay-control:/replay-control:ro
+  exporter:
+    restart: unless-stopped
+    image: python:3.12.9-slim
+    working_dir: /app
+    command: ["python", "-m", "modules.simulation.src.a3_fabric_exporter"]
+    environment:
+      SRE_REPLAY_ES_URL: http://elasticsearch:9200
+      SRE_TOOLS_NAMESPACE: ${SRE_TOOLS_NAMESPACE:-sre-demo}
+    volumes:
+      - "${SRE_REPLAY_DATA:?set the generated data directory}:/fixtures:ro"
+      - "${SRE_REPLAY_DATA:?set the generated data directory}/live-evidence:/live-evidence"
+      - "./src:/app/modules/simulation/src:ro"
+      - replay-control:/replay-control
+volumes:
+  replay-control:

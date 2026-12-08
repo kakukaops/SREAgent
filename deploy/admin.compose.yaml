@@ -1,0 +1,28 @@
+services:
+  profile-admin:
+    image: sreagent/tools:${SRE_RELEASE:?set SRE_RELEASE}
+    pull_policy: never
+    restart: unless-stopped
+    entrypoint: ["python", "-m", "modules.admin.src.profile_admin"]
+    environment:
+      SRE_ADMIN_BIND: 0.0.0.0
+      SRE_ADMIN_CAPTURE_ROOT: /captures
+      SRE_ADMIN_TOKEN: ${SRE_ADMIN_TOKEN:-}
+      SRE_ADMIN_NIGHTINGALE_URL: ${SRE_ADMIN_NIGHTINGALE_URL:-http://127.0.0.1:17086/nightingale-ai}
+      SRE_TOOLS_TOKEN: ${SRE_TOOLS_TOKEN:?set SRE_TOOLS_TOKEN}
+      SRE_PROFILE_ROOT: /registry
+      SRE_TOOLS_NAMESPACE: ${SRE_TOOLS_NAMESPACE:?set SRE_TOOLS_NAMESPACE}
+    ports:
+      - "127.0.0.1:${SRE_ADMIN_HTTP_PORT:-18090}:8090"
+    volumes:
+      - type: bind
+        source: ${SRE_ADMIN_CAPTURE_DIRECTORY:?set the mounted capture directory}
+        target: /captures
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./input/profiles
+        target: /registry
+        bind:
+          create_host_path: false

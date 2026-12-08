@@ -1,0 +1,60 @@
+services:
+  nightingale:
+    image: sreagent/nightingale:${SRE_RELEASE:?set SRE_RELEASE}
+    pull_policy: never
+    restart: unless-stopped
+    depends_on:
+      redis:
+        condition: service_healthy
+      tools:
+        condition: service_started
+    environment:
+      SRE_TOOLS_URL: http://tools:8086
+      SRE_TOOLS_USERS: ${SRE_TOOLS_USERS:?set SRE_TOOLS_USERS}
+      SRE_TOOLS_TOKEN: ${SRE_TOOLS_TOKEN:?set SRE_TOOLS_TOKEN}
+    ports:
+      - "${SRE_HTTP_BIND:-127.0.0.1}:${SRE_HTTP_PORT:-17086}:17086"
+    volumes:
+      - nightingale-data:/var/lib/sreagent
+  redis:
+    image: redis:7.4.2-alpine
+    pull_policy: never
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+  tools:
+    image: sreagent/tools:${SRE_RELEASE:?set SRE_RELEASE}
+    pull_policy: never
+    restart: unless-stopped
+    environment:
+      KUBECONFIG: /input/kubeconfig
+      SRE_TOOLS_BIND: 0.0.0.0
+      SRE_TOOLS_TOKEN: ${SRE_TOOLS_TOKEN:?set SRE_TOOLS_TOKEN}
+      SRE_TOOLS_NAMESPACE: ${SRE_TOOLS_NAMESPACE:?set SRE_TOOLS_NAMESPACE}
+      SRE_TOOLS_JOB_KIND: ${SRE_TOOLS_JOB_KIND:-ascendjob}
+      SRE_CLUSTEROPS_URL: ${SRE_CLUSTEROPS_URL:-}
+      SRE_TOOLS_DATABASE: /state/tools.sqlite3
+      SRE_PROFILE_ROOT: /input/profiles
+      SRE_FAULT_WINDOW_ROOT: /input/fault-windows
+      SRE_DIAGNOSIS_PROMETHEUS_URL: ${SRE_DIAGNOSIS_PROMETHEUS_URL:-}
+      SRE_DIAGNOSIS_ELASTICSEARCH_URL: ${SRE_DIAGNOSIS_ELASTICSEARCH_URL:-}
+      SRE_DIAGNOSIS_ES_INDEX: ${SRE_DIAGNOSIS_ES_INDEX:-sre-training-evidence-v1}
+      SRE_DIAGNOSIS_STEP_METRIC: ${SRE_DIAGNOSIS_STEP_METRIC:-sre_training_step_duration_seconds}
+      SRE_DIAGNOSIS_RESOURCE_PREFIX: ${SRE_DIAGNOSIS_RESOURCE_PREFIX:-sre_}
+      SRE_DIAGNOSIS_DEVICE_EVENT_INDEX: ${SRE_DIAGNOSIS_DEVICE_EVENT_INDEX:-sre-a3-device-evidence-v1}
+      SRE_FAULT_PATROL_MANIFEST: ${SRE_FAULT_PATROL_MANIFEST:-}
+      SRE_FAULT_PATROL_INTERVAL_SECONDS: ${SRE_FAULT_PATROL_INTERVAL_SECONDS:-300}
+      SRE_TOPOLOGY_ROOT: /input/topology
+    volumes:
+      - tools-data:/state
+      - ./input:/input:ro
+volumes:
+  nightingale-data:
+  redis-data:
+  tools-data:

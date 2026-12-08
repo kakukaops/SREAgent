@@ -1,0 +1,11 @@
+services:
+  profile-admin:
+    environment:
+      SRE_ADMIN_LOCAL_DEMO: "1"
+      SRE_ADMIN_REPLAY_DIRECTORY: /replay-control
+    volumes:
+      - replay-control:/replay-control
+volumes:
+  replay-control:
+    external: true
+    name: ${SRE_ADMIN_REPLAY_VOLUME:-sreagent-topology-replay_replay-control}

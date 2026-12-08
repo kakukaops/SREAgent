@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>训练性能故障定界原型开发计划</title>
+<style>
+body{margin:2rem auto;padding:0 1rem;max-width:68rem;color:#192c35;background:#f7fafb;font:16px/1.65 system-ui,sans-serif}
+h1,h2{color:#123e46}table{width:100%;border-collapse:collapse;background:white}th,td{padding:.65rem;text-align:left;vertical-align:top;border:1px solid #ccd9dc}th{background:#e5f0f1}code{overflow-wrap:anywhere}
+</style>
+<main>
+<h1>训练性能故障定界原型开发计划</h1>
+<p>原型在现有 x86 Linux 上实现离线回放和夜莺影子诊断。常态输入使用 Step、工作量、阶段、通信和拓扑数据。采集缺失或来源未经验证时保留未知。恢复只提供可解释的建议和模拟验证。</p>
+<p><a href="training_fault_isolation_requirements.html">需求文档</a> · <a href="training_fault_isolation_design.html">技术方案</a></p>
+<h2>开发阶段</h2>
+<table>
+<thead><tr><th>阶段</th><th>工作与验收</th><th>进度</th></tr></thead>
+<tbody>
+<tr><td>1 数据契约与回放</td><td>定义精确运行身份、健康历史、当前窗口、阶段、通信与拓扑。区分 CPU 实测、模拟及缺失。建立可重复用例。</td><td id="p1">已完成。CPU 实测回放与合成通信样本均通过</td></tr>
+<tr><td>2 M1 基线</td><td>按配置、工作量和阶段匹配基线，检测连续慢步。验证 checkpoint、负载变化及断采。</td><td id="p2">已通过。连续 3 步确认，checkpoint、工作量变化和断采重置连续计数</td></tr>
+<tr><td>3 M2 与 M3 定界</td><td>识别前置慢与通信退化，按 rank 和可用拓扑生成候选。验收时钟或覆盖不足下的降级、未解释耗时和估算边界。</td><td id="p3">已通过。覆盖 rank 晚到、通信退化、缺时钟降级和图拟合失败；可信活动图支持有界单点和双点反事实</td></tr>
+<tr><td>4 恢复建议</td><td>模拟 checkpoint、容量、审批及恢复结果，输出只读建议，不触发集群变更。</td><td id="p4">已通过。缺任一门控转人工，模拟同负载的恢复比例，全程不执行集群变更</td></tr>
+<tr><td>5 夜莺接入和验证</td><td>现有工具服务只读加载已登记窗口，接入慢 Step Skill，测试端到端工具调用及权限。</td><td id="p5">已通过。只读工具注册、Go 适配转发、CPU 实测窗口的带鉴权 HTTP 查询及 Compose 配置校验通过</td></tr>
+</tbody>
+</table>
+<h2>开发和验证记录</h2>
+<ol>
+<li>建立本地窗口契约和可重复用例，支持按精确 Step 身份查询。</li>
+<li>基线与定界用例通过后加入有界执行图估算。图无法解释实测 Step 时保留未知。</li>
+<li>CPU 实测回放在第 23 步确认异常，回溯到第 21 步，候选为数据阶段异动的 rank 1。CPU 数据未提供物理卡和通信路径。</li>
+<li>合成样本覆盖同组晚到、到齐后通信慢、缺时钟、checkpoint、断采、反事实估算和恢复门控。共 26 项相关 Python 测试通过，夜莺 Go 工具测试及 Python 回环 HTTP 验证通过。</li>
+</ol>
+<h2>跨源模拟指标补齐</h2>
+<p>已完成 34 个测试指标和 13 个场景。输出 Prometheus 历史样本与单次抓取、ES Bulk 日志、历史拓扑及诊断窗口。独立测试验证时序身份、故障信号、缺测、路径不明和重调度前后映射以及固定种子的复现。27 项相关 Python 测试通过，130 份单步抓取样本均通过 promtool 校验。资源指标目前作为对照和接入输入，尚未接入引擎评分。</p>
+<p><a href="../../../README.md#生成全指标模拟回放集">生成命令、文件口径和测试入口</a></p>
+<h2>现场验证</h2>
+<p>A3 采集与接口兼容、低开销里程碑、真实拓扑与通信路径、实际调度和 checkpoint 联动，以及生产精度、采集开销和恢复收益由现场实验验证。原型测试结果按真实和合成来源分别记录。</p>
+</main>
+</html>

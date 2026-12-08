@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>训练故障全景拓扑技术方案</title>
+<style>body{max-width:68rem;margin:3rem auto;padding:0 1rem;font:16px/1.7 system-ui;color:#173039}h1,h2{color:#124b54}th,td{padding:.65rem;border:1px solid #becfd0;vertical-align:top}table{border-collapse:collapse}</style>
+<main>
+<h1>训练故障全景拓扑技术方案</h1>
+<h2>选型结论</h2>
+<table><thead><tr><th>方案</th><th>可行性</th><th>原型决策</th></tr></thead><tbody>
+<tr><td>Grafana</td><td>Node graph 可以消费 nodes/edges 和颜色数据，能实现聚合图与多面板下钻。默认只显示 200 个节点，额外节点会折叠。要实现设备层全景，仍需自建拓扑聚合和诊断映射。Canvas 支持固定布局与阈值样式，动态层级需另行处理。 <a href="https://grafana.com/docs/grafana/latest/visualizations/panels-visualizations/visualizations/node-graph/">Node graph</a> · <a href="https://grafana.com/grafana/plugins/canvas/">Canvas</a></td><td>客户已有 Grafana 时可对接节点和边数据，保留趋势与网络指标大盘。首版不增加 Grafana 服务依赖。</td></tr>
+<tr><td>夜莺</td><td>现有仪表盘支持指标面板、阈值和链接。公开仪表盘资料未确认原生支持本需求的动态拓扑树、诊断状态传播和 1536 卡下钻。Grafana 导入受夜莺面板类型限制。 <a href="https://n9e.io/zh/docs/query/dashboards">仪表盘</a> · <a href="https://n9e.io/zh/docs/query/grafana">Grafana 协同</a></td><td>保留诊断和指标入口。通过报告所附 URL 打开拓扑。</td></tr>
+<tr><td>独立全景 HTML</td><td>与当前诊断模型直接交换结构化结果，可精确呈现候选交换机、下挂范围和实际异常 rank，支持离线运行。</td><td>首期选择。用原型独立验证客户交互；后续同一数据模型可供 Grafana 面板或夜莺嵌入。</td></tr>
+</tbody></table>
+<h2>数据与交互</h2>
+<p>模拟一个集群包含 4 个超节点，每个超节点有 8 个 RoCE 分组交换机，交换机各挂 6 台服务器，每台 8 卡，共 32 个 RoCE 交换机、192 台服务器、1536 卡。另模拟 16 个灵衢交换机显示服务器侧互联，每个覆盖 12 台服务器。两类网络分开标记，相邻分组表达共用服务器范围。此处布线为模拟模型。两个模拟核心交换平面作为聚合关系，不代表现场 A3 的真实内部组网。设备和 rank 一一对应，拓扑带快照时间和版本。</p>
+<p>数据流为模拟 Prometheus 指标与 ES 日志、结构化窗口 → 现有确定性定界模型 → 视图状态转换 → 全景页面。已核验共享路径通过拓扑中的 path-to-switch 映射定位候选交换机。原始 rank 候选、受影响 rank、下挂暴露范围分别表达。缺路径仅保留可能影响，页面不指定交换机。模拟结论和数据显式标记。</p>
+<p>首屏直接显示四个超节点的服务器和 8 卡简图。可单击交换机检查范围，或直接进入某台服务器和 NPU 的证据。场景以单文件交付，也可用独立的 topology Compose 服务托管。服务复用工具镜像的 Python 运行时，按只读静态目录发布，不共享工具进程、登记目录或凭据。真实数据接入时需按资产与事件身份生成同样的视图，生产访问由客户认证入口承接。</p>
+<h2>简化后的服务器总览</h2>
+<p>客户确认首期使用服务器状态格后，采用夜莺原生蜂窝图。诊断输出按卡生成状态，再按同机最高严重度聚合。四个超节点各设一个面板，每台服务器一个六边形。点击服务器跳到共享详情盘，保留回放场景和服务器身份。独立全景保留用于需要显示布线和网络传播范围的场景。</p>
+</main>
+</html>

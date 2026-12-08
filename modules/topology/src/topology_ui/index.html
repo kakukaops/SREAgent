@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>训练集群故障全景</title>
+<style>/* INLINE_STYLE */</style>
+</head>
+<body>
+<main>
+<header>
+  <div><p class="eyebrow">SREAgent <span>模拟回放</span></p><h1>训练集群故障全景</h1><p id="identity"></p></div>
+  <label for="scenario">回放场景<select id="scenario">
+    <option value="switch-fault">RoCE 交换机退化</option>
+    <option value="lingqu-fault">灵衢交换机退化</option>
+    <option value="card-slow">单卡先慢</option>
+    <option value="unknown-path">通信慢，路径未知</option>
+    <option value="healthy">正常对照</option>
+  </select></label>
+</header>
+<section class="summary" id="summary" aria-label="集群摘要"></section>
+<div class="layout">
+  <section class="panel" aria-labelledby="topology-title">
+    <div class="panel-head"><h2 id="topology-title">集群拓扑</h2><div id="legend" class="legend">
+      <span class="suspect">候选故障域</span><span class="affected">观测受影响</span><span class="exposed">下挂暴露范围</span>
+    </div></div>
+    <nav id="crumbs" aria-label="拓扑层级"></nav>
+    <div id="graph"></div>
+  </section>
+  <aside class="panel evidence" aria-labelledby="evidence-title"><h2 id="evidence-title">诊断证据</h2><div id="evidence"></div></aside>
+</div>
+<footer>合成逻辑拓扑 · 每台服务器 8 张卡。灵衢互联与 RoCE 接入为两张网络，分组和布线以客户资产快照为准。</footer>
+</main>
+<script type="application/json" id="payload">/* INLINE_PAYLOAD */</script>
+<script>/* INLINE_SCRIPT */</script>
+</body>
+</html>

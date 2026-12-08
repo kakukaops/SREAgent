@@ -1,0 +1,34 @@
+services:
+  tools:
+    image: sreagent/tools:${SRE_RELEASE:-admin-smoke}
+    pull_policy: never
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      KUBECONFIG: /state/kubeconfig
+      SRE_TOOLS_TOKEN: ${SRE_TOOLS_TOKEN:?set SRE_TOOLS_TOKEN}
+      SRE_TOOLS_DATABASE: /state/tasks.sqlite3
+      SRE_PROFILE_ROOT: /state/profiles
+      SRE_FAULT_WINDOW_ROOT: /state/fault-windows
+      SRE_TOPOLOGY_ROOT: /state/topology
+      SRE_TOOLS_NAMESPACE: ${SRE_TOOLS_NAMESPACE:-sre-demo}
+      SRE_SYNTHETIC_DIAGNOSIS_ROOT: /diagnosis-replay/dataset-a3-wired/input
+      SRE_DIAGNOSIS_PROMETHEUS_URL: ${SRE_DIAGNOSIS_PROMETHEUS_URL:-}
+      SRE_DIAGNOSIS_ELASTICSEARCH_URL: ${SRE_DIAGNOSIS_ELASTICSEARCH_URL:-}
+      SRE_DIAGNOSIS_ES_INDEX: ${SRE_DIAGNOSIS_ES_INDEX:-sre-synthetic-training}
+      SRE_DIAGNOSIS_STEP_METRIC: ${SRE_DIAGNOSIS_STEP_METRIC:-sre_sim_training_step_duration_seconds}
+      SRE_DIAGNOSIS_RESOURCE_PREFIX: ${SRE_DIAGNOSIS_RESOURCE_PREFIX:-sre_sim_}
+      SRE_DIAGNOSIS_DEVICE_EVENT_INDEX: ${SRE_DIAGNOSIS_DEVICE_EVENT_INDEX:-sre-a3-device-evidence-v1}
+      SRE_FAULT_PATROL_MANIFEST: /diagnosis-replay/dataset-a3-wired/manifest.json
+      SRE_FAULT_PATROL_INTERVAL_SECONDS: ${SRE_FAULT_PATROL_INTERVAL_SECONDS:-300}
+      SRE_LIVE_DIAGNOSIS_PROMETHEUS_URL: http://127.0.0.1:${SRE_REPLAY_PROM_PORT:-29090}
+      SRE_LIVE_DIAGNOSIS_ELASTICSEARCH_URL: http://127.0.0.1:${SRE_REPLAY_ES_PORT:-29200}
+      SRE_LIVE_DIAGNOSIS_TOPOLOGY: /live-evidence/topology
+    volumes:
+      - tools-state:/state
+      - "${SRE_DEMO_STATE:?set SRE_DEMO_STATE}/diagnosis-replay:/diagnosis-replay:ro"
+      - "${SRE_REPLAY_DATA:-${SRE_DEMO_STATE:?set SRE_DEMO_STATE}/a3-replay}/live-evidence:/live-evidence:ro"
+volumes:
+  tools-state:
+    external: true
+    name: sreagent-demo-tools-state

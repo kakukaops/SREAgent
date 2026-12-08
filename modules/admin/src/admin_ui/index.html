@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SREAgent 配置后台</title>
+  <link rel="stylesheet" href="admin.css">
+  <script defer src="admin.js"></script>
+</head>
+<body>
+  <main>
+    <header><h1>SREAgent 配置后台</h1><a id="nightingale" hidden>打开夜莺</a></header>
+    <section id="admin-credentials" aria-label="管理凭据">
+      <label for="token">管理令牌</label>
+      <input id="token" type="password" autocomplete="off" spellcheck="false">
+    </section>
+    <section id="replay" hidden aria-labelledby="replay-title">
+      <h2 id="replay-title">A3 模拟数据与采集</h2>
+      <p id="replay-status" role="status">尚未解锁。请在上方粘贴管理令牌，再点“验证令牌”或按 Enter。</p>
+      <div class="actions">
+        <button id="replay-refresh" type="button">验证令牌</button>
+        <button id="replay-start" disabled>生成数据并启动采集</button>
+        <button id="replay-stop" disabled>暂停采集</button>
+      </div>
+    </section>
+    <section id="fault-simulation" hidden aria-labelledby="fault-title">
+      <h2 id="fault-title">A3 故障注入</h2>
+      <p id="fault-status" role="status">等待采集状态。</p>
+      <div class="actions">
+        <label for="replay-fault">故障类型</label>
+        <select id="replay-fault">
+          <option value="card-slow">NPU 降频</option>
+          <option value="switch-fault">RoCE 拥塞</option>
+          <option value="lingqu-fault">灵衢光衰</option>
+          <optgroup label="无设备告警的慢 Step">
+            <option value="rank-mild">单卡轻微拖尾</option>
+            <option value="rank-intermittent">单卡间歇拖尾</option>
+            <option value="rank-shared-node">同节点八卡共慢</option>
+            <option value="rank-concurrent">两处同时拖尾</option>
+          </optgroup>
+          <optgroup label="慢 Step 诊断对照">
+            <option value="rank-pure-wait">纯同步等待（对照）</option>
+            <option value="rank-uniform">全作业等幅变慢（对照）</option>
+            <option value="rank-sparse">慢 Step 采样不足（对照）</option>
+          </optgroup>
+        </select>
+        <button id="replay-inject" type="button" disabled>注入故障</button>
+        <button id="replay-recover" type="button" disabled>恢复健康</button>
+      </div>
+    </section>
+    <section aria-labelledby="profile-title">
+      <h2 id="profile-title">Profile 批次导入</h2>
+      <fieldset id="controls">
+        <label for="path">批次目录（相对于授权根目录）</label>
+        <div class="path">
+          <input id="path" value="." spellcheck="false">
+          <button id="browse">浏览</button>
+        </div>
+        <div id="directories" class="directories"></div>
+        <div class="actions">
+          <button id="preview">预览批次</button>
+          <button id="import" disabled>确认导入</button>
+        </div>
+      </fieldset>
+      <p id="status" role="status" aria-live="polite"></p>
+      <dl id="evidence" hidden></dl>
+    </section>
+  </main>
+</body>
+</html>
