@@ -28,6 +28,7 @@ services:
     working_dir: /app
     command: ["python", "-m", "modules.simulation.src.a3_fabric_exporter"]
     environment:
+      SRE_RANK_EVIDENCE_DB: /investigation-state/tasks.sqlite3
       SRE_REPLAY_ES_URL: http://elasticsearch:9200
       SRE_TOOLS_NAMESPACE: ${SRE_TOOLS_NAMESPACE:-sre-demo}
     volumes:
@@ -35,5 +36,9 @@ services:
       - "${SRE_REPLAY_DATA:?set the generated data directory}/live-evidence:/live-evidence"
       - "./src:/app/modules/simulation/src:ro"
       - replay-control:/replay-control
+      - tools-state:/investigation-state:ro
 volumes:
   replay-control:
+  tools-state:
+    external: true
+    name: sreagent-demo-tools-state

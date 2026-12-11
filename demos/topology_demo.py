@@ -107,7 +107,7 @@ def run(args, token):
     apply({"apiVersion": "v1", "kind": "Namespace", "metadata": {"name": NAMESPACE}})
     for name, node in zip(leaves, NODES):
         apply(hypernode(name, 1, "Node", [node]))
-    rule = provision(token, args.group_id, "SREDemoTopologyPending", Path(__file__).with_name("topology_alert.yaml"))
+    rule = provision(token, args.group_id, "训练作业尚未调度（拓扑演示）", Path(__file__).with_name("topology_alert.yaml"))
     create_index(ES, INDEX, {"keyword": "run_id phase", "date": "@timestamp"})
     apply(workload(run_id))
     print(run_id, flush=True)

@@ -273,6 +273,9 @@ def write_scrape_config(output, include_fixture_replay=False):
         if name in CASES and (output / "npu-snapshot.prom").is_file():
             scrape.extend(["    metric_relabel_configs:", "      - source_labels: [__name__]",
                            "        regex: sre_sim_npu_(clock_hertz|compute_active_ratio)", "        action: drop"])
+    scrape.extend(["  - job_name: a3-rank-diagnostic-evidence", "    scrape_interval: 15s",
+                   "    metrics_path: /a3-rank-evidence.prom", "    static_configs:",
+                   '      - targets: ["exporter:8000"]'])
     (output / "prometheus.yaml").write_text("\n".join(scrape) + "\n")
 
 

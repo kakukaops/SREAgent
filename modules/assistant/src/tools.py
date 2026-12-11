@@ -15,7 +15,7 @@ from modules.cluster_diagnostics.src.diagnostics import (
 )
 from modules.cluster_diagnostics.src.mindcluster import RESOURCES
 from modules.fault_isolation.src.fault_isolation import read_fault_window
-from modules.fault_isolation.src.investigations import Investigations, nightingale_alert
+from modules.fault_isolation.src.investigations import Investigations, nightingale_alert, rank_visualization_link
 from modules.fault_isolation.src.observed_window import LOOKBACK, read_observed_window
 from modules.observability.src.a3_native_logs import INDEX as DEVICE_EVENT_INDEX
 from modules.profiling.src.profile_analysis import ProfileAnalysis
@@ -47,7 +47,7 @@ class Tools(ClusterDiagnostics):
         self.profile_analysis = ProfileAnalysis()
         self.investigations = None
 
-    def call(self, tool, args):
+    def call(self, tool, args, *, include_visualization=False):
         if tool in {"submit_fault_alert", "submit_nightingale_fault_alert", "get_fault_investigation",
                     "list_fault_investigations"}:
             if self.investigations is None:
@@ -81,7 +81,7 @@ class Tools(ClusterDiagnostics):
                                                else "SRE_DIAGNOSIS_PROMETHEUS_URL")
                         elasticsearch = os.getenv("SRE_LIVE_DIAGNOSIS_ELASTICSEARCH_URL" if live
                                                   else "SRE_DIAGNOSIS_ELASTICSEARCH_URL")
-                        return read_observed_window(
+                        observed = read_observed_window(
                             prometheus, elasticsearch,
                             LIVE_TRAINING_INDEX if live else os.getenv("SRE_DIAGNOSIS_ES_INDEX", "sre-training-evidence-v1"),
                             LIVE_STEP_METRIC if live else os.getenv("SRE_DIAGNOSIS_STEP_METRIC", "sre_training_step_duration_seconds"),
@@ -91,7 +91,14 @@ class Tools(ClusterDiagnostics):
                             resource_prefix=os.getenv("SRE_DIAGNOSIS_RESOURCE_PREFIX"),
                             device_event_index=os.getenv("SRE_DIAGNOSIS_DEVICE_EVENT_INDEX", DEVICE_EVENT_INDEX),
                             lookback=timedelta(days=1) if live else LOOKBACK,
+                            include_visualization=include_visualization and live,
                         )
+                        if live and observed.get("report", {}).get("diagnosis", {}).get("rank_screening"):
+                            link = rank_visualization_link(args, os.getenv("SRE_RANK_VISUALIZATION_URL"),
+                                                           os.getenv("SRE_RANK_VISUALIZATION_ROUTE"))
+                            if link:
+                                observed["rank_visualization_url"] = link
+                        return observed
                     return read_evidence(read_fault_window, "SRE_FAULT_WINDOW_ROOT", "fault-windows", self.namespace, args)
                 if tool == "get_training_topology":
                     return read_evidence(read_topology, "SRE_TOPOLOGY_ROOT", "topology", self.namespace, args)
@@ -166,7 +173,10 @@ def main():
             raise ValueError("invalid tool namespace or job kind")
         backend = ClusterOps(database, url, int(os.getenv("SRE_CLUSTEROPS_TIMEOUT", "1200"))) if url else None
         server.tools = Tools(database, partial(kubectl_read, namespace=namespace), namespace, job_kind, backend)
-        investigations = Investigations(database, namespace, partial(server.tools.call, "analyze_fault_window"))
+        investigations = Investigations(database, namespace,
+                                       partial(server.tools.call, "analyze_fault_window", include_visualization=True),
+                                       visualization_url=os.getenv("SRE_RANK_VISUALIZATION_URL"),
+                                       visualization_route=os.getenv("SRE_RANK_VISUALIZATION_ROUTE"))
         server.tools.investigations = investigations
         interval = int(os.getenv("SRE_FAULT_PATROL_INTERVAL_SECONDS", "300"))
         if interval < 1:

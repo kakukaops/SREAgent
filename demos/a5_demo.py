@@ -44,7 +44,7 @@ def run(args, token):
     node = json.loads(kubectl(args.admin, "get", "node", NODE, "-o", "json"))
     if node["metadata"]["labels"]["accelerator-type"] != "900SuperPod-A5-8":
         raise ValueError("target is not an A5 simulator node")
-    rule = provision(token, args.group_id, "SREDemoA5NPUFault", Path(__file__).with_name("a5_alert.yaml"))
+    rule = provision(token, args.group_id, "NPU 报告故障（A5 演示）", Path(__file__).with_name("a5_alert.yaml"))
     create_index(ES, INDEX, {
         "keyword": "run_id node device fault_code fault_level phase source pod assignment",
         "date": "@timestamp",

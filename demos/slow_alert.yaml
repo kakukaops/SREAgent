@@ -2,7 +2,7 @@ groups:
   - name: sre-training-demo
     interval: 5s
     rules:
-      - alert: SREDemoSlowStep
+      - alert: 训练单步耗时过长（CPU 演示）
         expr: |
           (max by(cluster_id, namespace, run_id) (sre_training_step_duration_seconds) > 0.65)
           and on(cluster_id, namespace, run_id)
@@ -11,4 +11,4 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: CPU demo training Step is slow
+          summary: 训练单步耗时超过 650 ms，且作业近期仍在上报进度。

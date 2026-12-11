@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SREAgent｜系统架构图</title>
+<style>
+:root { color-scheme: light; --ink:#172b32; --muted:#425a64; --line:#d7e3df; --accent:#126957; --dark:#142f31; }
+* { box-sizing:border-box; }
+body { margin:0; color:var(--ink); background:#f6f9f7; font:16px/1.65 system-ui,"PingFang SC","Microsoft YaHei",sans-serif; }
+header { color:white; background:var(--dark); border-bottom:5px solid #59b09b; }
+.wrap { width:min(1120px,calc(100% - 44px)); margin-inline:auto; }
+header .wrap { padding-block:2.3rem; }
+header a { color:#d2f1e7; }
+header p { color:#e2f2ed; margin:.6rem 0 0; }
+h1,h2,h3 { line-height:1.3; }
+h1 { font-size:clamp(2rem,5vw,3.1rem); margin:.45rem 0 0; }
+h2 { margin:0 0 1rem; font-size:clamp(1.45rem,3vw,2rem); }
+h3 { margin:0 0 .38rem; font-size:1.05rem; }
+a { color:var(--accent); text-underline-offset:.2em; }
+a:focus-visible { outline:2px solid currentColor; outline-offset:3px; }
+main { padding-block:1.6rem 2rem; }
+section + section { margin-top:2rem; }
+figure { margin:0; }
+.table-wrap,details { border:1px solid var(--line); border-radius:10px; background:white; }
+.canvas { overflow:auto; border:1px solid var(--line); border-radius:12px; background:white; }
+.canvas:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+.canvas svg { display:block; width:100%; min-width:820px; height:auto; font-family:inherit; }
+.zone-box { stroke:#d3e0db; stroke-width:1.5; }
+.node { fill:#fff; stroke:#b1c6bf; stroke-width:1.5; }
+.tools-node { fill:#e3f3eb; stroke:#47947e; stroke-width:2; }
+.engine-node { fill:#155a4e; stroke:#155a4e; }
+.optional-node { fill:#fff9ed; stroke:#a8742b; stroke-width:1.5; stroke-dasharray:6 4; }
+.zone-label { fill:#465e5d; font-size:13px; font-weight:700; }
+.node-title { fill:#172b32; font-size:17px; font-weight:750; }
+.node-note { fill:#425a64; font-size:12px; }
+.inverse { fill:white; }
+.engine-note { fill:#dbefe8; }
+.arrow { fill:none; stroke:#287862; stroke-width:2.3; marker-end:url(#head); }
+.optional-arrow { fill:none; stroke:#926326; stroke-width:2; stroke-dasharray:6 4; marker-end:url(#optional-head); }
+.line-note { fill:#355c51; font-size:12px; }
+figcaption,.muted { color:var(--muted); }
+figcaption { margin-top:.7rem; }
+.narrow-hint { display:none; }
+details { padding:.85rem 1rem; }
+summary { cursor:pointer; color:var(--accent); font-weight:700; }
+details[open] summary { margin-bottom:.75rem; }
+table { width:100%; border-collapse:collapse; text-align:left; }
+th,td { padding:.68rem .8rem; vertical-align:top; border-bottom:1px solid var(--line); }
+thead { background:#eaf5ef; }
+tbody tr:last-child > * { border-bottom:0; }
+.table-wrap { overflow-x:auto; }
+code { overflow-wrap:anywhere; }
+@media(max-width:660px) {
+ .wrap { width:calc(100% - 26px); }
+ .narrow-hint { display:block; font-size:.9rem; margin-bottom:.5rem; }
+ th,td { padding:.45rem; font-size:.92rem; }
+}
+@media print {
+ body,header { color:#172b32; background:white; font-size:10pt; }
+ header a,header p { color:#172b32; }
+ .wrap { width:100%; }
+ header .wrap,main { padding-block:.5rem; }
+ .canvas svg { min-width:0; }
+ .canvas,tr { break-inside:avoid; }
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <a href="SREAgent%20系统介绍.html">SREAgent 系统介绍</a>
+    <h1>系统架构图</h1>
+    <p>昇腾 A3 训练诊断支持告警、巡检、人工调用和历史回放。规则引擎生成证据报告；现场有授权模型时，夜莺智能体可调用同一组工具并辅助解释。</p>
+  </div>
+</header>
+<main class="wrap">
+  <section aria-labelledby="architecture">
+    <h2 id="architecture">调查入口、诊断执行和证据来源</h2>
+    <figure>
+      <p class="narrow-hint">窄屏可横向滑动查看完整架构图。</p>
+      <div class="canvas" tabindex="0" aria-label="架构图，可横向滚动">
+        <svg viewBox="0 0 1120 640" role="img" aria-labelledby="diagram-title diagram-description">
+          <title id="diagram-title">SREAgent 训练诊断架构</title>
+          <desc id="diagram-description">人工、告警和巡检经过调查队列调用工具接口。可选的夜莺智能体使用授权模型调用相同接口。规则引擎读取 Prometheus、Elasticsearch 和历史拓扑，形成结构化报告。Profile 摘要和 FaultDiag 可通过工具按需查询。</desc>
+          <defs>
+            <marker id="head" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="userSpaceOnUse">
+              <path fill="#287862" d="M0 0 L8 4 L0 8z"/>
+            </marker>
+            <marker id="optional-head" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="userSpaceOnUse">
+              <path fill="#926326" d="M0 0 L8 4 L0 8z"/>
+            </marker>
+          </defs>
+
+          <rect class="zone-box" x="24" y="25" width="1072" height="117" rx="10" fill="#f6f9f7"/>
+          <rect class="zone-box" x="24" y="174" width="1072" height="295" rx="10" fill="#f1f8f4"/>
+          <rect class="zone-box" x="24" y="516" width="1072" height="100" rx="10" fill="#f6f9f7"/>
+          <text class="zone-label" x="44" y="49">调查入口</text>
+          <text class="zone-label" x="220" y="199">客户授权主机 · SREAgent</text>
+          <text class="zone-label" x="44" y="539">证据来源</text>
+
+          <path class="arrow" d="M164 119V221"/>
+          <path class="optional-arrow" d="M847 91H884"/>
+          <path class="optional-arrow" d="M742 119V158H440V221"/>
+          <path class="arrow" d="M267 254H330"/>
+          <path class="arrow" d="M550 254H615"/>
+          <path class="arrow" d="M837 254H908"/>
+          <path class="optional-arrow" d="M440 287V371"/>
+          <path class="arrow" d="M728 287V350"/>
+          <path class="arrow" d="M728 433V491H126V550"/>
+          <path class="arrow" d="M330 491V550"/>
+          <path class="arrow" d="M533 491V550"/>
+          <path class="optional-arrow" d="M390 433V450H751V550"/>
+          <path class="optional-arrow" d="M500 433V458H972V550"/>
+
+          <rect class="node" x="61" y="63" width="206" height="56" rx="8"/>
+          <text text-anchor="middle" x="164" y="85" class="node-title">告警 / 巡检 / 人工</text>
+          <text text-anchor="middle" x="164" y="104" class="node-note">Webhook、API、历史回放</text>
+
+          <rect class="optional-node" x="637" y="63" width="210" height="56" rx="8"/>
+          <text text-anchor="middle" x="742" y="85" class="node-title">夜莺智能体</text>
+          <text text-anchor="middle" x="742" y="104" class="node-note">慢 Step Skill · 组织工具调用</text>
+
+          <rect class="optional-node" x="885" y="63" width="173" height="56" rx="8"/>
+          <text text-anchor="middle" x="971" y="96" class="node-title">客户授权模型</text>
+
+          <rect class="node" x="61" y="222" width="206" height="65" rx="8"/>
+          <text text-anchor="middle" x="164" y="247" class="node-title">调查任务</text>
+          <text text-anchor="middle" x="164" y="269" class="node-note">入队 · 去重 · 恢复复查</text>
+
+          <rect class="tools-node" x="331" y="222" width="219" height="65" rx="8"/>
+          <text text-anchor="middle" x="440" y="247" class="node-title">SRE 工具接口</text>
+          <text text-anchor="middle" x="440" y="269" class="node-note">共享令牌 · 命名空间 · 调用参数</text>
+
+          <rect class="engine-node" x="616" y="222" width="221" height="65" rx="8"/>
+          <text text-anchor="middle" x="727" y="247" class="node-title inverse">规则诊断引擎</text>
+          <text text-anchor="middle" x="727" y="269" class="node-note engine-note">基线 → rank 筛查 → 证据定界</text>
+
+          <rect class="node" x="909" y="222" width="149" height="65" rx="8"/>
+          <text text-anchor="middle" x="984" y="247" class="node-title">调查报告</text>
+          <text text-anchor="middle" x="984" y="269" class="node-note">候选 · 证据 · 缺口</text>
+
+          <rect class="optional-node" x="331" y="372" width="219" height="61" rx="8"/>
+          <text text-anchor="middle" x="440" y="396" class="node-title">补充取证工具</text>
+          <text text-anchor="middle" x="440" y="417" class="node-note">查询 Profile 或按需发起专项取证</text>
+
+          <rect class="node" x="616" y="351" width="221" height="82" rx="8"/>
+          <text text-anchor="middle" x="727" y="381" class="node-title">事故窗口</text>
+          <text text-anchor="middle" x="727" y="404" class="node-note">按作业、轮次、Step、时间对齐</text>
+          <text x="185" y="484" class="line-note">读取指标、事件和历史绑定</text>
+
+          <rect class="node" x="49" y="551" width="154" height="45" rx="7"/>
+          <text text-anchor="middle" x="126" y="579" class="node-title">Prometheus</text>
+          <rect class="node" x="252" y="551" width="156" height="45" rx="7"/>
+          <text text-anchor="middle" x="330" y="579" class="node-title">Elasticsearch</text>
+          <rect class="node" x="455" y="551" width="156" height="45" rx="7"/>
+          <text text-anchor="middle" x="533" y="579" class="node-title">历史拓扑</text>
+          <rect class="optional-node" x="674" y="551" width="154" height="45" rx="7"/>
+          <text text-anchor="middle" x="751" y="579" class="node-title">Profile 摘要</text>
+          <rect class="optional-node" x="895" y="551" width="154" height="45" rx="7"/>
+          <text text-anchor="middle" x="972" y="579" class="node-title">FaultDiag</text>
+        </svg>
+      </div>
+      <figcaption>实线为规则诊断与查询路径，虚线为可选的智能体或补充取证路径。箭头表示调用或查询方向。人工可直接调用工具接口。</figcaption>
+    </figure>
+  </section>
+
+  <section aria-labelledby="technical-models">
+    <h2 id="technical-models">四项关键技术</h2>
+    <figure>
+      <div class="canvas" tabindex="0" aria-label="三类证据模型与诊断引擎关系图">
+        <svg viewBox="0 0 1120 290" role="img" aria-labelledby="models-title models-description">
+          <title id="models-title">三类证据模型与诊断引擎</title>
+          <desc id="models-description">指标模型提供可比较时序，拓扑模型提供事故时实体绑定，Profiling 模型按需补充阶段证据。诊断引擎综合证据输出候选和缺口。</desc>
+          <rect class="zone-box" x="24" y="20" width="1072" height="250" rx="10" fill="#f6f9f7"/>
+          <path class="arrow" d="M211 110V137H484V163"/>
+          <path class="arrow" d="M560 110V163"/>
+          <path class="optional-arrow" d="M909 110V137H636V163"/>
+          <rect class="tools-node" x="52" y="39" width="318" height="71" rx="8"/>
+          <text class="node-title" x="211" y="68" text-anchor="middle">故障诊断指标建模</text>
+          <text class="node-note" x="211" y="90" text-anchor="middle">定义指标口径、时间锚点与可比窗口</text>
+          <rect class="tools-node" x="401" y="39" width="318" height="71" rx="8"/>
+          <text class="node-title" x="560" y="68" text-anchor="middle">历史拓扑建模</text>
+          <text class="node-note" x="560" y="90" text-anchor="middle">关联 rank、设备、通信组与链路有效期</text>
+          <rect class="optional-node" x="750" y="39" width="318" height="71" rx="8"/>
+          <text class="node-title" x="909" y="68" text-anchor="middle">Profiling 诊断建模</text>
+          <text class="node-note" x="909" y="90" text-anchor="middle">按需对照阶段、算子与集合通信时间线</text>
+          <rect class="engine-node" x="347" y="164" width="426" height="79" rx="8"/>
+          <text class="node-title inverse" x="560" y="196" text-anchor="middle">诊断引擎</text>
+          <text class="node-note engine-note" x="560" y="220" text-anchor="middle">确认慢 Step → 全作业筛查 → 补证与定界</text>
+        </svg>
+      </div>
+      <figcaption>箭头表示证据怎样支撑诊断。Profiling 在需要细化阶段或通信行为时按需分析，结果与在线证据一起复核。</figcaption>
+    </figure>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th scope="col">技术</th><th scope="col">难点</th><th scope="col">SREAgent 当前做法</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">故障诊断指标建模</th><td>同一个慢 Step 可能来自工作量变化、同步等待或采集缺失。指标名、单位、标签和采样时间必须能跨数据源对应。</td><td>用统一的作业、轮次和 Step 时间锚点对齐指标与事件，按相同训练阶段、配置和工作量找健康样本。同步前耗时与同步等待分别记录。</td></tr>
+          <tr><th scope="row">历史拓扑建模</th><td>rank 会随重启、重调度和设备分配改变。物理连线只能说明设备相邻，通信路径还需要同一次集合操作的证据。</td><td>按生效时间查 rank 与 Pod、节点、物理 NPU、通信组和网络端口的绑定。关联有冲突或缺少路径证据时标明缺口。</td></tr>
+          <tr><th scope="row">Profiling 诊断建模</th><td>不同 rank 的采样覆盖、时钟和版本可能有差异。计算与通信会重叠，汇总耗时不能直接代表 Step 墙钟或链路传输耗时。</td><td>从只读共享目录登记批次，按轮次、Step、rank 核对覆盖，提取阶段摘要和集合通信证据。跨机时序和等待传播需额外核验。</td></tr>
+          <tr><th scope="row">诊断引擎</th><td>设备没有告警时，仍要从大量 rank 中识别反复拖尾，区分同步前回归、被动等待和通信退化，并在缺样时保留不确定性。</td><td>以各 rank 的健康中位数和同组波动筛查，再查候选的历史设备和资源旁证。报告保留覆盖、候选及证据缺口，并可查看逐步筛查阈值和等待对照。</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section aria-labelledby="comparison">
+    <h2 id="comparison">与常见 Agent 架构的对应关系</h2>
+    <details>
+    <summary>展开查看职责映射</summary>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th scope="col">通常关注的职责</th><th scope="col">SREAgent 中的实现</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">模型与指令</th><td>授权模型和夜莺中的慢 Step Skill 负责会话推理和解释。Skill 约定调查顺序、打点口径和证据输出要求。</td></tr>
+          <tr><th scope="row">工具与证据</th><td>工具服务提供事故窗口、K8s、历史拓扑、Profile 等查询能力。证据按运行身份和时间约束，报告引用可复核来源。</td></tr>
+          <tr><th scope="row">编排与任务状态</th><td>对话由夜莺组织工具调用；自动调查由任务服务管理触发、重试和恢复复查。工具服务用独立 SQLite 保存调查状态，夜莺使用自己的 SQLite 和 Redis。</td></tr>
+          <tr><th scope="row">权限与人工确认</th><td>工具使用服务令牌和命名空间约束。现场数据源使用授权的读取范围。恢复条件由规则检查，隔离、续训及回退由现场人员确认执行。</td></tr>
+          <tr><th scope="row">可评估性</th><td>规则诊断可直接以同一证据窗口回放，比较健康基线、候选命中、缺样和恢复结果。现场验收脚本可在无模型环境运行。</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="muted">架构对照参考 <a href="https://openai.com/business/guides-and-resources/a-practical-guide-to-building-ai-agents/">OpenAI《A practical guide to building agents》</a> 与 <a href="https://www.anthropic.com/engineering/building-effective-agents">Anthropic《Building effective agents》</a>。</p>
+    </details>
+  </section>
+
+  <section aria-labelledby="delivery">
+    <h2 id="delivery">部署和现场验证边界</h2>
+    <p>离线 Compose 包含定制夜莺、工具服务和 Redis。Profile 管理后台与全景页按需启用。客户的训练集群、监控、日志、共享存储和授权模型按实际地址接入。人工调查、自动告警和恢复复查已在模拟环境验证；客户回调的可达性、真实标签和网络证据仍须现场验收。K8s / MindCluster 提供作业和 Pod 上下文；Profile 批次从共享目录只读校验，摘要登记在本地。</p>
+    <ul>
+      <li><a href="../../deploy/docs/SREAgent%20客户侧部署架构图.md">客户侧部署架构图</a></li>
+      <li><a href="../../deploy/docs/昇腾训练慢%20Step%20现场对接与验收指南.md">真实 A3 现场对接与验收指南</a></li>
+      <li><a href="../../modules/fault_isolation/docs/README.md">诊断与告警调查实现</a></li>
+    </ul>
+  </section>
+</main>
+</body>
+</html>

@@ -5,6 +5,7 @@ import logging
 import re
 import sqlite3
 import time
+from urllib.parse import urlencode
 from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
@@ -18,6 +19,21 @@ ATTEMPTS = 3
 LEASE_SECONDS = 120
 QUEUE_LIMIT = 200
 TASK_ID = re.compile(r"[a-f0-9]{32}")
+DASHBOARD_ROUTE = re.compile(r"/dashboards/[1-9][0-9]*")
+
+
+def rank_visualization_link(identity, dashboard_base, route_file):
+    if not dashboard_base or not route_file:
+        return None
+    try:
+        route = Path(route_file).read_text().strip()
+    except OSError:
+        return None
+    if not DASHBOARD_ROUTE.fullmatch(route):
+        return None
+    return dashboard_base.rstrip("/") + route + "?" + urlencode({
+        "attempt": identity["attempt_id"], "scope": "all",
+    })
 PATROL_RETENTION_SECONDS = 7 * 24 * 60 * 60
 
 
@@ -77,10 +93,12 @@ def summarize(result):
 
 
 class Investigations:
-    def __init__(self, database, namespace, analyze):
+    def __init__(self, database, namespace, analyze, visualization_url=None, visualization_route=None):
         self.database = database
         self.namespace = namespace
         self.analyze = analyze
+        self.visualization_url = visualization_url
+        self.visualization_route = visualization_route
         with closing(self.connect()) as db, db:
             db.execute("""CREATE TABLE IF NOT EXISTS fault_investigations (
                 id TEXT PRIMARY KEY, origin TEXT NOT NULL, namespace TEXT NOT NULL, request TEXT NOT NULL,
@@ -188,6 +206,11 @@ class Investigations:
                       **{key: row[key] for key in fields})
         if row["result"]:
             result["result"] = json.loads(row["result"])
+            plot = result["result"].get("diagnosis", {}).pop("rank_visualization", None)
+            if plot is not None and row["origin"] == "alert":
+                link = rank_visualization_link(result["request"], self.visualization_url, self.visualization_route)
+                if link:
+                    result["rank_visualization_url"] = link
         if followup:
             result["recovery_task_id"] = followup["id"]
         return result

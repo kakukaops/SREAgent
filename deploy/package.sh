@@ -39,7 +39,7 @@ stage_files "$staging" "${check_files[@]}" modules/common/json_file.py \
     modules/topology/src/import_rank_snapshots.py modules/admin/src/profile_admin.py \
     modules/simulation/src/{replay_control,live_diagnosis,live_rank_replay}.py \
     modules/profiling/src/{training_profile,profile_analysis}.py
-for asset in index.html admin.js admin.css; do
+for asset in index.html admin.js admin.css rank-analysis.js rank-analysis.css; do
     stage_files "$staging" "modules/admin/src/admin_ui/$asset"
 done
 python "$repo/deploy/configure.py" "$staging/etc/config.toml"

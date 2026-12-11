@@ -55,11 +55,13 @@ flowchart LR
     end
 
     Artifact -->|"校验、导入镜像、启动 Compose"| Network
+    Alerts["客户告警系统 · 现场配置"]
+    Alerts -.->|"授权 Webhook"| Tools
     User --> Entry
     Entry --> Bind
     Share -->|"客户侧挂载"| Mount
-    N9E -->|"只读查询"| Prom
-    N9E -->|"只读查询"| ES
+    Tools -->|"按事故窗口只读查询"| Prom
+    Tools -->|"按事故窗口只读查询"| ES
     N9E -->|"模型 API"| Model
     Tools -->|"只读 kubeconfig"| K8s
     Tools -.->|"可选诊断"| Diag
@@ -72,6 +74,6 @@ flowchart LR
 | 文件访问 | Profile 可在主机用命令导入，也可用独立后台预览并确认导入。工具容器只读挂载 `./input`。启用后台时，仅后台获得对 `./input/profiles` 的写权限。 |
 | 全景拓扑 | 使用可选 Compose 服务独立发布，默认只监听宿主机回环地址。客户访问通过批准的认证入口。 |
 | 数据备份 | 维护三个命名卷及站点配置。备份和恢复时同时考虑 `./input` 内的证据及配置文件，并按客户要求管理凭据。 |
-| 告警接入 | 当前可在定制夜莺手工发起调查。客户告警自动触发所需接收桥待实现。 |
+| 告警接入 | 工具服务支持告警 Webhook 入队、去重与恢复复查，已通过本地模拟验证。客户侧需验收回调可达性、鉴权和事件字段。 |
 
-[当前 Compose 配置](../compose.yaml) · [离线部署说明](../README.md) · [系统架构图](../../docs/system/SREAgent%20%E7%B3%BB%E7%BB%9F%E6%9E%B6%E6%9E%84%E5%9B%BE.md)
+[当前 Compose 配置](../compose.yaml) · [离线部署说明](../README.md) · [系统架构图](../../docs/system/SREAgent%20%E7%B3%BB%E7%BB%9F%E6%9E%B6%E6%9E%84%E5%9B%BE.html)

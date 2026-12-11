@@ -1,0 +1,35 @@
+main:has(#rank-analysis:not([hidden])) { max-width:76rem; }
+#rank-analysis .actions { flex-wrap:wrap; align-items:center; }
+#rank-analysis select { max-width: 100%; }
+#rank-analysis [hidden] { display: none; }
+.rank-summary { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.6rem; margin:.8rem 0; }
+.rank-summary > div { background:#eef5f3; border-radius:6px; padding:.6rem .8rem; display:grid; }
+.rank-summary strong { color:#17493e; font-size:1.2rem; }
+.rank-summary span, .rank-caption { color:#495a66; font-size:.85rem; }
+.rank-charts { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.8rem; }
+.rank-panel { min-width:0; padding:1rem; border:1px solid #d7e0e5; border-radius:8px; background:#fff; }
+.rank-panel h3, .rank-panel h4 { color:#1b313c; margin:0 0 .65rem; }
+.rank-panel h4 { margin-top:.75rem; font-size:.92rem; }
+.rank-heat { margin-top:.8rem; }
+.rank-scroll { overflow:auto; max-height:22rem; }
+.rank-chart { display:block; width:100%; height:auto; }
+.rank-caption { margin:.45rem 0; }
+.rank-legend { display:flex; flex-wrap:wrap; gap:.3rem .9rem; font-size:.83rem; }
+.rank-key::before { content:""; display:inline-block; height:.24rem; width:1rem; margin-right:.25rem; vertical-align:middle; background:currentColor; }
+.rank-key.actual { color:#087d72; }
+.rank-key.baseline { color:#506777; }
+.rank-key.threshold { color:#98510b; }
+.rank-table { width:100%; border-collapse:separate; border-spacing:.2rem; font-size:.82rem; text-align:center; }
+.rank-table th, .rank-table td { padding:.25rem .32rem; white-space:nowrap; }
+.rank-table thead th { position:sticky; top:0; background:white; z-index:1; }
+.rank-table th:first-child { text-align:left; }
+.rank-table td { border-radius:4px; font-variant-numeric:tabular-nums; }
+.rank-table .gap { background:#edf0f2; color:#4a5961; }
+.rank-table .quiet { background:#e6f3ee; color:#184a3f; }
+.rank-table .low { background:#abddd1; color:#143d35; }
+.rank-table .high { background:#4c9e90; color:#112c26; }
+.rank-table .spike { background:#145f55; color:white; }
+.rank-table .hit { outline:2px solid #814400; outline-offset:-2px; font-weight:700; }
+.rank-group { background:none; border:0; padding:0; color:#145a71; cursor:pointer; text-decoration:underline; font:inherit; }
+@media (max-width:760px) { .rank-charts { grid-template-columns:1fr; } }
+@media (max-width:480px) { .rank-summary { grid-template-columns:1fr; } }

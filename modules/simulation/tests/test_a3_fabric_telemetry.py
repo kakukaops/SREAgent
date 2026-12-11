@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from modules.simulation.src.a3_fabric_exporter import (
-    ReplayControl, live_ports, live_seeds, live_value, render_trends, trend_seeds, trend_value,
+    ReplayControl, event_metrics, live_ports, live_seeds, live_value, render_trends, trend_seeds, trend_value,
 )
 from modules.simulation.src.a3_fabric_telemetry import (
     COUNTERS, dashboard, detail_dashboard, fabric_inventory, live_port_inventory, metric_rows,
@@ -18,6 +18,15 @@ class A3FabricTests(unittest.TestCase):
     def setUpClass(cls):
         cls.inventory = list(fabric_inventory())
         cls.selected = sample_links(cls.inventory)
+
+    def test_live_event_metric_preserves_chinese_label_text(self):
+        row = {"run_id": "a3-live", "event_id": "example", "event_time": "2026-01-01T00:00:00Z",
+               "severity": "warning", "fault": "card-slow", "message": '健康 → NPU 降频 "演示"',
+               "source": "synthetic"}
+        rendered = event_metrics([row])
+        self.assertIn('message="健康 → NPU 降频 \\"演示\\""',
+                      rendered)
+        self.assertNotIn(r"\u5065", rendered)
 
     def test_ports_unique_and_l1_l2_subplane_rules(self):
         counts = Counter(link["segment"] for link in self.inventory)
@@ -70,9 +79,19 @@ class A3FabricTests(unittest.TestCase):
             count, status, *panels = config["panels"]
             trends = [item for item in panels if item["type"] == "timeseries"]
             self.assertEqual([item["id"] for item in panels if item["type"] == "table"],
-                             ["a3-system-status"])
+                             ["a3-system-status", "a3-port-inventory"])
+            self.assertEqual(trends[0]["custom"]["drawStyle"], "bars")
+            self.assertEqual(panels[-1]["id"], "a3-port-inventory")
+            self.assertIn('port="$port"', status["targets"][0]["expr"])
+            self.assertNotIn('port="$port"', panels[-1]["targets"][0]["expr"])
             self.assertNotIn("scenario", [var["name"] for var in config["var"]])
             self.assertEqual(count["type"], "stat")
+            coverage, selected_crc = count["targets"][2:]
+            self.assertIn("trend_crc_errors_total", coverage["expr"])
+            self.assertIn("and on(port) sre_sim_a3_live_port_link_up", coverage["expr"])
+            self.assertNotIn('port="$port"', coverage["expr"])
+            self.assertIn('port="$port"', selected_crc["expr"])
+            self.assertIn("[30s]", selected_crc["expr"])
             self.assertEqual(status["type"], "table")
             self.assertTrue(all(target["instant"] for target in status["targets"]))
             self.assertIn("live_port_link_up", status["targets"][0]["expr"])

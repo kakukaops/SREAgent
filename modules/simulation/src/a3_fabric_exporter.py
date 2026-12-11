@@ -4,6 +4,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import json
 import math
 import os
+import sqlite3
 from pathlib import Path
 from time import time
 from urllib.parse import urlsplit
@@ -11,6 +12,7 @@ from urllib.request import Request, urlopen
 from zlib import crc32
 
 from modules.simulation.src.replay_control import ReplayControl
+from modules.simulation.src.rank_evidence_metrics import collect as collect_rank_evidence
 from modules.simulation.src import live_diagnosis, live_rank_replay
 
 CYCLE_SECONDS = 120
@@ -135,7 +137,7 @@ def project_state(body, label, selected, only=None):
 def event_metrics(events):
     fields = ("run_id", "event_id", "event_time", "severity", "fault", "message", "source")
     return "".join("sre_sim_a3_live_event_info{" +
-                   ",".join(f"{key}={json.dumps(row[key])}" for key in fields) + "} 1\n" for row in events)
+                   ",".join(f"{key}={json.dumps(row[key], ensure_ascii=False)}" for key in fields) + "} 1\n" for row in events)
 
 
 def live_step(elapsed, fault):
@@ -175,6 +177,16 @@ class ReplayHandler(SimpleHTTPRequestHandler):
 
     def do_GET(self):
         path = urlsplit(self.path).path
+        if path == "/a3-rank-evidence.prom":
+            try:
+                body = collect_rank_evidence(os.getenv("SRE_RANK_EVIDENCE_DB"),
+                                             os.getenv("SRE_TOOLS_NAMESPACE", "sre-demo"))
+            except (OSError, sqlite3.Error, ValueError, KeyError) as error:
+                self.log_error("rank evidence metrics unavailable: %s", error)
+                self.send_error(503, "Rank evidence unavailable")
+                return
+            self.send_content(body.encode("utf-8"), "text/plain; version=0.0.4; charset=utf-8")
+            return
         state = self.control.live_state()
         if path.endswith(".prom") and state is None:
             # An in-flight scrape may arrive before Prometheus observes the file SD update.

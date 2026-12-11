@@ -10,7 +10,7 @@ from urllib.request import Request, urlopen
 
 from modules.common.training_identity import IDENTITY, profile_identity
 from modules.fault_isolation.src.fault_isolation import analyze_window, baseline, collective_evidence, step_key
-from modules.fault_isolation.src.rank_screening import screen_ranks
+from modules.fault_isolation.src.rank_screening import add_wait_comparison, screen_ranks
 from modules.fault_isolation.src.resource_evidence import (
     NATIVE_NODE_METRICS, RULES, SWITCH_COUNTER, SWITCH_OPTICAL, compare_native_resources, compare_resources,
 )
@@ -188,7 +188,7 @@ def fetch_device_events(endpoint, index, scope, incident, bindings):
 
 
 def build_window(identity, scope, start, end, events, durations, topology_lookup, resource_samples=(), *,
-                 native_resources=None, device_events=None, rank_progress=None, rank_details=None):
+                 native_resources=None, device_events=None, rank_progress=None, rank_details=None, rank_wait=None):
     by_step = defaultdict(lambda: defaultdict(list))
     for event in events:
         if any(event.get(key) != value for key, value in scope.items()):
@@ -280,13 +280,25 @@ def build_window(identity, scope, start, end, events, durations, topology_lookup
                 slow_steps = sorted(step for step in timestamps
                                     if int(first["first_slow_step"]) <= step <= int(target))
                 try:
+                    series = rank_progress()
                     item["rank_screening"] = screen_ranks(row["rank_layout"], expected_ranks, history,
-                                                          slow_steps, timestamps, rank_progress())
+                                                          slow_steps, timestamps, series,
+                                                          visualization=rank_wait is not None)
                 except OSError:
                     item["rank_screening"] = {"status": "backend_unavailable"}
                 except (ValueError, KeyError, TypeError, OverflowError):
                     item["rank_screening"] = {"status": "invalid_evidence"}
                 screening = item["rank_screening"]
+                plot = screening.pop("visualization", None)
+                if plot is not None:
+                    try:
+                        add_wait_comparison(plot, screening["shortlist"], row["rank_layout"],
+                                            history, timestamps, series, rank_wait())
+                    except OSError:
+                        plot["wait_comparison"] = {"status": "backend_unavailable"}
+                    except (ValueError, KeyError, TypeError, OverflowError):
+                        plot["wait_comparison"] = {"status": "invalid_evidence"}
+                    item["rank_visualization"] = plot
                 screened_ranks = {entry["rank"] for entry in screening.get("shortlist", [])}
                 if screened_ranks and rank_details:
                     try:
@@ -367,7 +379,8 @@ def build_window(identity, scope, start, end, events, durations, topology_lookup
 
 
 def read_observed_window(prometheus, elasticsearch, index, metric, namespace, args, topology_lookup,
-                         resource_prefix=None, device_event_index=DEVICE_EVENT_INDEX, lookback=LOOKBACK):
+                         resource_prefix=None, device_event_index=DEVICE_EVENT_INDEX, lookback=LOOKBACK,
+                         include_visualization=False):
     identity = profile_identity(args)
     if identity["namespace"] != namespace:
         raise PermissionError("window namespace is outside tool scope")
@@ -421,18 +434,47 @@ def read_observed_window(prometheus, elasticsearch, index, metric, namespace, ar
             selector = f"{prefix}rank_progress_seconds{{{scope_labels(scope)}}}"
             return fetch_series(prometheus.rstrip("/"), selector, scope, end, lookback=lookback)
 
+        def rank_wait():
+            selector = f"{prefix}rank_sync_wait_seconds{{{scope_labels(scope)}}}"
+            return fetch_series(prometheus.rstrip("/"), selector, scope, end, lookback=lookback)
+
         def rank_details(step, observed, ranks):
             return fetch_rank_details(elasticsearch.rstrip("/"), index, scope, step, observed, ranks)
 
         window, coverage = build_window(identity, scope, start, end, events, durations, topology_lookup, samples,
                                         native_resources=native_resources, device_events=device_events,
-                                        rank_progress=rank_progress, rank_details=rank_details)
+                                        rank_progress=rank_progress, rank_details=rank_details,
+                                        rank_wait=rank_wait if include_visualization else None)
         coverage["resource_telemetry"] = sample_status
         coverage["native_resource_telemetry"] = native_status
         coverage["device_events"] = log_status
         if window is None:
             return {"status": "not_found", "coverage": coverage}
-        return {"status": "available", "coverage": coverage, "report": analyze_window(window)}
+        report = analyze_window(window)
+        diagnosis = report["diagnosis"]
+        screening = diagnosis.get("rank_screening")
+        execution = {"tool": "analyze_fault_window", "source": "observed_window", "query_cutoff": end.isoformat(),
+                     "stages": [
+                         {"operation": "query_prometheus", "metric": metric, "sample_count": len(durations)},
+                         {"operation": "query_elasticsearch", "index": index, "event_count": len(events)},
+                         {"operation": "step_baseline", **report["baseline"]},
+                     ]}
+        if screening is not None:
+            execution["stages"].append({
+                "operation": "rank_progress_screening", "status": screening["status"],
+                "method": "per-rank healthy median and same-role/group median and MAD",
+                **{key: screening[key] for key in ("expected_ranks", "comparable_ranks", "incident_steps", "shortlist")
+                   if key in screening},
+            })
+            if "phase_detail" in screening:
+                execution["stages"].append({"operation": "targeted_rank_phase_query", "status": screening["phase_detail"]})
+        execution["stages"].append({"operation": "historical_topology", "verified_bindings": len(window["topology"]),
+                                    "unverified_ranks": coverage["unverified_topology_ranks"][:20]})
+        result = {"status": "available", "coverage": coverage, "report": report, "execution": execution}
+        incident = next(row for row in window["steps"] if row["step_id"] == identity["step_id"])
+        if "rank_visualization" in incident:
+            result["rank_visualization"] = incident["rank_visualization"]
+        return result
     except OSError:
         return {"status": "backend_unavailable"}
     except (ValueError, KeyError, TypeError, OverflowError):

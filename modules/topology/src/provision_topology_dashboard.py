@@ -15,6 +15,13 @@ def append_fabric(overview, routes):
     fabric = dashboard(routes)["configs"]
     configs = overview["configs"]
     configs["var"].extend(fabric["var"][1:])
+    # Global candidate counts are in the headline. At device level keep the
+    # role-specific maps, which carry the links to port evidence.
+    duplicate = {"switch-roce", "switch-lingqu"}
+    configs["panels"] = [panel for panel in configs["panels"] if panel["id"] not in duplicate]
+    for panel in configs["panels"]:
+        if panel["id"].startswith("server-pod-"):
+            panel["layout"]["y"] -= 6
     y = max(item["layout"]["y"] + item["layout"]["h"] for item in configs["panels"])
     for item in fabric["panels"]:
         item["layout"]["y"] += y
@@ -69,8 +76,10 @@ def provision(base, group, owner, password, upstream, include_a3_fabric=False, a
     detail_id = save(detail)
     server_route = f"/dashboards/{detail_id}?prom={source}"
     card_id = save(card_dashboard(server_route))
+    rank_board_id = existing.get("sreagent-a3-rank-evidence")
     overview, detail = definitions(server_route, f"/dashboards/{card_id}?prom={source}",
-                                   include_verification=True)
+                                   include_verification=True,
+                                   rank_route=f"/dashboards/{rank_board_id}?scope=all" if rank_board_id else "")
     save(detail)
     ids = {"datasource_id": source, "detail_id": detail_id, "card_detail_id": card_id}
     if include_a3_fabric:

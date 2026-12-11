@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="SREAgent 昇腾 A3 分布式训练故障诊断系统介绍、运行架构与现场接入范围">
+<title>SREAgent｜昇腾 A3 训练故障诊断系统</title>
+<style>
+:root {
+  color-scheme: light;
+  --ink: #172b32; --muted: #425a64; --accent: #126957; --line: #d7e3df;
+  --paper: #f6f9f7; --white: #fff; --dark: #142f31; --light: #c9e9de;
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 1rem; }
+body { margin: 0; color: var(--ink); background: var(--paper); font: 16px/1.75 system-ui, "PingFang SC", "Microsoft YaHei", sans-serif; }
+a { color: var(--accent); text-underline-offset: .22em; }
+a:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
+.wrap { width: min(1080px, calc(100% - 48px)); margin-inline: auto; }
+header { color: var(--white); background: var(--dark); border-bottom: 5px solid #59b09b; }
+header .wrap { padding-block: clamp(2.5rem, 7vw, 5.6rem); }
+.brand { margin: 0 0 .6rem; color: var(--light); font-size: 1rem; font-weight: 750; letter-spacing: .05em; }
+h1, h2, h3, h4 { line-height: 1.3; text-wrap: balance; }
+h1 { margin: 0; font-size: clamp(2rem, 5vw, 3.65rem); }
+header .intro { max-width: 46rem; margin: 1.3rem 0 0; color: #e2f2ed; font-size: 1.11rem; }
+nav { padding: 1.1rem 0; background: var(--white); border-bottom: 1px solid var(--line); }
+nav ul { display: flex; flex-wrap: wrap; gap: .45rem 1.3rem; padding: 0; margin: 0; list-style: none; }
+nav a { font-weight: 650; }
+main { padding-block: 1rem 3rem; }
+section { padding-block: 1.8rem; border-bottom: 1px solid var(--line); }
+section:last-child { border-bottom: 0; }
+h2 { margin: 0 0 1.2rem; font-size: clamp(1.5rem, 3vw, 2.15rem); }
+h3 { margin: 0 0 .55rem; font-size: 1.15rem; }
+p { margin: 0 0 .85rem; }
+p:last-child, ul:last-child { margin-bottom: 0; }
+.grid { display: grid; gap: 1rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.card, .report, .flow, .table-wrap { background: var(--white); border: 1px solid var(--line); border-radius: 10px; }
+.card, .report, .flow { padding: clamp(1rem, 3vw, 1.45rem); }
+.report { border-left: 4px solid var(--accent); margin-top: 1rem; }
+small, figcaption, .secondary { color: var(--muted); }
+.flow { margin: 0; }
+.flow-grid { list-style: none; margin: 0; padding: 0; display: grid; gap: 1.5rem; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.flow-grid li { background: #eaf4f0; padding: 1rem; border-radius: 7px; position: relative; }
+.flow-grid li + li::before { content: "→"; position: absolute; left: -1.2rem; top: .8rem; color: var(--accent); font-weight: bold; }
+figcaption { margin-top: .9rem; }
+#workflow > h3 { margin-top: 2rem; }
+#workflow .flow { margin-block: 1rem; }
+#workflow .report h4 { margin: 0 0 .85rem; }
+.after-table, #workflow .report + .steps { margin-top: 1rem; }
+.evidence-matrix th[scope="row"] { width: 21%; }
+.timeline { display: grid; gap: .55rem; }
+.timeline-row { display: grid; grid-template-columns: 7rem minmax(0, 1fr); gap: .75rem; align-items: center; }
+.timeline-track { display: grid; grid-template-columns: 48fr 24fr 28fr; gap: 2px; }
+.timeline-track span { display: grid; place-items: center; min-height: 3.4rem; padding: .25rem; text-align: center; border-radius: 5px; line-height: 1.3; }
+.phase-work { background: #c9e9de; }
+.phase-wait { background: #ffe8b9; }
+.phase-comm { background: #dceaf8; }
+.timeline-track .phase-comm { grid-column: 3; }
+.timeline-track .phase-work:first-child:has(+ .phase-comm) { grid-column: 1 / 3; }
+.timeline-axis { display: flex; justify-content: space-between; border-top: 1px solid var(--line); color: var(--muted); font-size: .9rem; }
+.steps { padding-left: 1.65rem; }
+.steps li { padding-left: .2rem; margin-bottom: .65rem; }
+.steps li::marker { color: var(--accent); font-weight: 750; }
+dl { display: grid; grid-template-columns: 8.5rem 1fr; gap: .38rem 1rem; margin: 0; }
+dt { font-weight: 700; }
+dd { margin: 0; }
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; text-align: left; }
+th, td { vertical-align: top; padding: .8rem 1rem; border-bottom: 1px solid var(--line); }
+thead { background: #eaf4f0; }
+tbody tr:last-child > * { border-bottom: 0; }
+code { font: .92em/1.6 ui-monospace, Consolas, monospace; overflow-wrap: anywhere; }
+footer { padding-block: 1.4rem; background: var(--dark); color: var(--light); }
+@media (max-width: 720px) {
+  .wrap { width: calc(100% - 30px); }
+  .grid, .flow-grid { grid-template-columns: 1fr; }
+  .timeline-row { grid-template-columns: minmax(0, 1fr); gap: .15rem; }
+  .timeline-row:last-child > span { display: none; }
+  .flow-grid li + li::before { content: "↓"; top: -1.5rem; left: 1rem; }
+  dl { grid-template-columns: 1fr; gap: .15rem; }
+  dd { margin-bottom: .55rem; }
+  th, td { padding: .65rem; font-size: .94rem; }
+}
+@media print {
+  body { background: white; font-size: 10pt; }
+  .wrap { width: 100%; }
+  header, footer, nav { background: white; color: var(--ink); }
+  header .wrap { padding-block: 1rem; }
+  header .intro, header .brand { color: var(--ink); }
+  main, section { padding-block: .6rem; }
+  h2, h3 { break-after: avoid; }
+  .card, .report, .flow, tr { break-inside: avoid; }
+  .grid { grid-template-columns: 1fr 1fr; }
+  .flow-grid { grid-template-columns: repeat(3, 1fr); }
+  .flow-grid li + li::before { content: "→"; left: -1.2rem; top: .8rem; }
+  dl { grid-template-columns: 8rem 1fr; }
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <p class="brand">SREAgent</p>
+    <h1>昇腾 A3 训练故障诊断系统</h1>
+    <p class="intro">从一次慢 Step 出发，定位反复拖尾的 rank 和阶段，沿事故时的拓扑关联 Pod、计算节点、物理 NPU 和网络端口。调查结果列出支持判断的证据、候选范围和待补数据。</p>
+  </div>
+</header>
+<nav aria-label="目录">
+  <ul class="wrap">
+    <li><a href="#overview">系统概览</a></li>
+    <li><a href="#scenarios">典型场景</a></li>
+    <li><a href="#architecture">系统架构</a></li>
+    <li><a href="#workflow">慢 Step 排障流程</a></li>
+    <li><a href="#deployment">使用与部署</a></li>
+    <li><a href="#validation">验证结果</a></li>
+    <li><a href="#integration">现场接入</a></li>
+  </ul>
+</nav>
+<main class="wrap">
+  <section id="overview">
+    <h2>1. 系统概览</h2>
+    <p>分布式训练的一个 Step 往往需要多个 rank 同步。一个 rank 在同步前变慢，其他 rank 也可能同时呈现等待时间增长。SREAgent 把作业进度、逐 rank 耗时、设备遥测和历史绑定放进同一个调查窗口，帮助训练与运维人员优先检查最可能拖慢作业的范围。</p>
+    <p>报告提供异常开始的 Step、可比基线、候选 rank、节点与卡、相关指标和事件，以及当前的证据覆盖。具备可信的执行依赖图时，可估算消除某个拖尾可能节省的时间。恢复操作由现场人员审核执行。</p>
+  </section>
+  <section id="scenarios">
+    <h2>2. 典型场景</h2>
+    <div class="grid">
+      <article class="card">
+        <h3>通信退化伴随端口异常</h3>
+        <p>某次集合通信耗时增加。系统比较成员到达时刻和传输耗时，再沿事故时的连线查端口丢弃、重传或光功率。通信路径归因还需要同一次集合通信的路径证据。只有物理邻接时，报告保留通信异常和可核对的邻接信息。</p>
+      </article>
+      <article class="card">
+        <h3>没有设备告警的间歇拖尾</h3>
+        <p>作业连续出现慢 Step，设备告警和日志没有给出线索。系统比较各 rank 的同步前耗时和同组健康表现，找出多次落后的少数 rank，再查阶段明细与事故时绑定。只有时序证据时，报告给出候选并列明待补证据。</p>
+      </article>
+    </div>
+  </section>
+  <section id="architecture">
+    <h2>3. 系统架构与数据流</h2>
+    <figure class="flow">
+      <ol class="flow-grid">
+        <li><h3>客户采集与运行数据</h3><p>Prometheus 指标、Elasticsearch 结构化事件、K8s 与训练 rank 分配、网络资产和端口数据、共享目录中的 Profiling 批次</p></li>
+        <li><h3>SREAgent 取证与定界</h3><p>按作业和执行轮次查询，以 Step 完成时刻对齐。按历史拓扑关联设备，由规则引擎完成基线判断、rank 筛查和候选验证。</p></li>
+        <li><h3>调查报告与复查</h3><p>输出候选、计算或通信证据、覆盖缺口和恢复复查结果。夜莺接收告警并提交调查，也可人工发起。</p></li>
+      </ol>
+      <figcaption>网络平台确认后，可经适配将指标或事件送入现有查询入口。Profiling 原始批次只读挂载，解析后的摘要登记在本地。助手可按权限使用报告和补充取证工具。</figcaption>
+    </figure>
+    <p style="margin-top:1rem"><a href="SREAgent%20系统架构图.html">查看完整系统架构图</a></p>
+  </section>
+  <section id="workflow">
+    <h2>4. 从慢 Step 告警到恢复复查</h2>
+    <p><strong>Step</strong> 是训练进度的一次计量单位，现场通常按一次优化器更新定义。<strong>Rank</strong> 是训练进程在本轮运行中的编号。多个 rank 并行工作，在约定的同步点交换结果。即使只有一个 rank 晚到，也可能让整个作业的 Step 变慢。</p>
+    <figure class="flow">
+      <ol class="flow-grid investigation-flow">
+        <li><strong>确认变慢</strong><br>锁定作业轮次和慢步窗口，与同等工作量比较。</li>
+        <li><strong>找出先慢的 rank</strong><br>比较同步前耗时，再定位最早变慢的阶段。</li>
+        <li><strong>沿拓扑查设备</strong><br>查事故时的节点、卡或端口，对照正常样本，恢复后复查。</li>
+      </ol>
+      <figcaption>图 1　先回答哪里开始变慢，再用设备和网络证据解释原因。</figcaption>
+    </figure>
+
+    <h3 id="workflow-confirm">4.1 从告警锁定同一次运行</h3>
+    <ol class="steps">
+      <li>从夜莺告警记录<strong>集群、命名空间、作业运行 ID、触发时间与观测值</strong>，再确认执行轮次 <code>attempt_id</code> 和目标 <code>step_id</code>。重启或续训后可能出现相同步号，须按轮次区分。已接好告警桥时可自动发起调查，也可用同样的身份和时间手工发起。</li>
+      <li>在 Prometheus 看 Step 耗时、最后成功 Step、完成计数和吞吐。若仍在完成 Step 且耗时升高，继续调查慢步。若进度停止，先看作业进程状态与采集是否新鲜，区分停步、作业退出和断采。</li>
+      <li>用 Elasticsearch 的 Step 完成事件核对时间戳、配置、tokens／样本数和阶段。按相同并行配置、相同工作量和相同阶段选健康对照。预热、评估、checkpoint 和恢复窗口分别比较。当前规则至少用五个可比健康 Step 建立基线，在出现三个连续慢 Step 时确认持续变慢。</li>
+    </ol>
+    <p>跨源对齐使用原始 Step 完成时间。设备指标按同时段查看，并保留真实采样粒度。若要断定两台机器上谁先到同步点，还需核对两端时钟误差和事件是否迟到。</p>
+
+    <h3 id="workflow-screen">4.2 找到拖尾与同步等待的区别</h3>
+    <figure class="flow">
+      <div class="timeline" aria-label="两个 rank 同时开始。对照 rank 先准备好，在同步点等待。候选 rank 较晚准备好，两者随后开始通信。">
+        <div class="timeline-row"><strong>对照 rank</strong><div class="timeline-track"><span class="phase-work">同步前工作</span><span class="phase-wait">等待</span><span class="phase-comm">通信</span></div></div>
+        <div class="timeline-row"><strong>候选 rank</strong><div class="timeline-track"><span class="phase-work">较长的同步前工作</span><span class="phase-comm">通信</span></div></div>
+        <div class="timeline-row"><span></span><div class="timeline-axis"><span>Step 开始</span><span>时间 →</span></div></div>
+      </div>
+      <figcaption>图 2　时序示意，条长仅用于解释。若成员准备时间接近、但开始传输后完成变晚，则继续调查通信执行阶段。</figcaption>
+    </figure>
+    <p>训练框架在固定同步点前记录逐 rank 耗时，并单独记录同步等待。系统先把某 rank 的实测耗时与它自己的健康中位数比较，再和同角色、同组在该 Step 的波动比较。至少两步超过阈值才进入候选，只有等待增长的 rank 不会因此入选。全组一起变慢时继续核对共同依赖。可比样本不足时，报告列出缺样范围并保留判断。</p>
+    <p>有了候选后，再查它与正常对照的阶段明细。按框架实际顺序核对 batch 就绪、前向、反向、梯度同步与参数更新，另标出评估或 checkpoint。若计算与通信重叠，需沿时间线检查哪段延迟真正推迟了 Step 完成，避免把阶段耗时直接相加。</p>
+
+    <h3 id="workflow-signals">4.3 按最早变慢的阶段选择证据</h3>
+    <p>先接齐作业进度、工作量、逐 rank 计时和历史绑定。定位到阶段后，再查对应基础设施。下表中的指标名称是语义示例，现场接入时核对字段、单位、采样周期和保留期。</p>
+    <div class="table-wrap">
+      <table class="evidence-matrix">
+        <thead><tr><th scope="col">层级与排查问题</th><th scope="col">需要的指标或记录</th><th scope="col">为什么看这些</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">作业层<br>慢了多少</th><td>Step 耗时、最后成功时间、完成计数、tokens/s 或 samples/s、每步工作量、作业状态和阶段标记。</td><td>区分同等工作量下的回归、正常工作量变化、停止推进和断采。</td></tr>
+          <tr><th scope="row">训练进程层<br>谁先慢</th><td>逐 rank 的同步前耗时与等待、batch 就绪、前向、反向、优化器及 checkpoint 耗时。记录 rank、角色、通信组和 Step。</td><td>区分首发拖尾和被动等待，找到值得继续追查的最早阶段。</td></tr>
+          <tr><th scope="row">数据与存储层<br>batch 或写盘是否晚</th><td>DataLoader 队列空等、worker 读取与解码耗时、读取重试、挂载或存储端点延迟和吞吐。</td><td>输入晚到时查读链路。checkpoint 阶段变慢时查写链路。用实际挂载关联存储端点。</td></tr>
+          <tr><th scope="row">主机与容器层<br>进程是否受限</th><td>CPU 使用率与配额节流、运行队列或压力指标、内存压力、OOM、Pod 重启与迁移事件。</td><td>核验数据线程或计算提交是否受 CPU、内存、容器配额或调度影响。平均 CPU 使用率可能掩盖短时节流。</td></tr>
+          <tr><th scope="row">NPU 层<br>算子执行为何变长</th><td>同卡频率、温度、功耗、AI Core 利用率、显存、ECC 或驱动错误。需要时查看短窗口 Profile 的算子与空档。</td><td>用算子时间验证计算阶段回归。频率下降和温度升高是原因线索，需与慢步同窗，并与同角色正常卡比较。</td></tr>
+          <tr><th scope="row">通信与网络层<br>成员晚到还是传输慢</th><td>同次 HCCL 集合通信的组、序号、消息量和可观测时间边界。端口查流量、CRC／FEC、重传与丢弃、光功率，以及 RoCE 的 PFC／ECN／CNP。</td><td>成员到达差异说明等待来源。可比消息的传输变慢时，再用错误增量、拥塞反馈或光功率缩小范围。累计计数须取事故窗口增量并处理复位。</td></tr>
+          <tr><th scope="row">采集质量<br>数据能否支撑结论</th><td>预期和实报 rank 数、采集状态、最后上报时间、入库延迟、采样周期与跨节点时钟误差。</td><td>分辨零值、未采样和数据过期。粗粒度设备样本可佐证一个时间窗，精确到单 Step 需要足够细的遥测或 Profile。</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="after-table">Prometheus 用来查时间趋势及同窗对照。Elasticsearch 保留逐 Step／rank 的结构化事件、设备事件与原文引用。需要细看算子或通信时间线时，从已完整发布的共享目录批次取 Profile，核对同轮次、目标 Step、采集范围和时钟口径。</p>
+
+    <h3 id="workflow-topology">4.4 构建能回到事故时刻的拓扑</h3>
+    <figure class="flow">
+      <ol class="flow-grid investigation-flow">
+        <li><strong>作业与逻辑关系</strong><br>运行轮次 → Step → rank<br>rank → 角色、通信组与组成员</li>
+        <li><strong>进程与物理设备</strong><br>rank／进程 → Pod UID、容器 → 节点 → 物理 NPU</li>
+        <li><strong>设备与实际连线</strong><br>节点／NPU → 网卡或互联端口 → 对端交换机与端口</li>
+      </ol>
+      <figcaption>图 3　逻辑组用于找可比成员，运行绑定用于定位资产，物理连线用于找端口证据。存储分支从 Pod 的卷和挂载查到实际存储端点。</figcaption>
+    </figure>
+    <ol class="steps">
+      <li><strong>建逻辑组。</strong> 从 launcher、RankTable 和框架运行时的进程组记录导入 rank、角色、组成员和世代。训练全局 rank 与 HCCL rank 分开记录。排查某次通信时，加上执行轮次、通信组、世代与操作序号，核对成员和消息量。</li>
+      <li><strong>建运行绑定。</strong> 用作业控制器的 Workload UID 关联 K8s 的 Pod UID、容器和实际节点。结合设备插件或运行分配记录，把容器内设备索引映射为宿主机物理 NPU 标识。复核同节点上的两张卡，确认指标标签能分别命中。Pod 名称、容器内卡号会重复使用，查询时保留稳定 ID。</li>
+      <li><strong>建双端链路。</strong> 从网络资产、管理面、布线表或 LLDP（适用时）取得两端设备和端口。统一资产 ID、端口方向和子端口，记录链路段及出处。将网卡和端口指标的标签映射到清单。物理邻接可以帮忙找该查哪个口。判定某次集合通信经过哪条链路，还需同窗路由、流遥测或通信追踪能证明实际路径。</li>
+      <li><strong>保存有效期并抽查。</strong> 每条关系保留来源、观测时间、<code>valid_from</code> 和 <code>valid_to</code>。换 Pod、换卡、换线或组重建后写入新版本。用告警对应的 Step 时间查旧关系，抽查候选与对照各一条，从 rank 回查原始分配和物理端点。缺历史或命中多份冲突绑定时，报告保留该处未核实。</li>
+    </ol>
+    <aside class="report"><p><strong>重调度示意。</strong> Rank 12 在上午异常时绑定节点 A 的物理卡 2，续训后绑定节点 B 的物理卡 0。复查上午的告警时，应查询旧轮次、节点 A 与卡 2 的事故窗口。两条绑定均需保留及注明生效时间。</p></aside>
+
+    <h3 id="workflow-review">4.5 读报告、补证并复查恢复</h3>
+    <aside class="report" aria-labelledby="example-heading">
+      <h4 id="example-heading">报告示例 · 1536-rank 合成盲测</h4>
+      <dl>
+        <dt>目标窗口</dt><dd>第 7–9 步持续偏慢，目标为第 9 步。</dd>
+        <dt>比较覆盖</dt><dd>作业包含 1536 个 rank，1524 个具备可比样本。</dd>
+        <dt>首选候选</dt><dd>Rank 1357 在第 7、9 步出现同步前拖尾。定向查询返回该 rank 的计算阶段回归，历史绑定可查到节点与物理 NPU。</dd>
+        <dt>结论边界</dt><dd>证据支持计算阶段拖尾。设备级原因与恢复收益仍待补证。</dd>
+      </dl>
+    </aside>
+    <ol class="steps">
+      <li>先读报告的慢步窗口、覆盖率和候选。打开夜莺「拖尾筛查证据」，看候选命中的 Step、实测与基线、等待对照。若候选只在部分慢步命中，继续核对其余慢步是否存在别的阶段或共同因素。</li>
+      <li>按事故时映射查候选卡和同角色正常卡。例如计算回归时，查看频率与温度是否在慢步窗口同步变化，再用算子 Profile 或设备事件核实。报告分别记录已支持的判断、待验证原因和下一次应采集的证据。</li>
+      <li>由现场人员决定并执行恢复操作。告警恢复后，重新检查作业是否推进、同工作量下的 Step 耗时与吞吐是否回到健康范围，以及候选阶段是否正常。记录复查窗口及原调查 ID。若恢复涉及续训，单列新轮次，同时保留原事故证据。</li>
+    </ol>
+  </section>
+  <section id="deployment">
+    <h2>5. 使用与部署方式</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th scope="col">入口</th><th scope="col">现场使用方式</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">告警自动调查</th><td>夜莺收到慢 Step 告警后，使用告警中的作业身份和触发时间提交后台调查。恢复通知可另发复查并保留原报告。</td></tr>
+          <tr><th scope="row">人工调查</th><td>运维人员向既有接口提交作业、轮次、Step 和查询截止时间，通过同一规则诊断入口取证。</td></tr>
+          <tr><th scope="row">历史回放</th><td>使用采集保留期内的历史窗口，或使用已登记的样本回放。开发环境支持后台实时注入和恢复，便于复现实验。</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p style="margin-top:1rem">规则诊断和验收脚本可以在无大模型的环境运行。现场具备授权模型时，可启用智能体串联查询和辅助解释。FaultDiag 可按需补充已确认失败 Pod 的厂商专项证据。</p>
+  </section>
+  <section id="validation">
+    <h2>6. 验证结果与适用边界</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th scope="col">验证范围</th><th scope="col">已完成</th><th scope="col">现场仍需确认</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">观测数据诊断</th><td>19 个合成诊断场景及 5 项错误关联检查，覆盖主机、NPU、存储、网络和重调度取证。</td><td>核对客户实际指标、字段、时钟、采样频率、保留期和事故时资产绑定。</td></tr>
+          <tr><th scope="row">全作业拖尾筛查</th><td>两组随机种子、共 16 次 1536-rank 盲测通过。覆盖单卡、间歇、同节点多卡、并发拖尾及纯等待、缺样等对照。</td><td>确认训练侧能稳定导出同步前耗时、角色与通信组，用现场健康和慢步样本校准阈值并测误报、漏报。</td></tr>
+          <tr><th scope="row">实时注入与告警</th><td>新增 7 个后台实时场景均触发夜莺调查，返回预期候选或证据不足状态，并完成恢复复查任务。</td><td>验证客户告警权限、投递、重复通知、恢复语义和查询时延。</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="secondary" style="margin-top:1rem">以上结果来自本地模拟回放。现场性能、准确率和恢复收益以真实 A3 验收记录为准。</p>
+  </section>
+  <section id="integration">
+    <h2>7. 现场接入与验收入口</h2>
+    <p>首轮选一个授权的多节点 A3 训练作业。训练团队提供同口径的健康和慢步窗口，监控团队提供 Prometheus 和 Elasticsearch 的只读入口，集群团队提供原轮次与重调度后的历史绑定。存储团队提供已完成发布的 Profiling 批次，并核对宿主机挂载路径与容器读权限。网络团队确认监控平台和端口字段，再交付能核对双端资产的指标或日志。</p>
+    <p>Python 只读验收脚本检查标签、格式、原始时间对齐和数据覆盖，并输出逐项 JSON。退出码 <code>0</code> 表示必查项通过，<code>1</code> 表示校验失败，<code>2</code> 表示仍有必查项待补证。</p>
+    <ul>
+      <li><a href="../../deploy/docs/昇腾训练慢%20Step%20现场对接与验收指南.md">现场对接与验收指南</a></li>
+      <li><a href="../../deploy/a3-integration.example.json">只读验收配置样例</a> · <a href="../../deploy/check_a3_integration.py">验收脚本</a></li>
+      <li><a href="../../modules/simulation/docs/README.md">模拟数据、盲测与后台回放说明</a></li>
+    </ul>
+  </section>
+</main>
+<footer>
+  <div class="wrap">SREAgent · 昇腾 A3 训练故障诊断</div>
+</footer>
+</body>
+</html>

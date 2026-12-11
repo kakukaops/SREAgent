@@ -1,4 +1,4 @@
-FROM flashcatcloud/nightingale:9.3.0
+FROM flashcatcloud/nightingale:9.4.0
 COPY n9e /usr/local/bin/sreagent-n9e
 COPY etc /opt/sreagent/etc
 WORKDIR /var/lib/sreagent

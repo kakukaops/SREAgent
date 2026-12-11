@@ -1,6 +1,7 @@
 services:
   profile-admin:
     environment:
+      SRE_ADMIN_INVESTIGATION_DB: /investigation-state/tasks.sqlite3
       SRE_ADMIN_DIAGNOSIS_DIRECTORY: /diagnosis-replay
     volumes:
       - type: bind
@@ -9,3 +10,8 @@ services:
         bind:
           create_host_path: false
       - "${SRE_DEMO_STATE:?set SRE_DEMO_STATE}/diagnosis-replay:/diagnosis-replay"
+      - tools-state:/investigation-state:ro
+volumes:
+  tools-state:
+    external: true
+    name: sreagent-demo-tools-state

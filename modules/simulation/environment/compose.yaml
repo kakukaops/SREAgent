@@ -37,7 +37,7 @@ services:
   nightingale:
     restart: unless-stopped
     profiles: ["assistant"]
-    image: flashcatcloud/nightingale:9.3.0
+    image: flashcatcloud/nightingale:9.4.0
     network_mode: host
     command: ["/sre-demo/n9e", "-configs", "/sre-demo/nightingale-etc"]
     volumes:

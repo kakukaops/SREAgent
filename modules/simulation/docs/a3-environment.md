@@ -25,7 +25,9 @@ python -m modules.simulation.src.generate_training_topology "$SRE_REPLAY_DATA"
 
 ### 实时告警与诊断闭环
 
-本地规则「SREAgent A3 实时故障诊断」只查询 A3 模拟数据源。每次注入建立一个独立的模拟 attempt，使用合成健康基线和三步持续异常。Exporter 将带原始时间的 Step 样本交给 Prometheus，并向 Elasticsearch 写入同一轮次的 Step 元数据。设备场景还提供阶段和 collective 证据。全作业场景发布逐 rank 耗时和角色、组标签，再以历史拓扑查候选设备。Step 8 的证据已发布且耗时超过 120 ms 后，夜莺触发告警并通过本机回调提交调查。
+本地规则「训练作业连续变慢（模拟）」只查询 A3 模拟数据源。每次注入建立一个独立的模拟 attempt，使用合成健康基线和三步持续异常。Exporter 将带原始时间的 Step 样本交给 Prometheus，并向 Elasticsearch 写入同一轮次的 Step 元数据。设备场景还提供阶段和 collective 证据。全作业场景发布逐 rank 耗时和角色、组标签，再以历史拓扑查候选设备。Step 8 的证据已发布且耗时超过 120 ms 后，夜莺触发告警并通过本机回调提交调查。告警值是确认步耗时，单位为毫秒，Step 编号在 `sre_step_id`。
+
+打开该告警详情的「AI 分析」，演示版前端会为这条 A3 告警传入专用调查提示和事件 ID。先看工具轨迹是否加载 `training-slow-step`，随后是否调用 `get_alert_event_detail` 与 `analyze_fault_window`。规则诊断返回的 `execution.stages` 按实际结果列出 Prometheus、Elasticsearch、Step 基线、rank 筛查、定向阶段明细和历史拓扑查询。客户可从筛查覆盖、候选的异常 Step、节点与物理卡复核算法结果。规则调查独立于 AI 会话，可直接读取其报告；只有会话确实加载了 Skill 时才将其列为参与步骤。
 
 点击「恢复健康」后，Exporter 先发布同工作量的健康 Step，再清除告警触发条件。夜莺恢复通知会排入独立复查，保留原报告。可用 `list_fault_investigations` 查找 `run_id=a3-live` 的任务，再用 `get_fault_investigation` 查原始报告和 `recovery_task_id`。实时回放保留单独的 Prometheus 序列与 Elasticsearch 索引 `sre-synthetic-live-training`。
 
@@ -50,3 +52,28 @@ bash modules/simulation/environment/start_a3.sh
 启动入口覆盖 kind、工具服务、夜莺、Redis、CPU 指标服务、Demo Prometheus 和 Elasticsearch，以及 A3 回放 exporter、Prometheus、Elasticsearch 和本机配置后台。开发后台默认通过 `127.0.0.1:18090` 免管理令牌访问。启动脚本验证 Kubernetes Ready、工具认证和观测后端 HTTP 连通性。kind CPU 节点与 Compose 服务均使用 `unless-stopped` 恢复策略。已停止的 kind CPU 节点会被启动，现有集群数据保留。A3 回放样本默认存放在 `$SRE_DEMO_STATE/a3-replay`。配置后台的模拟开关控制回放采集，状态随回放卷保留。
 
 如需核对 A3 场景的诊断结果，按[后端回放说明](README.md#用实际-prometheus-和-elasticsearch-跑全景回放)运行五场景回放。A5/KWOK 和使用 A5 虚拟节点的 Volcano PoC 属于历史演练，本入口只启动 A3 范围。
+
+## 夜莺 9.4.0 升级检查
+
+演示环境使用同版本的官方后端源码和前端归档，构建时叠加 SRE 工具、两个调查 Skill 和 A3 告警页 AI 分析入口。升级前在独立 HTTP、Redis 和 Ibex 端口上启动候选实例，并使用 SQLite 备份副本。保留当前二进制和数据库的快照，供切换失败时配套回滚。9.4.0 启动时会自动迁移数据源描述字段，回滚应使用升级前的数据库快照。
+
+验收顺序为用户登录和告警详情、Skill 加载、SRE 工具鉴权、历史 Step 证据查询、后台注入一次间歇拖尾、夜莺回调生成调查、恢复健康后生成独立复查。使用本地测试模型可以验证 Skill、工具和诊断数据的端到端调用。交付模型仍需按客户的配置验收。
+
+### 可视化核对拖尾筛查
+
+注入「单卡间歇拖尾」，等待夜莺自动调查完成。在夜莺打开「SREAgent A3 拖尾筛查证据」，或点击诊断报告的 `rank_visualization_url` 直达对应轮次。演示后台的「在夜莺查看拖尾证据」也进入同一看板。
+
+- 原生热力图按 Step 展示筛查偏差和样本覆盖。范围选 `all` 时，每组显示最大偏差和可比 rank 比例；选通信组后可查看逐 rank。缺样只在覆盖图显示为 0，偏差图不填零。
+- 原生柱状图按 Step 展示候选同步前耗时、健康中位数、筛查偏差和实际阈值。表格保留命中结果、同组中位数、MAD 和事故时的设备绑定。
+- 原生等待对照图使用同一纵轴展示首选候选与对照 rank 的同步前偏差及等待偏差。等待证据来自单独的 `sre_sim_rank_sync_wait_seconds`，不参与候选筛查。
+
+回放发布器只读导出最近 10 份已完成的实时模拟调查。Prometheus 按轮次采集报告中的数值，夜莺按原始 Step 编号展示。诊断算法独立运行。新报告在下一个证据抓取周期内进入看板，默认 15 秒。
+
+首次安装看板时，先启动工具服务与回放发布器，确认已有 `sre-topology-replay` 数据源，并从仓库根目录运行以下命令。数据库与回放目录使用同一套演示配置；写权限按部署身份配置。
+
+```bash
+python -m modules.topology.src.n9e_rank_dashboard "$SRE_DEMO_STATE/n9e.db" \
+  --route-file "$SRE_REPLAY_DATA/live-evidence/rank-dashboard.route"
+```
+
+用生成器的 `--scrape-config-only` 更新旧回放目录的 Prometheus 配置，再让回放 Prometheus 重新加载。原有导入与故障注入继续在后台操作。

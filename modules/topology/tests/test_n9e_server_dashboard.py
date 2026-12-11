@@ -58,7 +58,12 @@ class ServerDashboardTests(unittest.TestCase):
         self.assertEqual(shown, {metric.key for metric in METRICS})
         self.assertEqual(len([p for p in card["panels"] if p["type"] == "text"]), 5)
         verified, _ = definitions(include_verification=True)
-        steps, events = verified["configs"]["panels"][-2:]
+        headline, candidate_switches, steps, events, *_ = verified["configs"]["panels"]
+        self.assertEqual(headline["id"], "fleet-conclusion")
+        self.assertEqual(candidate_switches["id"], "fleet-switch-candidates")
+        self.assertEqual(events["custom"]["sortOrder"], "descend")
+        evidence = [p for p in card["panels"] if p["id"] in {"card-frequency_mhz", "card-hbm_used_mb"}]
+        self.assertEqual([p["id"] for p in evidence], ["card-frequency_mhz", "card-hbm_used_mb"])
         self.assertIn("* 1000", steps["targets"][0]["expr"])
         self.assertEqual(steps["type"], "timeseries")
         self.assertIn('run_id="a3-live"', events["targets"][0]["expr"])

@@ -1,4 +1,4 @@
-"""Install the SRE adapter into a Nightingale v9.3.0 source checkout."""
+"""Install the SRE adapter into a supported Nightingale source checkout."""
 import argparse
 from pathlib import Path
 

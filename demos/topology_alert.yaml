@@ -2,10 +2,10 @@ groups:
   - name: sre-topology-poc
     interval: 5s
     rules:
-      - alert: SREDemoTopologyPending
+      - alert: 训练作业尚未调度（拓扑演示）
         expr: sre_topology_job_pending > 0 and (time() - sre_topology_snapshot_timestamp_seconds < 120)
         for: 10s
         labels:
           severity: warning
         annotations:
-          summary: Volcano job remains unscheduled in topology drill
+          summary: 训练作业仍在等待调度，尚未分配到计算资源。

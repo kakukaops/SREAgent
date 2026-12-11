@@ -6,28 +6,28 @@
 
 A3 与 CPU 取证环境的统一启动入口见 [A3 模拟环境](../modules/simulation/docs/a3-environment.md)。
 
-需要 Linux、Docker Compose、kind、kubectl、Python 3.11+、夜莺 v9.3.0 源码，以及一个支持工具调用的模型服务。以下命令在仓库根目录执行。示例端口都绑定到本机，测试 ES 关闭了鉴权。使用独立 Demo 集群和专用配置。
+需要 Linux、Docker Compose、kind、kubectl、Python 3.11+、夜莺 v9.4.0 源码，以及一个支持工具调用的模型服务。以下命令在仓库根目录执行。示例端口都绑定到本机，测试 ES 关闭了鉴权。使用独立 Demo 集群和专用配置。
 
 ### 1. 构建夜莺并启动依赖
 
-将 `N9E_SOURCE` 设置为独立的夜莺 v9.3.0 源码目录。安装脚本将工具接入、中断调查 Skill 和慢 Step 调查 Skill 复制到源码目录，并修改路由初始化。
+将 `N9E_SOURCE` 设置为独立的夜莺 v9.4.0 源码目录。安装脚本将工具接入、中断调查 Skill 和慢 Step 调查 Skill 复制到源码目录，并修改路由初始化。
 
 ```bash
-export N9E_SOURCE=/absolute/path/to/nightingale-v9.3.0
+export N9E_SOURCE=/absolute/path/to/nightingale-v9.4.0
 export SRE_DEMO_STATE="$PWD/.sre-demo"
 mkdir -p "$SRE_DEMO_STATE/metrics"
 touch "$SRE_DEMO_STATE/metrics/metrics"
 python modules/assistant/src/nightingale/install_overlay.py "$N9E_SOURCE"
 python modules/assistant/src/prepare_config.py "$N9E_SOURCE" "$SRE_DEMO_STATE/nightingale-etc"
-curl -fL https://github.com/n9e/fe/releases/download/v9.3.0/n9e-fe-v9.3.0.tar.gz \
-  -o "$SRE_DEMO_STATE/n9e-fe-v9.3.0.tar.gz"
+curl -fL https://github.com/n9e/fe/releases/download/v9.4.0/n9e-fe-v9.4.0.tar.gz \
+  -o "$SRE_DEMO_STATE/n9e-fe-v9.4.0.tar.gz"
 # 发布源码中的嵌入资源可能较旧，构建时使用同版本官方前端。
 docker run --rm --network host -e HTTPS_PROXY -e HTTP_PROXY -e NO_PROXY \
   --mount "type=bind,src=$N9E_SOURCE,dst=/src" -w /src \
   -v sreagent-build-mod:/go/pkg/mod -v sreagent-build-cache:/root/.cache/go-build \
   --mount "type=bind,src=$PWD,dst=/overlay,readonly" \
-  golang:1.25-bookworm bash -ec 'bash /overlay/modules/assistant/src/nightingale/install_frontend.sh /src /overlay/.sre-demo/n9e-fe-v9.3.0.tar.gz
-    go build -ldflags "-X github.com/ccfos/nightingale/v6/pkg/version.Version=v9.3.0-sre-demo" -o /src/sreagent-n9e ./cmd/center'
+  golang:1.25-bookworm bash -ec 'bash /overlay/modules/assistant/src/nightingale/install_frontend.sh /src /overlay/.sre-demo/n9e-fe-v9.4.0.tar.gz
+    go build -ldflags "-X github.com/ccfos/nightingale/v6/pkg/version.Version=v9.4.0-sre-demo" -o /src/sreagent-n9e ./cmd/center'
 install -m 755 "$N9E_SOURCE/sreagent-n9e" "$SRE_DEMO_STATE/n9e"
 docker compose -p sreagent-demo -f modules/simulation/environment/compose.yaml up -d
 ```

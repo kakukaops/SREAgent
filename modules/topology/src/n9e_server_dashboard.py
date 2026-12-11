@@ -108,6 +108,24 @@ def evidence_table(panel_id, title, query, captions, sort_column, y, height, des
     return item
 
 
+def summary_panel(panel_id, title, signals, x, y, *, width=24, height=4, description=""):
+    item = panel(panel_id, title, "", "", x, y, width=width, height=height)
+    item.pop("maxPerRow")
+    item.pop("transformations")
+    item.update(type="stat", version="4.0.0", description=description,
+                custom={"version": "4.0.0", "calc": "lastNotNull", "textMode": "valueAndName"})
+    item["targets"] = [{"expr": query, "legend": label, "instant": True, "refId": chr(65 + index)}
+                       for index, (label, query) in enumerate(signals)]
+    item["options"] = {"standardOptions": {"unit": "none", "decimals": 0}}
+    return item
+
+
+def resource_counts(selector, singular):
+    return [(f"已采集{singular}", f"count({selector})"),
+            (f"候选{singular}", f"sum({selector} == bool 3)"),
+            (f"受影响{singular}", f"sum({selector} == bool 2)")]
+
+
 def verification_panels(y):
     steps = panel("replay-steps", "实时训练 Step 耗时（ms）",
                   'sre_sim_a3_live_step_duration_seconds{run_id="a3-live"} * 1000',
@@ -123,10 +141,11 @@ def verification_panels(y):
         {"event_time": "事件时间", "severity": "级别", "message": "事件"}, "event_time", y + 7, 7,
         "按实际注入时间记录的模拟事件，同时投递到回放 Elasticsearch。",
     )
+    events["custom"]["sortOrder"] = "descend"
     return [steps, events]
 
 
-def definitions(detail_route="", card_route="", include_verification=False):
+def definitions(detail_route="", card_route="", include_verification=False, rank_route=""):
     source = {"name": "prom", "label": "数据源", "type": "datasource",
               "hide": False, "definition": "prometheus"}
     node = variable("node", "服务器", f'label_values({HOST_METRIC}{{run_id="a3-live"}},node)')
@@ -147,7 +166,25 @@ def definitions(detail_route="", card_route="", include_verification=False):
                                      detail_url=link) for index in range(1, 5)]},
     }
     if include_verification:
-        overview["configs"]["panels"].extend(verification_panels(24))
+        host = f'{HOST_METRIC}{{run_id="a3-live"}}'
+        switch = f'{SWITCH_METRIC}{{run_id="a3-live"}}'
+        headline = summary_panel(
+            "fleet-conclusion", "当前排查范围 · 服务器与候选故障域",
+            [*resource_counts(host, "服务器"), ("候选交换机", f"sum({switch} == bool 3)")],
+            0, 0, description="设备状态来自现有诊断映射。未标记候选不代表设备已核验健康。")
+        # The role-specific device maps carry port-detail links. Keep the coarse
+        # switch maps only in the standalone overview without these drilldowns.
+        for item in overview["configs"]["panels"]:
+            item["layout"]["y"] += 22
+        candidate_switches = evidence_table(
+            "fleet-switch-candidates", "候选交换机 · 诊断映射", f"{switch} == 3",
+            {"fabric": "网络类型", "switch": "交换机", "superpod": "超节点"}, "switch", 4, 4,
+            "只有现有诊断标记的候选才出现。未命中时仍可按设备进入端口证据。")
+        overview["configs"]["panels"] = [headline, candidate_switches, *verification_panels(8),
+                                         *overview["configs"]["panels"]]
+    if rank_route:
+        overview["configs"]["links"].append({"title": "查看慢 Step 拖尾筛查", "url": rank_route,
+                                              "targetBlank": False})
     detail = {
         "name": "SREAgent 服务器 NPU 详情", "ident": "sreagent-server-detail", "tags": "SREAgent",
         "configs": {"version": "3.0.0", "var": [source, node], "links": [],
@@ -156,6 +193,16 @@ def definitions(detail_route="", card_route="", include_verification=False):
                               f'{CARD_METRIC}{{run_id="a3-live",node="$node"}}', "rank {{rank}}", 0, 0, 24, detail_url=card_link),
                     ]},
     }
+    if include_verification:
+        cards = f'{CARD_METRIC}{{run_id="a3-live",node="$node"}}'
+        detail["configs"]["panels"][0]["layout"]["y"] = 4
+        detail["configs"]["panels"].insert(0, summary_panel(
+            "server-conclusion", "当前服务器 · NPU 候选与影响范围",
+            resource_counts(cards, " NPU"), 0, 0,
+            description="按图中的 rank 下钻到单卡。没有候选时，仍可核对训练拖尾证据。"))
+        if rank_route:
+            detail["configs"]["links"].append({"title": "查看慢 Step 拖尾筛查", "url": rank_route,
+                                                "targetBlank": False})
     return overview, detail
 
 
@@ -224,15 +271,28 @@ def card_dashboard(server_route=""):
     scope = 'run_id="a3-live",node="$node",device="$device"'
     panels = [panel("card-state", "单卡诊断状态", f'{CARD_METRIC}{{{scope}}}', "rank {{rank}}", 0, 0, 24, height=4)]
     y = 4
-    for section_index, (section, charts) in enumerate(CARD_SECTIONS):
+    # Put directly diagnostic signals before general inventory and secondary telemetry.
+    health = CARD_SECTIONS[0][1]
+    compute = CARD_SECTIONS[1][1]
+    memory = CARD_SECTIONS[2][1]
+    sections = [
+        ("当前健康与计算证据", (*health[:2], health[-1], *compute[:3])),
+        ("计算与运行环境", (*compute[3:], health[3])),
+        (CARD_SECTIONS[2][0], (health[2], *memory)),
+        *CARD_SECTIONS[3:],
+    ]
+    for section_index, (section, charts) in enumerate(sections):
         row_id = f"npu-section-{section_index}"
         panels.append({"type": "text", "version": "4.0.0", "id": row_id, "name": "",
                        "custom": {"version": "4.0.0", "content": f"### {section}", "justifyContent": "left"},
                        "layout": {"i": row_id, "x": 0, "y": y, "h": 2, "w": 24}})
         y += 2
         for index, (title, mode, *keys) in enumerate(charts):
-            if section_index == 0:
-                x, top, width, height = (index % 3) * 8, y + (index // 3) * 3, 8, 3
+            if section_index == 0 and mode == "stat":
+                x, top, width, height = index * 8, y, 8, 3
+            elif section_index == 0:
+                trend_index = index - 3
+                x, top, width, height = (trend_index % 2) * 12, y + 3 + (trend_index // 2) * 8, 12, 8
             else:
                 x, top, width, height = (index % 2) * 12, y + (index // 2) * 8, 12, 8
             item = panel(f"card-{keys[0]}", title, "", "", x, top, width=width, height=height)

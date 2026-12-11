@@ -6,6 +6,8 @@
   <title>SREAgent 配置后台</title>
   <link rel="stylesheet" href="admin.css">
   <script defer src="admin.js"></script>
+  <link rel="stylesheet" href="rank-analysis.css">
+  <script defer src="rank-analysis.js"></script>
 </head>
 <body>
   <main>
@@ -46,6 +48,38 @@
         </select>
         <button id="replay-inject" type="button" disabled>注入故障</button>
         <button id="replay-recover" type="button" disabled>恢复健康</button>
+        <a id="rank-dashboard" hidden>在夜莺查看拖尾证据</a>
+      </div>
+    </section>
+    <section id="rank-analysis" hidden aria-labelledby="rank-analysis-title">
+      <h2 id="rank-analysis-title">拖尾筛查证据</h2>
+      <div class="actions">
+        <label for="rank-task">告警调查</label>
+        <select id="rank-task"></select>
+        <button id="rank-refresh" type="button">刷新调查</button>
+      </div>
+      <p id="rank-status" role="status">等待调查报告。</p>
+      <div id="rank-plots" hidden>
+        <div id="rank-summary" class="rank-summary"></div>
+        <div class="rank-charts">
+          <article class="rank-panel">
+            <h3>源数据与判定阈值</h3>
+            <label for="rank-candidate">候选 rank</label>
+            <select id="rank-candidate"></select>
+            <div id="rank-timing"></div>
+          </article>
+          <article class="rank-panel">
+            <h3>同步等待对照</h3>
+            <div id="rank-wait"></div>
+          </article>
+        </div>
+        <article class="rank-panel rank-heat">
+          <h3>全作业筛查热力图</h3>
+          <label for="rank-cohort">显示范围</label>
+          <select id="rank-cohort"></select>
+          <p class="rank-caption">全组视图显示每组每步的最大筛查偏差（ms）。点击组名展开各 rank。带圆点的单元格达到该步阈值，灰色单元格没有可比结果。</p>
+          <div id="rank-heatmap" class="rank-scroll" tabindex="0" aria-label="拖尾筛查热力图"></div>
+        </article>
       </div>
     </section>
     <section aria-labelledby="profile-title">

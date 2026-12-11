@@ -6,7 +6,7 @@
 
 [客户侧部署交付与环境对接指南](deploy/docs/SREAgent%20%E5%AE%A2%E6%88%B7%E4%BE%A7%E9%83%A8%E7%BD%B2%E4%BA%A4%E4%BB%98%E4%B8%8E%E7%8E%AF%E5%A2%83%E5%AF%B9%E6%8E%A5%E6%8C%87%E5%8D%97.md) · [慢 Step 现场对接与验收指南](deploy/docs/%E6%98%87%E8%85%BE%E8%AE%AD%E7%BB%83%E6%85%A2%20Step%20%E7%8E%B0%E5%9C%BA%E5%AF%B9%E6%8E%A5%E4%B8%8E%E9%AA%8C%E6%94%B6%E6%8C%87%E5%8D%97.md)
 
-[系统架构图](docs/system/SREAgent%20%E7%B3%BB%E7%BB%9F%E6%9E%B6%E6%9E%84%E5%9B%BE.md) · [客户侧部署架构图](deploy/docs/SREAgent%20%E5%AE%A2%E6%88%B7%E4%BE%A7%E9%83%A8%E7%BD%B2%E6%9E%B6%E6%9E%84%E5%9B%BE.md)
+[系统架构图](docs/system/SREAgent%20%E7%B3%BB%E7%BB%9F%E6%9E%B6%E6%9E%84%E5%9B%BE.html) · [客户侧部署架构图](deploy/docs/SREAgent%20%E5%AE%A2%E6%88%B7%E4%BE%A7%E9%83%A8%E7%BD%B2%E6%9E%B6%E6%9E%84%E5%9B%BE.md)
 
 [配置后台需求](modules/admin/docs/SREAgent%20%E9%85%8D%E7%BD%AE%E5%90%8E%E5%8F%B0%E9%9C%80%E6%B1%82.md) · [配置后台技术方案](modules/admin/docs/SREAgent%20%E9%85%8D%E7%BD%AE%E5%90%8E%E5%8F%B0%E6%8A%80%E6%9C%AF%E6%96%B9%E6%A1%88.md)
 

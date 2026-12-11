@@ -16,7 +16,7 @@ from demos.live_slow_step import LOG_INDEX, TOPOLOGY_INDEX, es
 from modules.assistant.src.provision_datasources import BASE_URL, request
 from demos.scenario import kubectl
 
-RULE = "SREDemoSlowStep"
+RULE = "训练单步耗时过长（CPU 演示）"
 
 
 def get(path, token):
