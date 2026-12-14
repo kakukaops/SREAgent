@@ -61,6 +61,17 @@ bash modules/simulation/environment/start_a3.sh
 
 ### 可视化核对拖尾筛查
 
+实时拖尾回放由同一组模拟计时生成四条按 rank 的秒值。以下是 SREAgent 模拟指标，现场原生字段按版本和实际制品映射。
+
+| 指标 | 模拟含义 |
+| --- | --- |
+| `sre_sim_rank_progress_seconds` | 从共同 Step 起点到固定同步点的输入就绪。慢卡增加的是这一段。 |
+| `sre_sim_rank_sync_wait_seconds` | 同组最晚就绪加模拟同步开销，再减去本 rank 的就绪时刻。纯等待用例在全部输入已就绪后增加一个组级放行延迟。 |
+| `sre_sim_rank_dataloader_blocked_seconds` | 训练线程取数阻塞。同节点共慢用例将新增耗时放在这一段。 |
+| `sre_sim_rank_step_wall_seconds` | 模拟 rank 在组放行和固定后续耗时之后的完成时间。用于对照整步时长相近但就绪先后不同的情况。 |
+
+四条时序共用 Step 锚点和 rank、角色、组标签，缺样用例同时省略它们。回放中的分组来自模拟拓扑。真实并行组来自 Trainer/通信组初始化记录，不能按机架、交换机或 SuperPoD 自动推断。筛查继续读取同步前耗时，等待作为解释对照。取数和整步耗时保留为辅助诊断样本。用 `python -m pytest -q modules/simulation/tests/test_live_diagnosis.py` 检查四类信号对齐、等待传播和候选结果。
+
 注入「单卡间歇拖尾」，等待夜莺自动调查完成。在夜莺打开「SREAgent A3 拖尾筛查证据」，或点击诊断报告的 `rank_visualization_url` 直达对应轮次。演示后台的「在夜莺查看拖尾证据」也进入同一看板。
 
 - 原生热力图按 Step 展示筛查偏差和样本覆盖。范围选 `all` 时，每组显示最大偏差和可比 rank 比例；选通信组后可查看逐 rank。缺样只在覆盖图显示为 0，偏差图不填零。

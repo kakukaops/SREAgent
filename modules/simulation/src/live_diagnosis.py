@@ -112,7 +112,8 @@ def bulk(endpoint, events):
 
 
 def render(directory, registry, namespace, endpoint, transitions, published, now):
-    metrics, ready_metrics, duration_metrics, rank_progress, rank_wait = [], [], [], [], []
+    metrics, ready_metrics, duration_metrics = [], [], []
+    rank_series = {name: [] for name in live_rank_replay.TIMING_METRICS}
     for pos, start in enumerate(transitions):
         if start["fault"] == "healthy" or "elapsed_seconds" not in start:
             continue
@@ -138,13 +139,13 @@ def render(directory, registry, namespace, endpoint, transitions, published, now
         labels = ",".join(f"{key}={json.dumps(value)}" for key, value in dict(identity, source="synthetic").items())
         metrics.extend(f"{STEP_METRIC}{{{labels}}} {ms / 1000} {stamp * 1000}" for stamp, ms in samples)
         if rank_replay:
-            progress, waits = live_rank_replay.render_timing(template, start["fault"], start["event_id"], labels, samples)
-            rank_progress.extend(progress)
-            rank_wait.extend(waits)
+            timings = live_rank_replay.render_timing(template, start["fault"], start["event_id"], labels, samples)
+            for name, rows in timings.items():
+                rank_series[name].extend(rows)
         ready_metrics.append(f"{ALERT_METRIC}{{{labels}}} {ready}")
         duration_metrics.append(f"{ALERT_DURATION_METRIC}{{{labels}}} {samples[-1][1] / 1000}")
+    rank_metrics = [line for name, rows in rank_series.items() for line in (f"# TYPE {name} gauge", *rows)]
     return "\n".join([f"# TYPE {STEP_METRIC} gauge", *metrics,
                        f"# TYPE {ALERT_METRIC} gauge", *ready_metrics,
                        f"# TYPE {ALERT_DURATION_METRIC} gauge", *duration_metrics,
-                       f"# TYPE {live_rank_replay.PROGRESS_METRIC} gauge", *rank_progress,
-                       f"# TYPE {live_rank_replay.WAIT_METRIC} gauge", *rank_wait]) + "\n"
+                       *rank_metrics]) + "\n"

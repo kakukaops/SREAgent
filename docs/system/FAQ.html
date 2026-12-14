@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SREAgent FAQ｜LLM 训练的逐 rank 耗时</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #f6f9f7; color: #172b32; font: 1rem/1.75 system-ui, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  header { background: #142f31; color: #fff; border-bottom: 4px solid #59b09b; }
+  main, header > div { width: min(850px, calc(100% - 2rem)); margin-inline: auto; }
+  header > div { padding: 2.5rem 0; }
+  header p, h1 { margin: 0; }
+  header p { color: #c9e9de; }
+  h1 { font-size: clamp(1.7rem, 5vw, 2.6rem); }
+  h2 { font-size: 1.25rem; line-height: 1.4; margin: 0 0 .7rem; }
+  main { padding: 1.25rem 0 2.5rem; }
+  section { padding: 1.2rem 0; border-bottom: 1px solid #d7e3df; }
+  section:last-child { border-bottom: 0; }
+  p, ul { margin: 0 0 .8rem; }
+  li + li { margin-top: .55rem; }
+  section > :last-child { margin-bottom: 0; }
+  a { color: #126957; text-underline-offset: .18em; }
+  blockquote { margin: .8rem 0; padding: .8rem 1rem; background: #eaf4f0; border-left: 4px solid #126957; }
+  code { overflow-wrap: anywhere; }
+  .table-wrap { overflow-x: auto; margin-bottom: .8rem; }
+  table { width: 100%; min-width: 36rem; border-collapse: collapse; text-align: left; }
+  th, td { padding: .65rem .75rem; border-bottom: 1px solid #d7e3df; vertical-align: top; }
+  thead { background: #eaf4f0; }
+</style>
+</head>
+<body>
+<header><div><p>SREAgent FAQ</p><h1>LLM 训练的逐 rank 耗时</h1></div></header>
+<main>
+  <section>
+    <h2>一般 LLM 训练都会记录详细的 rank 耗时吗？</h2>
+    <p><strong>不能按默认都有来接入。</strong> 对慢 Step 定位而言，需要的是同一轮次内，每个 rank 在每个目标 Step 到达同一个同步点之前的耗时，最好另有等待时长。是否记录和保留这份明细，取决于实际 Trainer、计时配置及日志输出方式。</p>
+    <ul>
+      <li><strong>PyTorch 生态示例。</strong> Megatron Bridge 可配置计时粒度和按 rank 的输出方式，既可只记极值，也可输出各 rank 的计时。Megatron-LM 的可选拖尾检测会在内部逐 rank 计时，但文档中的常见输出是日志区间的最小值、最大值和对应 rank。看到这些摘要时，需再确认逐 Step 原始值是否留存。<br><a href="https://docs.nvidia.com/nemo/megatron-bridge/latest/training/logging.html#timer-configuration-options">Megatron Bridge 计时配置</a> · <a href="https://github.com/NVIDIA/Megatron-LM/blob/main/megatron/core/README_STRAGGLER.md">Megatron-LM 拖尾检测</a></li>
+      <li><strong>MindSpore 生态示例。</strong> MindFormers 的 PyNative 训练可将输出收进各个 worker 日志，官方示例中的 <code>per_step_time</code> 却是当前日志区间的平均训练耗时。即便文件按 worker 分开，也要核对字段的计时边界。Graph 模式开启数据下沉时，还要确认回调是否只观察到整个下沉区间。<br><a href="https://www.mindspore.cn/mindformers/docs/en/master/feature/logging.html">MindFormers 日志字段</a> · <a href="https://www.mindspore.cn/docs/en/r2.4.1/model_train/train_process/optimize/sink_mode.html">MindSpore 下沉模式</a></li>
+    </ul>
+  </section>
+  <section>
+    <h2>每个 rank 已经有自己的 Step 耗时，够用吗？</h2>
+    <p>先查计时从哪里开始、到哪里结束。若某 rank 用了 850 ms，其中 200 ms 在等待同组，850 ms 只能说明该 rank 完成较晚。判断谁先拖慢作业，要比较各 rank 到同一个同步点前的耗时。还要区分主机提交结束、设备执行完成两种计时终点。</p>
+    <p>一次串行通信可分为到达同步点前的工作、等其他成员和实际传输。一个训练 Step 可能有多次通信，且与计算重叠。排障时要找哪段工作或等待推迟了 Step 完成，不能把各阶段耗时直接相加。</p>
+  </section>
+  <section id="xing41">
+    <h2>Xing4.1-Preview 已公开了哪些计时证据？</h2>
+    <p>原版预训练使用昇腾 910C、MindSpore 和 HyperParallel-FSDP，官方训练入口指向 MindFormers。技术报告在 1,024 卡分析集群展示了 Step 和算子耗时，在 8,192 卡生产环境报告了主机绑核与隔离的吞吐效果。报告还提到通信组成员晚就绪和同步等待。公开资料未确认生产作业是否逐 rank、逐 Step 保存了归约就绪原始时间。<br><a href="https://huggingface.co/XingChen-AGI/Xing4.1-Preview">官方模型卡</a> · <a href="https://arxiv.org/html/2611.22115v2#S3">训练与通信重叠</a> · <a href="https://arxiv.org/html/2611.22115v2#S5">主机调度与同步等待</a></p>
+  </section>
+  <section id="production-timing">
+    <h2>生产首版怎样低开销地采集逐 rank 耗时？</h2>
+    <p><strong>先复用现有 Step 边界和一个固定的同步点。</strong> 由实际执行训练循环的 Trainer 提供 Step 起点，由 HyperParallel 提供已存在的归约就绪事件或回调。在 Xing4.1 上可先核对跨超节点梯度归约，选哪一次操作以现场训练配置为准。优先复用已有计时和输出配置，确有缺口时再补轻量埋点。</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th scope="col">采什么</th><th scope="col">怎样获取</th><th scope="col">能判断什么</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">同步前耗时</th><td>从该 rank 的约定 Step 起点量到选定归约的输入就绪。同一时钟域内算差值，并注明 Step 起点是否含取数和梯度累积。若只能观测主机提交，就将终点标为主机提交。</td><td>结合自身健康基线与同角色、同组对照筛出反复晚到的候选。主机提交计时只支持主机侧判断。</td></tr>
+          <tr><th scope="row">显式等待耗时</th><td>记录已有通信等待调用从进入到返回的时间，无需新增同步点。</td><td>核对训练线程是否被等待阻塞。实际传输耗时需有独立的通信证据。</td></tr>
+          <tr><th scope="row">取 batch 阻塞耗时</th><td>复用 Trainer 或 MindData 计时，或量训练线程从请求下一批数据到拿到数据的时间。</td><td>核对候选是否因输入晚到而变慢。后台预取耗时与训练线程实际阻塞分开记录。</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>每条记录保留作业轮次、Step、全局 rank、并行角色、通信组、计时点和时钟口径。同一 Step 内有多次同类归约时，用操作序号对齐。组成员变化时保留组世代。跨节点比较绝对就绪时刻前，核对时钟误差。</p>
+    <p>常态采集记录少量事件并异步批量写出。验收时比较采集开启前后的吞吐和 Step 尾延迟，同时核对全 rank 覆盖、下沉区间与逐 Step 的区别，以及丢样和轮次对齐。缺样显式标记，范围不足时保留候选未定位。</p>
+  </section>
+  <section>
+    <h2>一定要改训练代码或开 Profiling 吗？</h2>
+    <p>先复用已有明细。若训练栈已有相应计时器，只需确认当前版本能否配置输出、输出是否保留所需粒度。确认缺少计时点，再请客户训练团队评估轻量埋点。Profiling 用于需要细查且可以复现的专项调查，常态接入可先从既有日志开始。</p>
+  </section>
+  <section>
+    <h2>现场具体向客户要什么？</h2>
+    <blockquote>请从一个真实训练作业中，提供两个 rank 在同一轮次、同一段 Step 的原始日志和计时配置。请标明字段的起止点、是否包含同步等待、是否做了区间平均，以及正式运行时覆盖多少个 rank。</blockquote>
+    <p>针对 Xing4.1，可以追问技术报告中“通信组成员晚就绪”的证据来自 MindFormers 日志、HyperParallel 计时还是专项 Profiling，并请客户提供同组两个 rank 的原始记录。先确认现有输出和计时点能否复用，再决定是否调整输出配置或补埋点。正式接入时验证全作业覆盖。</p>
+    <p><strong>昇腾工具索引。</strong> 复用 TaskD 或 msMonitor 的轻量输出，底层通信证据查 msPTI，缺标记或就绪边界时评估 msTX 或框架设备事件。<br><a href="../../modules/profiling/docs/昇腾%20Profiling%20性能故障调查.md#不开全量-profiling-的逐-rank-采集">采集工具、字段与生产验收</a></p>
+    <p><a href="SREAgent%20系统介绍.html#workflow-screen">系统介绍 · 判断能否定位到具体 rank</a></p>
+  </section>
+</main>
+</body>
+</html>

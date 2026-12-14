@@ -2,6 +2,8 @@
 
 命令在仓库根目录执行。
 
+**慢 rank 的低开销采集入口。** 先查 TaskD 或 msMonitor `npu-monitor`，需要底层通信记录时查 msPTI，只有 Step 标记或设备就绪边界缺失时再评估 msTX 或框架事件埋点。 [逐 rank 采集工具与验收](./昇腾%20Profiling%20性能故障调查.md#不开全量-profiling-的逐-rank-采集)
+
 ## 离线昇腾 Profile 调查
 
 客户已将 Profile 和日志同步到本地挂载目录时，可用 [批次导入流程](../../../deploy/README.md#从已挂载目录导入客户-profile) 登记 Profile。夜莺仍通过客户 Elasticsearch 查询阶段日志。

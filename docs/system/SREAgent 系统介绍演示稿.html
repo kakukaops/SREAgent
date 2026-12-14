@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SREAgent · 昇腾 A3 训练故障诊断</title>
+<style>
+:root { --ink:#162b32; --muted:#45636b; --paper:#f4f7f3; --green:#06705d; --mint:#b8ead4; --warm:#ffd98a; --line:#c9d8d2; --dark:#123038; }
+* { box-sizing:border-box; }
+body { margin:0; background:#192c32; color:var(--ink); font-family:system-ui,"PingFang SC","Microsoft YaHei",sans-serif; }
+.deck { width:min(100%,1440px); margin:auto; }
+.slide { display:grid; align-content:center; gap:clamp(16px,2.5vw,34px); padding:clamp(26px,5.5vw,80px); min-height:min(56.25vw,810px); background:var(--paper); border-bottom:1px solid var(--line); }
+.js .slide[hidden] { display:none; }
+.dark { background:var(--dark); color:#fff; }
+h1,h2,h3,p,figure { margin:0; }
+h1,h2 { line-height:1.14; font-weight:820; }
+h1 { font-size:clamp(2.6rem,6.2vw,5.65rem); }
+h2 { font-size:clamp(2rem,4.15vw,3.9rem); }
+h3,strong { font-weight:760; }
+.subtitle,figcaption,.note { color:var(--muted); }
+.dark .subtitle,.dark .note { color:#cae4df; }
+.subtitle { font-size:clamp(1.05rem,2.15vw,1.9rem); line-height:1.55; }
+.brand { color:var(--mint); font-weight:780; font-size:clamp(1.2rem,2vw,1.7rem); }
+.cover { grid-template-columns:1.3fr .7fr; align-items:center; gap:clamp(28px,5vw,78px); }
+.cover-copy { display:grid; gap:24px; }
+.cover-path { display:grid; gap:12px; border-left:2px solid #75bba8; padding-left:24px; }
+.cover-path div { font-size:clamp(1.05rem,2vw,1.75rem); }
+.cover-path span { color:var(--mint); }
+figcaption,.note { font-size:clamp(.95rem,1.3vw,1.16rem); line-height:1.5; }
+.timeline { display:grid; gap:13px; }
+.timing { display:grid; grid-template-columns:8rem 1fr; gap:14px; align-items:center; }
+.timing b { font-size:clamp(.95rem,1.6vw,1.4rem); }
+.track { display:grid; grid-template-columns:43fr 29fr 28fr; gap:3px; }
+.track span { text-align:center; padding:18px 4px; font-size:clamp(.85rem,1.6vw,1.38rem); }
+.work { background:#caeade; }
+.wait { background:var(--warm); }
+.comm { background:#d9e8f2; }
+.late .work { grid-column:span 2; }
+.axis { display:flex; justify-content:space-between; border-top:1px solid var(--line); padding-top:7px; color:var(--muted); }
+.flow { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:clamp(16px,3vw,44px); margin:0; padding:0; list-style:none; }
+.flow li { position:relative; border-top:4px solid var(--green); padding-top:15px; }
+.flow li:not(:last-child)::after { content:"→"; position:absolute; right:-29px; top:11px; color:var(--green); font-size:1.4rem; }
+.flow strong { display:block; font-size:clamp(1.1rem,2.1vw,1.9rem); margin-bottom:.45rem; }
+.flow span,.rows span { font-size:clamp(.95rem,1.6vw,1.35rem); line-height:1.55; color:var(--muted); }
+.rows { display:grid; gap:0; }
+.row { display:grid; grid-template-columns:1fr 1.6fr; gap:14px; padding:14px 0; border-top:1px solid var(--line); }
+.row strong { font-size:clamp(1rem,1.9vw,1.65rem); }
+.topology { display:flex; flex-wrap:wrap; align-items:center; gap:clamp(10px,2vw,25px); font-size:clamp(1.12rem,2.25vw,2rem); }
+.node { border-bottom:3px solid var(--mint); padding-bottom:7px; }
+.arrow { color:#9acabd; }
+.steps { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; }
+.step { padding:17px 10px; border-top:4px solid #8eb9ad; font-size:clamp(.95rem,1.65vw,1.45rem); }
+.step.hit { border-color:#8b5900; background:#ffe7b4; }
+.step strong { display:block; margin-bottom:6px; }
+.result { font-size:clamp(1.11rem,2.2vw,1.95rem); font-weight:730; }
+.numbers { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:18px; }
+.numbers div { border-top:1px solid var(--line); padding-top:11px; }
+.numbers strong { display:block; font-size:clamp(2.4rem,6vw,5rem); color:var(--green); line-height:1.12; }
+.numbers span { font-size:clamp(.95rem,1.6vw,1.35rem); }
+nav { display:none; }
+.js nav { margin:0 auto; max-width:1440px; display:flex; justify-content:center; align-items:center; gap:16px; padding:12px; color:#fff; }
+button { font:inherit; color:#152f32; background:#e6f2ed; border:0; border-radius:5px; padding:.4rem .85rem; cursor:pointer; }
+button:disabled { opacity:.45; cursor:default; }
+button:focus-visible { outline:3px solid var(--warm); outline-offset:3px; }
+a { color:inherit; text-underline-offset:.2em; }
+@media (max-width:720px) {
+  .cover { grid-template-columns:1fr; }
+  .slide { min-height:0; }
+  .flow { grid-template-columns:1fr 1fr; }
+  .flow li::after { display:none; }
+  .timing { grid-template-columns:1fr; gap:5px; }
+  .timing:last-child > span { display:none; }
+  .track span { padding:10px 3px; }
+}
+@media print {
+  @page { size: 13.333in 7.5in; margin:0; }
+  body { print-color-adjust:exact; -webkit-print-color-adjust:exact; }
+  .slide,.js .slide[hidden] { display:grid; height:7.5in; min-height:0; padding:0.55in; break-after:page; border:0; }
+  .slide:last-child { break-after:auto; }
+  .js nav { display:none; }
+}
+</style>
+</head>
+<body>
+<main class="deck" aria-label="SREAgent 系统介绍演示稿">
+  <section class="slide dark cover" aria-labelledby="cover">
+    <div class="cover-copy">
+      <p class="brand">SREAgent</p>
+      <h1 id="cover">昇腾 A3<br>训练故障诊断</h1>
+      <p class="subtitle">从一次慢 Step 定位候选 rank、阶段和设备</p>
+    </div>
+    <div class="cover-path" aria-label="典型调查路径">
+      <div>训练 Step 变慢</div><div><span aria-hidden="true">↓</span> 比较逐 rank 耗时</div><div><span aria-hidden="true">↓</span> 核对事故时设备</div>
+    </div>
+  </section>
+
+  <section class="slide" aria-labelledby="problem">
+    <h2 id="problem">一个 rank 晚到，全组都在等</h2>
+    <p class="subtitle">告警能看到 Step 变慢。排障要找出谁先慢，以及慢在哪一段。</p>
+    <figure class="timeline">
+      <div class="timing"><b>对照 rank</b><div class="track"><span class="work">同步前工作</span><span class="wait">等待</span><span class="comm">通信</span></div></div>
+      <div class="timing late"><b>拖尾 rank</b><div class="track"><span class="work">同步前工作变长</span><span class="comm">通信</span></div></div>
+      <div class="timing"><span></span><div class="axis"><span>Step 开始</span><span>时间 →</span></div></div>
+      <figcaption>时序示意。rank 是训练进程的编号。</figcaption>
+    </figure>
+  </section>
+
+  <section class="slide" aria-labelledby="workflow">
+    <h2 id="workflow">慢 Step 调查流程</h2>
+    <ol class="flow">
+      <li><strong>确认慢步</strong><span>锁定作业轮次<br>对比同等工作量</span></li>
+      <li><strong>筛查拖尾</strong><span>比自身健康基线<br>再比同角色、同组</span></li>
+      <li><strong>核对原因</strong><span>查最早变慢的阶段<br>沿历史拓扑取证</span></li>
+      <li><strong>复查恢复</strong><span>输出候选和缺口<br>复测进度与吞吐</span></li>
+    </ol>
+    <p class="note">夜莺接收告警，运维人员也可按作业和时间窗发起调查。</p>
+  </section>
+
+  <section class="slide dark" aria-labelledby="topology">
+    <h2 id="topology">把慢 rank 映射到事故时设备</h2>
+    <figure>
+      <div class="topology">
+        <span class="node">Rank / 通信组</span><span class="arrow" aria-hidden="true">→</span>
+        <span class="node">Pod / 节点</span><span class="arrow" aria-hidden="true">→</span>
+        <span class="node">物理 NPU</span><span class="arrow" aria-hidden="true">→</span>
+        <span class="node">双端链路 / 端口</span>
+      </div>
+    </figure>
+    <p class="subtitle">用训练分配、K8s 设备绑定和端口清单建图，按生效时间保留重调度前后的关系。</p>
+    <p class="note">计算异常查卡和算子。通信异常查同组到达与传输，再核对路径和端口证据。</p>
+  </section>
+
+  <section class="slide" aria-labelledby="case">
+    <h2 id="case">合成盲测定位到间歇性拖尾</h2>
+    <p class="result">Rank 1357 在第 7、9 步命中同步前拖尾</p>
+    <div class="steps" aria-label="Rank 1357 的逐步筛查">
+      <div class="step hit"><strong>Step 7</strong>命中</div>
+      <div class="step"><strong>Step 8</strong>未命中</div>
+      <div class="step hit"><strong>Step 9</strong>命中</div>
+    </div>
+    <p class="note">1,524 / 1,536 个 rank 具备可比样本。阶段明细支持计算回归，设备级原因仍待补证。</p>
+  </section>
+
+  <section class="slide" aria-labelledby="results">
+    <h2 id="results">模拟环境验证结果</h2>
+    <div class="numbers">
+      <div><strong>19</strong><span>个合成诊断场景</span></div>
+      <div><strong>16</strong><span>次 1536-rank 盲测通过</span></div>
+      <div><strong>7</strong><span>个实时场景完成告警调查与恢复复查</span></div>
+    </div>
+    <p class="note">真实 A3 集群的定位准确率、诊断时延和恢复收益待现场验证。</p>
+  </section>
+
+  <section class="slide" aria-labelledby="advantages">
+    <h2 id="advantages">技术优势</h2>
+    <div class="rows">
+      <div class="row"><strong>训练语义建模</strong><span>按轮次、工作量和并行角色对齐健康与异常样本。</span></div>
+      <div class="row"><strong>多源证据关联</strong><span>把逐 rank 计时、历史拓扑、设备指标、日志和 Profiling 对齐到同一窗口。</span></div>
+      <div class="row"><strong>可复核的规则诊断</strong><span>列出命中 Step、可比覆盖和证据缺口。规则引擎可离线运行，智能体可辅助取证和解释。</span></div>
+    </div>
+    <p class="note"><a href="SREAgent%20系统介绍.html">系统介绍与现场接入</a></p>
+  </section>
+</main>
+
+<nav aria-label="幻灯片导航">
+  <button type="button" id="prev" aria-label="上一页">← 上一页</button>
+  <output id="count" aria-live="polite"></output>
+  <button type="button" id="next" aria-label="下一页">下一页 →</button>
+</nav>
+<script>
+const slides = [...document.querySelectorAll(".slide")];
+const previous = document.querySelector("#prev");
+const next = document.querySelector("#next");
+const counter = document.querySelector("#count");
+let current = 0;
+
+function show(index) {
+  current = Math.max(0, Math.min(index, slides.length - 1));
+  slides.forEach((slide, i) => { slide.hidden = i !== current; });
+  counter.value = `${current + 1} / ${slides.length}`;
+  previous.disabled = current === 0;
+  next.disabled = current === slides.length - 1;
+  window.scrollTo(0, 0);
+}
+
+previous.addEventListener("click", () => show(current - 1));
+next.addEventListener("click", () => show(current + 1));
+document.addEventListener("keydown", event => {
+  if (event.altKey || event.ctrlKey || event.metaKey ||
+      (event.code === "Space" && event.target.closest("button, a"))) return;
+  const indexes = { ArrowRight: current + 1, PageDown: current + 1, Space: current + 1,
+                    ArrowLeft: current - 1, PageUp: current - 1, Home: 0, End: slides.length - 1 };
+  if (!Object.hasOwn(indexes, event.code)) return;
+  event.preventDefault();
+  show(indexes[event.code]);
+});
+document.documentElement.classList.add("js");
+show(0);
+</script>
+</body>
+</html>

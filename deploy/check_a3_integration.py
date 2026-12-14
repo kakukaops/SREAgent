@@ -52,6 +52,11 @@ def rank_set(values):
 
 def verify(config):
     identity = profile_identity(config["identity"])
+    check_rank_progress = config.get("check_rank_progress", True)
+    expected_ranks = config.get("expected_rank_candidates", [])
+    expected_candidates = set() if expected_ranks == [] else rank_set(expected_ranks)
+    if "expected_rank_candidates" in config and not check_rank_progress:
+        raise ValueError("expected_rank_candidates requires check_rank_progress")
     end = timestamp(config["event_time"])
     lookback_seconds = config.get("lookback_seconds", 1800)
     if type(lookback_seconds) is not int or not 1 <= lookback_seconds <= 86400:
@@ -148,7 +153,7 @@ def verify(config):
         events, target = es_steps
         observed, coverage = build_window(identity, scope, start, end, events, durations,
                                           lambda args: bindings.get(int(args["rank"]), {"status": "not_found"}),
-                                          rank_progress=rank_series if config.get("check_rank_progress", True) else None,
+                                          rank_progress=rank_series if check_rank_progress else None,
                                           rank_details=lambda step, observed, ranks:
                                           fetch_rank_details(es, index, scope, step, observed, ranks))
         if coverage["missing_duration_steps"] or coverage["conflicting_duration_steps"]:
@@ -189,9 +194,15 @@ def verify(config):
         if result["status"] == "insufficient_coverage":
             raise ValueError(f"only {result['comparable_ranks']}/{result['expected_ranks']} ranks comparable; "
                              f"{result['ranks_with_samples']} ranks have enough samples before cohort checks")
-        return result, {key: result[key] for key in ("expected_ranks", "comparable_ranks", "baseline_steps")}
+        candidates = {row["rank"] for row in result["shortlist"]}
+        if "expected_rank_candidates" in config and candidates != expected_candidates:
+            raise ValueError(f"screening candidates {sorted(candidates)}, expected {sorted(expected_candidates)}")
+        return result, {
+            **{key: result[key] for key in ("expected_ranks", "comparable_ranks", "baseline_steps")},
+            "screening_status": result["status"], "candidates": sorted(candidates),
+        }
 
-    if config.get("check_rank_progress", True) and window:
+    if check_rank_progress and window:
         check("rank_progress", check_ranks)
     else:
         pending("rank_progress", "rank check disabled or Step join unavailable")
@@ -342,9 +353,11 @@ def verify(config):
     else:
         pending("diagnosis", "Step join unavailable")
 
-    required = {"prometheus", "elasticsearch", "step_join", "topology", "profile", "diagnosis"}
+    required = {"prometheus", "elasticsearch", "step_join", "topology", "diagnosis"}
+    if config.get("require_profile", True):
+        required.add("profile")
     required.update(f"resource/{key}" for key in probes)
-    if config.get("check_rank_progress", True):
+    if check_rank_progress:
         required.add("rank_progress")
     if config.get("require_network", True):
         required.add("network")

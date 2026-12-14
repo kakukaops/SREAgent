@@ -19,6 +19,7 @@
   },
   "resource_prefix": "sre_",
   "topology_root": "./input/topology",
+  "require_profile": true,
   "profile": {
     "mount_root": "/mnt/shared-profiles",
     "batch": "sample-batch",

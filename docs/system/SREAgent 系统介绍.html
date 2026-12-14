@@ -153,7 +153,7 @@ footer { padding-block: 1.4rem; background: var(--dark); color: var(--light); }
     <figure class="flow">
       <ol class="flow-grid investigation-flow">
         <li><strong>确认变慢</strong><br>锁定作业轮次和慢步窗口，与同等工作量比较。</li>
-        <li><strong>找出先慢的 rank</strong><br>比较同步前耗时，再定位最早变慢的阶段。</li>
+        <li><strong>筛查局部拖尾</strong><br>比较逐 rank 计时。根据覆盖和同组表现，判断能否缩小到具体 rank。</li>
         <li><strong>沿拓扑查设备</strong><br>查事故时的节点、卡或端口，对照正常样本，恢复后复查。</li>
       </ol>
       <figcaption>图 1　先回答哪里开始变慢，再用设备和网络证据解释原因。</figcaption>
@@ -167,7 +167,7 @@ footer { padding-block: 1.4rem; background: var(--dark); color: var(--light); }
     </ol>
     <p>跨源对齐使用原始 Step 完成时间。设备指标按同时段查看，并保留真实采样粒度。若要断定两台机器上谁先到同步点，还需核对两端时钟误差和事件是否迟到。</p>
 
-    <h3 id="workflow-screen">4.2 找到拖尾与同步等待的区别</h3>
+    <h3 id="workflow-screen">4.2 判断能否定位到具体 rank</h3>
     <figure class="flow">
       <div class="timeline" aria-label="两个 rank 同时开始。对照 rank 先准备好，在同步点等待。候选 rank 较晚准备好，两者随后开始通信。">
         <div class="timeline-row"><strong>对照 rank</strong><div class="timeline-track"><span class="phase-work">同步前工作</span><span class="phase-wait">等待</span><span class="phase-comm">通信</span></div></div>
@@ -176,7 +176,18 @@ footer { padding-block: 1.4rem; background: var(--dark); color: var(--light); }
       </div>
       <figcaption>图 2　时序示意，条长仅用于解释。若成员准备时间接近、但开始传输后完成变晚，则继续调查通信执行阶段。</figcaption>
     </figure>
-    <p>训练框架在固定同步点前记录逐 rank 耗时，并单独记录同步等待。系统先把某 rank 的实测耗时与它自己的健康中位数比较，再和同角色、同组在该 Step 的波动比较。至少两步超过阈值才进入候选，只有等待增长的 rank 不会因此入选。全组一起变慢时继续核对共同依赖。可比样本不足时，报告列出缺样范围并保留判断。</p>
+    <p><strong>作业日志可以确认慢 Step。定位到具体 rank 还需要逐 rank 证据。</strong> 常态采集优先记录固定同步点前的逐 rank 耗时，等待单独计时。筛查先与该 rank 自己的健康中位数比较，再看同角色、同组的波动。当前规则要求每个参与比较的 rank 至少有五个健康样本，每组每步至少有八个可比样本且覆盖达到 90%，全作业至少 90% 的 rank 能在两步或以上有效比较。候选须至少两步命中阈值。因此，单次尖峰或小组、缺样等情况都有可能无法通过自动筛查。</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th scope="col">看到什么</th><th scope="col">下一步查什么</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">发现反复拖尾的候选</th><td>查已有逐 rank 阶段日志与历史设备绑定。若日志已显示某阶段先变慢，可直接核查同窗设备证据。需要定位到算子或解释计算、通信重叠时，再看 Profiling。</td></tr>
+          <tr><th scope="row">可比样本充分，未发现局部拖尾</th><td>对齐同次 HCCL 集合通信的成员准备时刻与传输耗时，查全组是否一起等待数据、checkpoint 或传输。若只有单次尖峰，回看该步的阶段日志与通信记录。</td></tr>
+          <tr><th scope="row">逐 rank 样本不足，或只有作业级日志</th><td>先补查已有的 Trainer 阶段日志、HCCL 事件及已保存的 Profiling。主机、NPU 和端口异常可提供查证方向，需用事故时绑定与时序验证。历史证据用尽时，保留 rank 未定位。</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="after-table"><strong>何时补采 Profiling。</strong> 问题仍在发生或可以复现，且现有日志和指标无法区分输入晚到、计算执行变长或传输变慢时，可按现场采集预算采集短窗口。已有候选时同时覆盖候选与同组正常对照。尚无候选时先补同步前与等待计时，或按节点和通信组抽样缩小范围。采集同时记录 rank、执行轮次、Step 和时间基准，尽量保留同工作量健康对照。间歇故障采到正常窗口时，仍需等异常重现或补到对应记录。</p>
     <p>有了候选后，再查它与正常对照的阶段明细。按框架实际顺序核对 batch 就绪、前向、反向、梯度同步与参数更新，另标出评估或 checkpoint。若计算与通信重叠，需沿时间线检查哪段延迟真正推迟了 Step 完成，避免把阶段耗时直接相加。</p>
 
     <h3 id="workflow-signals">4.3 按最早变慢的阶段选择证据</h3>

@@ -80,14 +80,27 @@ class LiveDiagnosisTests(unittest.TestCase):
                     target = rows[-1]
                     self.assertEqual(len(target["expected_ranks"]), 1536)
                     series = {}
+                    timings = {}
                     for line in body.splitlines():
-                        if not line.startswith(live_rank_replay.PROGRESS_METRIC + "{"):
+                        name, _, _ = line.partition("{")
+                        if name not in live_rank_replay.TIMING_METRICS:
                             continue
                         labels, raw = line.split("} ")
                         value, millis = raw.split()
                         tags = dict(re.findall(r'(\w+)="([^"]+)"', labels))
+                        timings.setdefault((tags["group_id"], tags["rank"], millis), {})[name] = float(value)
+                        if name != live_rank_replay.PROGRESS_METRIC:
+                            continue
                         series.setdefault(tags["rank"], {"metric": tags, "values": []})["values"].append(
                             (int(millis) / 1000, value))
+                    release_by_group = {}
+                    for (group, _, millis), row in timings.items():
+                        progress, wait, dataloader, wall = (row[key] for key in live_rank_replay.TIMING_METRICS)
+                        self.assertLess(dataloader, progress)
+                        release = progress + wait
+                        self.assertAlmostEqual(wall - release, .008, places=5)
+                        self.assertAlmostEqual(release_by_group.setdefault((group, millis), release),
+                                               release, places=5)
                     identity = {key: target[key] for key in ("cluster_id", "namespace", "run_id", "attempt_id")}
                     end = timestamp(iso(fired + 6))
                     window, _ = build_window(dict(identity, step_id="8"), dict(identity, source="synthetic"),
@@ -110,3 +123,25 @@ class LiveDiagnosisTests(unittest.TestCase):
                         self.assertEqual(screening["status"], "candidates")
                         self.assertTrue(all(item["node"] and item["physical_npu"]
                                             for item in diagnosis["candidates"]))
+
+                    if fault == "rank-mild":
+                        from deploy.check_a3_integration import verify
+
+                        config = {
+                            "identity": dict(identity, step_id="8"), "event_time": end.isoformat(),
+                            "prometheus": {"url": "http://localhost:9090", "step_metric": "sre_sim_step"},
+                            "elasticsearch": {"url": "http://localhost:9200", "training_index": "fixture"},
+                            "topology_root": str(root / "registry"), "require_profile": False,
+                            "require_network": False, "require_tools": False,
+                            "expected_step_status": "confirmed", "expected_rank_candidates": sorted(affected),
+                        }
+                        durations = {round(timestamp(row["@timestamp"]).timestamp() * 1000):
+                                     row["duration_ms"] for row in rows}
+                        with patch("deploy.check_a3_integration.fetch_events", return_value=rows), \
+                             patch("deploy.check_a3_integration.fetch_durations", return_value=durations), \
+                             patch("deploy.check_a3_integration.fetch_series", return_value=list(series.values())), \
+                             patch("deploy.check_a3_integration.fetch_rank_details", return_value=[]):
+                            self.assertEqual(verify(config)["status"], "pass")
+                            self.assertEqual(verify(dict(config, require_profile=True))["status"], "incomplete")
+                            mismatch = verify(dict(config, expected_rank_candidates=[]))
+                            self.assertEqual(mismatch["checks"]["rank_progress"]["status"], "fail")

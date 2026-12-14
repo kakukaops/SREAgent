@@ -8,6 +8,21 @@
 
 故障已过去且当时没有采集时，保留现场日志、指标和轮次映射，等到复现再触发。持续异常优先同作业稳定窗口。周期故障提前把采集窗口对齐到可能发生的 Step，同时留一段正常对照。初试可用 CPU＋NPU 活动、Level0、一次 warmup 和少量 active Step，以中间 Step 为主要分析对象。怀疑 HCCL 时，优先覆盖同一通信组和相同 Step，按版本验证 Level1、通信时长和矩阵是否生成。Runtime、AI CPU、调用栈、shape、内存或 AI Core 计数按假设单项加开。用同配置无采集窗口测量训练扰动、落盘大小及解析开销，采集与解析尽量分开。 [Ascend PyTorch Profiler 采集参数与约束](https://www.hiascend.com/en-sg/document/detail/en/mindstudio/2620/TITools/ascend_pytorch_profiler/docs/en/developer_notes/ascend_pytorch_profiler_user_guide.md) · [集群分析采集要求](https://github.com/Ascend/msprof-analyze/blob/master/docs/en/user_guide/cluster_analyse_instruct.md)
 
+## 不开全量 Profiling 的逐 rank 采集
+
+生产上先复用已有训练标记和轻量活动采集，确认原始记录的粒度后再补打点。逐 rank 拖尾筛查需要同一轮次、同一 Step、同一可比组和固定计时边界。主机提交时间、NPU 输入就绪、通信算子开始和实际传输是不同边界，接入时分别标记。
+
+| 工具 | 能采什么 | 接入时核对 |
+| --- | --- | --- |
+| MindCluster / TaskD 动态轻量打点 | 在配套版本中，MindFormers 提供 Step 标记，MindSpore 提供 Communication、DataLoader、SaveCheckpoint 等标记。通信可单独启停。 | 客户已部署时先请求现有原始样本，核对逐 rank、逐 Step 留存及关键归约身份。轻量打点与全量打点按工具约束分时使用。 [官方采集说明](https://www.hiascend.com/document/detail/zh/mindcluster/72rc1/clustersched/dlug/dl_resume_112.html) |
+| msMonitor 的 `npu-monitor` | 基于 dynolog 在线启停，可选 `Marker`、`Communication` 活动，支持按 rank 导出 DB 或 JSONL。 | 官方示例在训练进程启动前配置采集环境及 msPTI 加载。先用同一通信组的一小段 Step 验证输出。文档列出的活动类型与支持落盘的类型有区别，通信落盘先核查 `Communication`。 [npu-monitor 指南](https://www.hiascend.com/en-sg/document/detail/en/mindstudio/2610/TITools/msMonitor/docs/en/user_guide/npumonitor_instruct.md) |
+| msPTI | 类似 CUPTI 的昇腾活动和回调接口。Atlas A3 支持的 `HcclMonitor` 可给出通信算子的 NPU 执行起止、设备、流及通信域。 | 出现零时间戳时判为时间缺失。算子开始可能晚于输入就绪，算子执行区间也可能包含等待。按现场版本核对通信活动字段、关联 ID 和丢样。 [A3 支持与接口](https://www.hiascend.com/document/detail/en/mindstudio/2610/TITools/msPTI/docs/en/api_reference/python_api/context/HcclMonitor-start.md) · [HCCL 数据结构](https://www.hiascend.com/document/detail/en/mindstudio/2610/TITools/msPTI/docs/en/api_reference/python_api/context/HcclData.md) |
+| msTX 与框架设备事件 | msTX 标识 Step 或自定义阶段。MindSpore Ascend 设备流事件可记录设备侧计时点。 | 复用现有标记。只有归约身份或输入就绪边界缺失时，才在 Trainer／HyperParallel 的正确执行流补点。观察事件自然完成后再读，验证现场版本的读取语义，避免引入每 Step 设备同步。 [MindStudio 工具目录](https://www.hiascend.com/en-sg/document/detail/en/mindstudio/2620/TITools/msIT_msTT_user_guide/MindStudio/26.2.0/en/user_guide/mstt_msit_user_guide.md) · [MindSpore 设备事件](https://www.mindspore.cn/docs/en/r2.5.0/api_python/runtime/mindspore.runtime.Event.html) |
+
+验收取同一个通信组、少量相同 Step 的各 rank 原始样本。检查 `attempt_id`、Step、全局 rank、组及世代、归约序号和时钟误差能否对齐。区分输入就绪、提交、开始、完成与已有等待边界。只拿到主机提交时，结论限定为主机侧晚提交候选。对比采集启停前后的吞吐、Step P99、落盘量和事件缺失率。现场实际镜像版本、覆盖与常态开销仍需验证。
+
+需要算子、运行时和跨流时间线时，再选择 `nputrace`、框架 Profiler 或 `msprof` 做短窗口专项采集，使用 `msprof-analyze` 或 MindStudio Insight 分析。完整采集仅作补证。
+
 ## 根据作业入口和版本选择采集方式
 
 | 情况 | 工具与操作 | 上线前检查 |
