@@ -1,0 +1,259 @@
+<!DOCTYPE html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>昇腾 A3 组网与故障诊断</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:17px/1.85 "Noto Sans CJK SC","Microsoft YaHei",sans-serif;color:#20364a;background:white}main,nav{max-width:1120px;margin:auto;padding:0 28px}main{padding-bottom:80px}header{background:#112f4b;position:sticky;top:0;z-index:2}nav{display:flex;gap:28px;white-space:nowrap;overflow:auto;align-items:center;padding-block:13px}nav a,nav b{color:white;font-size:15px;text-decoration:none}nav b{color:#7ae9ce;letter-spacing:1px}nav a:hover{color:#7ae9ce}h1,h2,h3{line-height:1.4;color:#132f49}h1{font-size:clamp(28px,4vw,45px);margin:48px 0 18px}h1+p{font-size:19px}h2{margin:54px 0 24px;padding-top:22px;border-top:2px solid #00796e;scroll-margin-top:68px;font-size:clamp(22px,3vw,29px)}h3{margin-top:35px}strong{color:#00695e}figure,.wrap,pre{margin:24px 0;overflow:auto}svg{display:block;width:100%;min-width:800px;height:auto}table{width:100%;min-width:700px;border-collapse:collapse;font-size:16px}th{text-align:left;background:#173450;color:white;white-space:nowrap}td,th{padding:11px 15px;vertical-align:top}td{border-bottom:1px solid #d5e1ec}td:first-child{font-weight:600;min-width:135px}tr:nth-child(even){background:#f4f8fb}a{color:#225db3;text-underline-offset:4px}code{font-size:.9em;overflow-wrap:anywhere;background:#edf4f8;padding:2px}pre{padding:18px;background:#16354c;color:white;border-radius:10px}pre code{background:none}small{color:#576879}@media(max-width:750px){main,nav{padding-inline:16px}body{font-size:16px}figure:before{content:"左右滑动查看全图";font-size:14px;color:#526578}}@media print{header{display:none}main{padding:0}body{font-size:11pt}h2,h3{break-after:avoid}tr,figure,pre{break-inside:avoid}svg,table{min-width:0}table{font-size:9pt}*{print-color-adjust:exact}figure:before{display:none}}
+</style><header><nav><b>A3　/　现场指南</b><a href="#s0">网络总览</a><a href="#s1">节点内部</a><a href="#s2">跨域网络</a><a href="#s3">慢步演练</a><a href="#s4">现场排查</a><a href="#s5">拓扑验收</a></nav></header><main><h1>看懂昇腾 A3 组网，追查慢 Step</h1>
+<p><strong>先找到迟到的输入，再找承载这次通信的链路。</strong> 一次训练迭代叫作 Step，参与分布式训练的进程在作业里有一个编号，叫全局 rank。假设 r2 等了 27 毫秒，真正拖慢它的可能是另一台服务器上的 r1，甚至两者从未直接通信。本文用四张图从设备连接走到通信依赖，再用同一组模拟数据演练如何排除误判。快速入门可以先看每张图下面的粗体句，现场排查时直接查第 4、5 节。硬件数字取自公开配置，示例编号与测量值均为教学用途，未在客户实网验证。</p>
+<h2 id="s0">1　先分清训练、存储和管理流量</h2>
+<p><figure><svg font-family="Noto Sans CJK SC,Microsoft YaHei,sans-serif" height="565" role="img" viewBox="0 0 1080 565" width="1080" xmlns="http://www.w3.org/2000/svg"><title>01    同一个训练任务，沿四类流量找设备</title><rect fill="#f1f6fb" height="565" rx="16" width="1080" x="0" y="0"></rect><text fill="#173450" font-size="25" font-weight="700" text-anchor="start" x="34" y="42">01    同一个训练任务，沿四类流量找设备</text><text fill="#566d87" font-size="17" font-weight="500" text-anchor="start" x="34" y="74">教学示例  /  绿色为超节点内部互联，蓝色为跨域训练，灰色表示主机侧业务。</text><rect fill="#d9edea" height="290" rx="9" width="330" x="32" y="102"></rect><text fill="#00796e" font-size="21" font-weight="700" text-anchor="middle" x="197" y="139">物理超节点 A</text><rect fill="#173450" height="48" rx="9" width="140" x="52" y="162"></rect><text fill="white" font-size="18" font-weight="600" text-anchor="middle" x="122.0" y="192.0">主机 A0</text><path d="M122 210 L122 236" fill="none" stroke="#566d87" stroke-dasharray="none" stroke-width="3"></path><rect fill="#173450" height="48" rx="9" width="140" x="52" y="236"></rect><text fill="white" font-size="18" font-weight="600" text-anchor="middle" x="122.0" y="266.0">r0 · Device</text><path d="M122 284 L122 315" fill="none" stroke="#00796e" stroke-dasharray="none" stroke-width="3"></path><rect fill="#173450" height="48" rx="9" width="140" x="202" y="162"></rect><text fill="white" font-size="18" font-weight="600" text-anchor="middle" x="272.0" y="192.0">主机 A1</text><path d="M272 210 L272 236" fill="none" stroke="#566d87" stroke-dasharray="none" stroke-width="3"></path><rect fill="#173450" height="48" rx="9" width="140" x="202" y="236"></rect><text fill="white" font-size="18" font-weight="600" text-anchor="middle" x="272.0" y="266.0">r1 · Device</text><path d="M272 284 L272 315" fill="none" stroke="#00796e" stroke-dasharray="none" stroke-width="3"></path><rect fill="#00796e" height="48" rx="9" width="290" x="52" y="315"></rect><text fill="white" font-size="18" font-weight="600" text-anchor="middle" x="197.0" y="345.0">域内交换  ·  见图 02</text><rect fill="#d9edea" height="290" rx="9" width="330" x="718" y="102"></rect><text fill="#00796e" font-size="21" font-weight="700" text-anchor="middle" x="883" y="139">物理超节点 B</text><rect fill="#173450" height="48" rx="9" width="140" x="738" y="162"></rect><text fill="white" font-size="18" font-weight="600" text-anchor="middle" x="808.0" y="192.0">主机 B0</text><path d="M808 210 L808 236" fill="none" stroke="#566d87" stroke-dasharray="none" stroke-width="3"></path><rect fill="#173450" height="48" rx="9" width="140" x="738" y="236"></rect><text fill="white" font-size="18" font-weight="600" text-anchor="middle" x="808.0" y="266.0">r2 · Device</text><path d="M808 284 L808 315" fill="none" stroke="#00796e" stroke-dasharray="none" stroke-width="3"></path><rect fill="#173450" height="48" rx="9" width="140" x="888" y="162"></rect><text fill="white" font-size="18" font-weight="600" text-anchor="middle" x="958.0" y="192.0">主机 B1</text><path d="M958 210 L958 236" fill="none" stroke="#566d87" stroke-dasharray="none" stroke-width="3"></path><rect fill="#173450" height="48" rx="9" width="140" x="888" y="236"></rect><text fill="white" font-size="18" font-weight="600" text-anchor="middle" x="958.0" y="266.0">r3 · Device</text><path d="M958 284 L958 315" fill="none" stroke="#00796e" stroke-dasharray="none" stroke-width="3"></path><rect fill="#00796e" height="48" rx="9" width="290" x="738" y="315"></rect><text fill="white" font-size="18" font-weight="600" text-anchor="middle" x="883.0" y="345.0">域内交换  ·  见图 02</text><path d="M177 236 L177 222" fill="none" stroke="white" stroke-dasharray="none" stroke-width="10"></path><path d="M177 222 L393 222" fill="none" stroke="white" stroke-dasharray="none" stroke-width="10"></path><path d="M758 236 L758 222" fill="none" stroke="white" stroke-dasharray="none" stroke-width="10"></path><path d="M758 222 L687 222" fill="none" stroke="white" stroke-dasharray="none" stroke-width="10"></path><path d="M177 236 L177 222" fill="none" stroke="#225db3" stroke-dasharray="none" stroke-width="4"></path><path d="M177 222 L393 222" fill="none" stroke="#225db3" stroke-dasharray="none" stroke-width="4"></path><path d="M758 236 L758 222" fill="none" stroke="#225db3" stroke-dasharray="none" stroke-width="4"></path><path d="M758 222 L687 222" fill="none" stroke="#225db3" stroke-dasharray="none" stroke-width="4"></path><rect fill="#225db3" height="10" rx="5" width="10" x="172" y="231"></rect><rect fill="#225db3" height="10" rx="5" width="10" x="753" y="231"></rect><rect fill="#225db3" height="58" rx="9" width="294" x="393" y="193"></rect><text fill="white" font-size="18" font-weight="600" text-anchor="middle" x="540.0" y="228.0">Device 网卡 ⇄ RoCE 网络</text><text fill="#225db3" font-size="19" font-weight="500" text-anchor="middle" x="540" y="155">r0 ⇄ r2  跨域归约</text><text fill="#225db3" font-size="17" font-weight="500" text-anchor="middle" x="540" y="289">查看图 03 的接入与上联</text><path d="M342 185 L373 185" fill="none" stroke="#566d87" stroke-dasharray="8 6" stroke-width="3"></path><path d="M373 185 L373 365" fill="none" stroke="#566d87" stroke-dasharray="8 6" stroke-width="3"></path><path d="M373 365 L540 365" fill="none" stroke="#566d87" stroke-dasharray="8 6" stroke-width="3"></path><path d="M738 185 L707 185" fill="none" stroke="#566d87" stroke-dasharray="8 6" stroke-width="3"></path><path d="M707 185 L707 365" fill="none" stroke="#566d87" stroke-dasharray="8 6" stroke-width="3"></path><path d="M707 365 L540 365" fill="none" stroke="#566d87" stroke-dasharray="8 6" stroke-width="3"></path><rect fill="#566d87" height="48" rx="9" width="292" x="394" y="341"></rect><text fill="white" font-size="18" font-weight="600" text-anchor="middle" x="540.0" y="371.0">Host 侧和带外管理入口</text><path d="M540 389 L193 455" fill="none" stroke="#566d87" stroke-dasharray="8 6" stroke-width="3"></path><rect fill="#566d87" height="48" rx="9" width="300" x="43" y="455"></rect><text fill="white" font-size="18" font-weight="600" text-anchor="middle" x="193.0" y="485.0">存储访问</text><text fill="#173450" font-size="17" font-weight="500" text-anchor="middle" x="193" y="536">数据集读取、检查点写入</text><path d="M540 389 L540 455" fill="none" stroke="#566d87" stroke-dasharray="8 6" stroke-width="3"></path><rect fill="#566d87" height="48" rx="9" width="300" x="390" y="455"></rect><text fill="white" font-size="18" font-weight="600" text-anchor="middle" x="540.0" y="485.0">管理与调度</text><text fill="#173450" font-size="17" font-weight="500" text-anchor="middle" x="540" y="536">作业启动、监控、控制消息</text><path d="M540 389 L887 455" fill="none" stroke="#566d87" stroke-dasharray="8 6" stroke-width="3"></path><rect fill="#566d87" height="48" rx="9" width="300" x="737" y="455"></rect><text fill="white" font-size="18" font-weight="600" text-anchor="middle" x="887.0" y="485.0">带外维护</text><text fill="#173450" font-size="17" font-weight="500" text-anchor="middle" x="887" y="536">BMC、硬件告警、资产</text></svg></figure></p>
+<p><strong>从 r0 出发，竖着看它如何与 r1 交换数据，横着看它如何与 r2 同步。</strong> 图中每台主机只画一个训练进程。物理超节点（SuperPoD）把多台服务器通过高速互联组织成一个共享通信域。图中的 A、B 是两个物理域。A0、A1 是两台服务器。Kubernetes 的 Pod 是运行容器的调度单元，名称相似，作用不同。</p>
+<p>在 CloudMatrix384 公开架构中，超节点内采用灵衢总线（UB），跨超节点采用 RDMA 平面，主机上的管理、监控和存储接入走 VPC 网络。RDMA 允许网卡按授权直接访问远端内存，RoCE 是在以太网上承载 RDMA 的方式。图下方把存储、管理和带外硬件维护分列，便于按职责找人。现场可能共享交换机和物理端口，需向网管核对。(<a href="https://arxiv.org/html/2506.12708v2#S3.SS2">华为团队论文 §3.2</a>)</p>
+<div class="wrap"><table>
+<thead>
+<tr>
+<th>第一个异常</th>
+<th>沿哪条路查</th>
+<th>用什么交叉验证</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>r0、r1 的域内同步变慢</td>
+<td>先核实 HCCL 这次选用的传输，再查对应设备与互联</td>
+<td>同节点与跨节点的同类通信、链路错误、切路记录</td>
+</tr>
+<tr>
+<td>r0、r2 的跨域同步变慢</td>
+<td>两端 Device 网卡、接入交换机、上联及对端</td>
+<td>组内就绪差、队列、端口流量与重传</td>
+</tr>
+<tr>
+<td>只在取数据或保存时卡住</td>
+<td>Host 网卡、存储客户端、文件服务</td>
+<td>读写延迟、队列、训练线程实际阻塞时间及保存时点</td>
+</tr>
+<tr>
+<td>管理界面在线却训练无响应</td>
+<td>分别看带外管理控制器 BMC、主机和训练设备</td>
+<td>管理地址可达只证明这条管理路径可用</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>HCCL 是组织集合通信的软件库，HCCS 是设备互联相关的术语。</strong> 阅读资料时要看上下文。论文用 UB 描述硬件设计，MindCluster 用 HCCS-L1、HCCS-L2 描述亲和层次，部分云文档使用 HCCS 与 RoH/RoCE 平面名称。不要直接把这些名字映射到某个面板口，也不要将 RoCE 的计数规则套在所有平面。(<a href="https://www.hiascend.com/doc_center/source/zh/mindcluster/70rc1/clustersched/dlug/dl_affinity_0007.html">MindCluster 亲和规则</a> · <a href="https://support.huaweicloud.com/intl/zh-cn/usermanual-server-modelarts/usermanual-server-0037.html">华为云 Snt9b23 说明</a>)</p>
+<h2 id="s1">2　从双 Die 到 7 个子平面，沿一条上联读懂超节点</h2>
+<p><strong>先看“384”数的是什么。</strong> Atlas 900 A3 产品页给出 12 个计算柜、4 个总线设备柜和最多 384 NPU、192 CPU。下面用华为团队公开的 CloudMatrix384 解释一种具体连接方式。论文中的 48 台计算节点，每台有 8 个 910C 封装和 4 颗 CPU。每个封装有两个计算裸片（Die），于是共有 48 × 8 = 384 个封装、48 × 16 = 768 个计算 Die。实际训练的进程数还取决于设备分配和启动方式。(<a href="https://e.huawei.com/cn/products/computing/ascend/atlas-900-a3-superpod">Atlas 900 A3 SuperPoD</a> · <a href="https://arxiv.org/html/2506.12708v2#S3.SS3">CloudMatrix384 图 3–5</a>)</p>
+<div class="wrap"><table>
+<thead>
+<tr>
+<th>两个参与者在哪里</th>
+<th>参考互联层次</th>
+<th>哪一段值得先查</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>同一 HiAM 模组的两个处理器</td>
+<td>MindCluster 示例的 SIO</td>
+<td>模组内互联、两个处理器的状态</td>
+</tr>
+<tr>
+<td>同一计算节点、不同模组</td>
+<td>HCCS-L1</td>
+<td>节点内交换和本地链路</td>
+</tr>
+<tr>
+<td>同一超节点、不同计算节点</td>
+<td>采用 HCCS 时涉及 L2</td>
+<td>两端 L1、上联、共同经过的 L2</td>
+</tr>
+<tr>
+<td>分属不同通信域</td>
+<td>先核对是否采用 RDMA</td>
+<td>Device 网卡及域间网络</td>
+</tr>
+</tbody>
+</table></div>
+<p>表中前三行遵循 <a href="https://www.hiascend.com/doc_center/source/zh/mindcluster/70rc1/clustersched/dlug/dl_affinity_0007.html">MindCluster 7.0 RC1 的 Atlas 900 A3 亲和说明</a>。这里 L1、L2 指交换层级，和以太网常说的 OSI 一层、二层含义不同。</p>
+<p><figure><svg font-family="Noto Sans CJK SC,Microsoft YaHei,sans-serif" height="659" role="img" viewBox="0 0 1080 659" width="1080" xmlns="http://www.w3.org/2000/svg"><title>02    CloudMatrix384  /  展开七个子平面中的 P3</title><rect fill="#f1f6fb" height="659" rx="16" width="1080" x="0" y="0"></rect><text fill="#173450" font-size="25" font-weight="700" text-anchor="start" x="34" y="42">02    CloudMatrix384  /  展开七个子平面中的 P3</text><text fill="#566d87" font-size="17" font-weight="500" text-anchor="start" x="34" y="74">从 0 编号。选取节点 A0 和 A1，省略其余 46 个节点。绿色实线及蓝色虚线表示两条可选路径。</text><rect fill="#deebf5" height="440" rx="9" width="305" x="30" y="104"></rect><text fill="#173450" font-size="21" font-weight="700" text-anchor="middle" x="182" y="138">计算节点 A0</text><rect fill="#173450" height="48" rx="9" width="275" x="45" y="164"></rect><text fill="white" font-size="18" font-weight="600" text-anchor="middle" x="182.5" y="194.0">8 × 910C   ·   4 × CPU</text><rect fill="#566d87" height="51" rx="4" width="26" x="47" y="232"></rect><rect fill="white" height="20" rx="3" width="18" x="51" y="236"></rect><rect fill="white" height="20" rx="3" width="18" x="51" y="258"></rect><rect fill="#566d87" height="51" rx="4" width="26" x="81" y="232"></rect><rect fill="white" height="20" rx="3" width="18" x="85" y="236"></rect><rect fill="white" height="20" rx="3" width="18" x="85" y="258"></rect><rect fill="#566d87" height="51" rx="4" width="26" x="115" y="232"></rect><rect fill="white" height="20" rx="3" width="18" x="119" y="236"></rect><rect fill="white" height="20" rx="3" width="18" x="119" y="258"></rect><rect fill="#566d87" height="51" rx="4" width="26" x="149" y="232"></rect><rect fill="white" height="20" rx="3" width="18" x="153" y="236"></rect><rect fill="white" height="20" rx="3" width="18" x="153" y="258"></rect><rect fill="#566d87" height="51" rx="4" width="26" x="183" y="232"></rect><rect fill="white" height="20" rx="3" width="18" x="187" y="236"></rect><rect fill="white" height="20" rx="3" width="18" x="187" y="258"></rect><rect fill="#566d87" height="51" rx="4" width="26" x="217" y="232"></rect><rect fill="white" height="20" rx="3" width="18" x="221" y="236"></rect><rect fill="white" height="20" rx="3" width="18" x="221" y="258"></rect><rect fill="#566d87" height="51" rx="4" width="26" x="251" y="232"></rect><rect fill="white" height="20" rx="3" width="18" x="255" y="236"></rect><rect fill="white" height="20" rx="3" width="18" x="255" y="258"></rect><rect fill="#566d87" height="51" rx="4" width="26" x="285" y="232"></rect><rect fill="white" height="20" rx="3" width="18" x="289" y="236"></rect><rect fill="white" height="20" rx="3" width="18" x="289" y="258"></rect><text fill="#173450" font-size="18" font-weight="500" text-anchor="middle" x="182" y="314">每个封装 2 个计算 Die</text><text fill="#00796e" font-size="18" font-weight="500" text-anchor="middle" x="182" y="349">本地交换区  ·  7 颗 L1</text><rect fill="#566d87" height="20" rx="9" width="221" x="72" y="366"></rect><text fill="white" font-size="18" font-weight="600" text-anchor="middle" x="182.5" y="382.0">L1 [0]</text><rect fill="#566d87" height="20" rx="9" width="221" x="72" y="387"></rect><text fill="white" font-size="18" font-weight="600" text-anchor="middle" x="182.5" y="403.0">L1 [1]</text><rect fill="#566d87" height="20" rx="9" width="221" x="72" y="408"></rect><text fill="white" font-size="18" font-weight="600" text-anchor="middle" x="182.5" y="424.0">L1 [2]</text><rect fill="#00796e" height="20" rx="9" width="221" x="72" y="429"></rect><text fill="white" font-size="18" font-weight="600" text-anchor="middle" x="182.5" y="445.0">L1 [3]</text><rect fill="#566d87" height="20" rx="9" width="221" x="72" y="450"></rect><text fill="white" font-size="18" font-weight="600" text-anchor="middle" x="182.5" y="466.0">L1 [4]</text><rect fill="#566d87" height="20" rx="9" width="221" x="72" y="471"></rect><text fill="white" font-size="18" font-weight="600" text-anchor="middle" x="182.5" y="487.0">L1 [5]</text><rect fill="#566d87" height="20" rx="9" width="221" x="72" y="492"></rect><text fill="white" font-size="18" font-weight="600" text-anchor="middle" x="182.5" y="508.0">L1 [6]</text><rect fill="#deebf5" height="440" rx="9" width="305" x="745" y="104"></rect><text fill="#173450" font-size="21" font-weight="700" text-anchor="middle" x="897" y="138">计算节点 A1</text><rect fill="#173450" height="48" rx="9" width="275" x="760" y="164"></rect><text fill="white" font-size="18" font-weight="600" text-anchor="middle" x="897.5" y="194.0">8 × 910C   ·   4 × CPU</text><rect fill="#566d87" height="51" rx="4" width="26" x="762" y="232"></rect><rect fill="white" height="20" rx="3" width="18" x="766" y="236"></rect><rect fill="white" height="20" rx="3" width="18" x="766" y="258"></rect><rect fill="#566d87" height="51" rx="4" width="26" x="796" y="232"></rect><rect fill="white" height="20" rx="3" width="18" x="800" y="236"></rect><rect fill="white" height="20" rx="3" width="18" x="800" y="258"></rect><rect fill="#566d87" height="51" rx="4" width="26" x="830" y="232"></rect><rect fill="white" height="20" rx="3" width="18" x="834" y="236"></rect><rect fill="white" height="20" rx="3" width="18" x="834" y="258"></rect><rect fill="#566d87" height="51" rx="4" width="26" x="864" y="232"></rect><rect fill="white" height="20" rx="3" width="18" x="868" y="236"></rect><rect fill="white" height="20" rx="3" width="18" x="868" y="258"></rect><rect fill="#566d87" height="51" rx="4" width="26" x="898" y="232"></rect><rect fill="white" height="20" rx="3" width="18" x="902" y="236"></rect><rect fill="white" height="20" rx="3" width="18" x="902" y="258"></rect><rect fill="#566d87" height="51" rx="4" width="26" x="932" y="232"></rect><rect fill="white" height="20" rx="3" width="18" x="936" y="236"></rect><rect fill="white" height="20" rx="3" width="18" x="936" y="258"></rect><rect fill="#566d87" height="51" rx="4" width="26" x="966" y="232"></rect><rect fill="white" height="20" rx="3" width="18" x="970" y="236"></rect><rect fill="white" height="20" rx="3" width="18" x="970" y="258"></rect><rect fill="#566d87" height="51" rx="4" width="26" x="1000" y="232"></rect><rect fill="white" height="20" rx="3" width="18" x="1004" y="236"></rect><rect fill="white" height="20" rx="3" width="18" x="1004" y="258"></rect><text fill="#173450" font-size="18" font-weight="500" text-anchor="middle" x="897" y="314">每个封装 2 个计算 Die</text><text fill="#00796e" font-size="18" font-weight="500" text-anchor="middle" x="897" y="349">本地交换区  ·  7 颗 L1</text><rect fill="#566d87" height="20" rx="9" width="221" x="787" y="366"></rect><text fill="white" font-size="18" font-weight="600" text-anchor="middle" x="897.5" y="382.0">L1 [0]</text><rect fill="#566d87" height="20" rx="9" width="221" x="787" y="387"></rect><text fill="white" font-size="18" font-weight="600" text-anchor="middle" x="897.5" y="403.0">L1 [1]</text><rect fill="#566d87" height="20" rx="9" width="221" x="787" y="408"></rect><text fill="white" font-size="18" font-weight="600" text-anchor="middle" x="897.5" y="424.0">L1 [2]</text><rect fill="#00796e" height="20" rx="9" width="221" x="787" y="429"></rect><text fill="white" font-size="18" font-weight="600" text-anchor="middle" x="897.5" y="445.0">L1 [3]</text><rect fill="#566d87" height="20" rx="9" width="221" x="787" y="450"></rect><text fill="white" font-size="18" font-weight="600" text-anchor="middle" x="897.5" y="466.0">L1 [4]</text><rect fill="#566d87" height="20" rx="9" width="221" x="787" y="471"></rect><text fill="white" font-size="18" font-weight="600" text-anchor="middle" x="897.5" y="487.0">L1 [5]</text><rect fill="#566d87" height="20" rx="9" width="221" x="787" y="492"></rect><text fill="white" font-size="18" font-weight="600" text-anchor="middle" x="897.5" y="508.0">L1 [6]</text><rect fill="#566d87" height="38" rx="9" width="44" x="359" y="108"></rect><text fill="white" font-size="18" font-weight="600" text-anchor="middle" x="381.0" y="133.0">P0</text><rect fill="#566d87" height="38" rx="9" width="44" x="412" y="108"></rect><text fill="white" font-size="18" font-weight="600" text-anchor="middle" x="434.0" y="133.0">P1</text><rect fill="#566d87" height="38" rx="9" width="44" x="465" y="108"></rect><text fill="white" font-size="18" font-weight="600" text-anchor="middle" x="487.0" y="133.0">P2</text><rect fill="#00796e" height="38" rx="9" width="44" x="518" y="108"></rect><text fill="white" font-size="18" font-weight="600" text-anchor="middle" x="540.0" y="133.0">P3</text><rect fill="#566d87" height="38" rx="9" width="44" x="571" y="108"></rect><text fill="white" font-size="18" font-weight="600" text-anchor="middle" x="593.0" y="133.0">P4</text><rect fill="#566d87" height="38" rx="9" width="44" x="624" y="108"></rect><text fill="white" font-size="18" font-weight="600" text-anchor="middle" x="646.0" y="133.0">P5</text><rect fill="#566d87" height="38" rx="9" width="44" x="677" y="108"></rect><text fill="white" font-size="18" font-weight="600" text-anchor="middle" x="699.0" y="133.0">P6</text><text fill="#00796e" font-size="22" font-weight="700" text-anchor="middle" x="540" y="192">P3  ·  16 颗 L2</text><path d="M293 439 L448 269" fill="none" stroke="#00796e" stroke-dasharray="none" stroke-width="4"></path><path d="M787 439 L632 269" fill="none" stroke="#00796e" stroke-dasharray="none" stroke-width="4"></path><rect fill="#00796e" height="50" rx="9" width="184" x="448" y="244"></rect><text fill="white" font-size="18" font-weight="600" text-anchor="middle" x="540.0" y="275.0">P3 · L2 [5]</text><path d="M293 439 L448 405" fill="none" stroke="#225db3" stroke-dasharray="8 6" stroke-width="4"></path><path d="M787 439 L632 405" fill="none" stroke="#225db3" stroke-dasharray="8 6" stroke-width="4"></path><rect fill="#225db3" height="50" rx="9" width="184" x="448" y="380"></rect><text fill="white" font-size="18" font-weight="600" text-anchor="middle" x="540.0" y="411.0">P3 · L2 [8]</text><text fill="#173450" font-size="17" font-weight="500" text-anchor="middle" x="540" y="340">另有 14 颗可选</text><text fill="#173450" font-size="17" font-weight="500" text-anchor="middle" x="540" y="494">每颗 L2 连接 48 个节点</text><text fill="#173450" font-size="17" font-weight="500" text-anchor="middle" x="540" y="526">每条边双向可用</text><rect fill="#173450" height="62" rx="9" width="1020" x="30" y="567"></rect><text fill="white" font-size="18" font-weight="600" text-anchor="middle" x="540.0" y="604.0">每节点上联  7 × 16 = 112     /     每平面  48 × 16 = 768     /     全域  7 × 768 = 5,376</text></svg></figure></p>
+<p><strong>只看 P3 就能读懂整个结构。</strong> 图中每台服务器板上有 7 颗 L1 交换芯片。每台的 L1[3] 连接 P3 的全部 16 颗 L2，每颗 L2 都能接到 48 台服务器。图只展开其中两颗。比如从 A0 走到 A1，可以经过 A0.L1[3] → P3.L2[5] → A1.L1[3]，也可以改走 P3.L2[8]。其余六个子平面重复同样的连接规则。不同颜色的线展示两种走法，不代表设备一定启用了自动切换。(<a href="https://arxiv.org/html/2506.12708v2#S3.SS3.SSS3">论文 §3.3.2–3.3.3</a>)</p>
+<p>做接线校验时，可以从两端各算一次。计算节点侧为 48 × 7 × 16，通信柜侧为 7 × 16 × 48，结果都是 <strong>5,376 条 L1–L2 连接</strong>。每个子平面有 768 条，每个节点有 112 条。这是按论文结构推算的连接数，不能据此采购等量光模块或反推机柜、面板口和拆分通道。若多个节点通往同一颗 L2 的边同时异常，优先核对共同板卡、供电和同期变更。只有一条边异常时，先比对它的发送端、介质和接收端。</p>
+<p>读带宽时同样要看单位和方向。该论文给出的每 Die 单向 UB 线速是 7 × 224 Gb/s ÷ 8 = 196 GB/s，两个 Die 的封装合计单向 392 GB/s。单 Die 另有最高 200 Gb/s 的 RDMA 接口。小写 b 指比特，大写 B 指字节。接口理论值不能直接充当某个 AllReduce 的健康基线，应与同消息量、组规模、算法和重叠策略的健康记录比较。(<a href="https://arxiv.org/html/2506.12708v2#S3.SS2">论文图 3 与网络设计</a>)</p>
+<h2 id="s2">3　跨域时查实际网卡，再沿流向判断拥塞</h2>
+<p><strong>物理距离只能帮你缩小范围。</strong> 物理超节点可以拆成多个逻辑域。MindCluster 的一个示例把 64 个处理器分成两个 32 处理器的逻辑组，组内使用 HCCS，跨组使用 RoCE。CANN 还说明，在单超节点设置了 HCCL_INTER_HCCS_DISABLE=TRUE 并使用 RDMA 跨机通信的场景也需要 Device IP。应读取这次运行实际生效的配置、分组与通信记录。(<a href="https://www.hiascend.com/doc_center/source/zh/mindcluster/70rc1/clustersched/dlug/dl_affinity_0007.html">MindCluster 分组示例</a> · <a href="https://www.hiascend.com/doc_center/source/zh/canncommercial/900/API/hcclug/hcclug_000066.html">CANN A3 RankTable</a>)</p>
+<p><figure><svg font-family="Noto Sans CJK SC,Microsoft YaHei,sans-serif" height="490" role="img" viewBox="0 0 1080 490" width="1080" xmlns="http://www.w3.org/2000/svg"><title>03    沿发送方向查队列，逆向找拥塞反馈</title><rect fill="#f1f6fb" height="490" rx="16" width="1080" x="0" y="0"></rect><text fill="#173450" font-size="25" font-weight="700" text-anchor="start" x="34" y="42">03    沿发送方向查队列，逆向找拥塞反馈</text><text fill="#566d87" font-size="17" font-weight="500" text-anchor="start" x="34" y="74">示例  /  两层 RoCE 网络，蓝色实线经 Spine 1，虚线经 Spine 2。两条线均为候选。</text><path d="M380 210 L462 139" fill="none" stroke="#225db3" stroke-dasharray="none" stroke-width="3"></path><path d="M380 210 L462 281" fill="none" stroke="#225db3" stroke-dasharray="8 6" stroke-width="3"></path><path d="M700 210 L618 139" fill="none" stroke="#225db3" stroke-dasharray="none" stroke-width="3"></path><path d="M700 210 L618 281" fill="none" stroke="#225db3" stroke-dasharray="8 6" stroke-width="3"></path><path d="M181 210 L222 210" fill="none" stroke="#225db3" stroke-dasharray="none" stroke-width="3"></path><path d="M858 210 L899 210" fill="none" stroke="#225db3" stroke-dasharray="none" stroke-width="3"></path><rect fill="#225db3" height="52" rx="9" width="158" x="23" y="184"></rect><text fill="white" font-size="18" font-weight="600" text-anchor="middle" x="102.0" y="216.0">r0 · 网卡 A</text><rect fill="#225db3" height="52" rx="9" width="158" x="222" y="184"></rect><text fill="white" font-size="18" font-weight="600" text-anchor="middle" x="301.0" y="216.0">Leaf A</text><rect fill="#225db3" height="52" rx="9" width="158" x="700" y="184"></rect><text fill="white" font-size="18" font-weight="600" text-anchor="middle" x="779.0" y="216.0">Leaf B</text><rect fill="#225db3" height="52" rx="9" width="158" x="899" y="184"></rect><text fill="white" font-size="18" font-weight="600" text-anchor="middle" x="978.0" y="216.0">r2 · 网卡 B</text><rect fill="#173450" height="52" rx="9" width="156" x="462" y="113"></rect><text fill="white" font-size="18" font-weight="600" text-anchor="middle" x="540.0" y="145.0">Spine 1</text><rect fill="#173450" height="52" rx="9" width="156" x="462" y="255"></rect><text fill="white" font-size="18" font-weight="600" text-anchor="middle" x="540.0" y="287.0">Spine 2</text><text fill="#225db3" font-size="18" font-weight="500" text-anchor="middle" x="540" y="215">数据 A → B</text><text fill="#173450" font-size="17" font-weight="500" text-anchor="middle" x="301" y="269">接入 · p17</text><text fill="#b54523" font-size="17" font-weight="500" text-anchor="middle" x="779" y="269">出口 · p09</text><text fill="#b54523" font-size="17" font-weight="500" text-anchor="middle" x="779" y="302">核对队列与 ECN</text><text fill="#b54523" font-size="16" font-weight="500" text-anchor="middle" x="103" y="146">收到 CNP</text><text fill="#b54523" font-size="16" font-weight="500" text-anchor="middle" x="978" y="146">发送 CNP</text><rect fill="#b54523" height="48" rx="9" width="1020" x="30" y="354"></rect><text fill="white" font-size="18" font-weight="600" text-anchor="middle" x="540.0" y="384.0">拥塞反馈示例     A 收到 CNP    ←    经网络返回    ←    B 收到带 ECN 标记的数据后发出 CNP</text><text fill="#173450" font-size="18" font-weight="500" text-anchor="middle" x="540" y="453">PFC 则只在相邻端口之间反馈。例如 Leaf A 请求网卡 A 暂停某个优先级的发送。</text></svg></figure></p>
+<p><strong>沿蓝线查数据，沿反方向查反馈。</strong> Leaf 是接入端点的交换机，Spine 连接多个 Leaf。这里只画从 r0 向 r2 发送的一段数据，集合通信还可能包含反向流量和其他对端。例中 r0 接 Leaf A 的 p17，r2 接 Leaf B 的 p09。接线能证明端口相邻。两条等价路由（ECMP）同时存在时，还要用当时的流与路由或转发遥测确认哪条链路被使用。单层网络可直接在接入交换机转发。</p>
+<div class="wrap"><table>
+<thead>
+<tr>
+<th>信号</th>
+<th>从 A 发往 B 的情况下如何读</th>
+<th>下一步</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ECN 显式拥塞通知</td>
+<td>交换机给数据打标，B 端的 <code>roce_ecn_db_num</code> 可增长</td>
+<td>沿数据方向查哪个出口队列水位、标记数先增长</td>
+</tr>
+<tr>
+<td>CNP 拥塞通知包</td>
+<td>典型情形下 B 发送 <code>roce_tx_cnp_pkt_num</code>，A 收到 <code>roce_rx_cnp_pkt_num</code></td>
+<td>对比发送速率变化。支持 NPCC 的交换机也可主动反馈</td>
+</tr>
+<tr>
+<td>PFC 按优先级流控</td>
+<td>A 的 <code>mac_rx_pfc_pkt_num</code> 表示接到邻居反馈，<code>mac_tx_pfc_pkt_num</code> 表示发给邻居</td>
+<td>查业务优先级对应的 pri0–pri7 计数，逐跳向下游追背压。帧数无法直接换算暂停毫秒</td>
+</tr>
+<tr>
+<td>重传与校验错</td>
+<td>A 的 <code>roce_new_pkt_rty_num</code> 表示发端重传，接收口看 <code>mac_rx_fcs_err_pkt_num</code></td>
+<td>核对丢包、链路抖动和同一段两端的误码。仅有重传不能判定光纤损坏</td>
+</tr>
+</tbody>
+</table></div>
+<p>字段支持情况取决于机型和驱动，尤其应核对 ECN、FCS。(<a href="https://www.hiascend.com/doc_center/source/zh/HDK/260RCx/A3/A3HCCN/a3hccntoolrcx-039.html">A3 HCCN 字段表</a> · <a href="https://info.support.huawei.com/info-finder/encyclopedia/en/PFC.html">PFC 逐跳反馈</a> · <a href="https://info.support.huawei.com/info-finder/encyclopedia/en/NPCC.html">ECN 与 NPCC</a>)</p>
+<h3>任务没中断，吞吐却下降，还要查借轨</h3>
+<p>在 CANN 支持的配置中，同一 NPU 另一 Die 的网卡可通过 <code>backup_device_ip</code> 作为备用。两个设备都需要对业务可见，还要满足重执行及运行模式约束。若原口骤降、备用口骤增，两者共享一张网卡后可能产生竞争。要把这个现象与 HCCL 切换日志、时间及实际网卡配对。<strong>仅存在备用 IP 不证明已经借轨。</strong> 华为云 Snt9b23 的示例另有 HCCS 光链路多路径切换，且其 RoH/RoCE 同域借轨限一次、不可回切。这个限制只用于对应服务与配置。(<a href="https://www.hiascend.com/doc_center/source/zh/canncommercial/900/API/hcclug/hcclug_000066.html">CANN 借轨要求</a> · <a href="https://support.huaweicloud.com/intl/zh-cn/usermanual-server-modelarts/usermanual-server-0037.html">华为云重执行机制</a>)</p>
+<h2 id="s3">4　r2 等了 27 毫秒，为什么先查 r1</h2>
+<p>回到图 01。模拟一次混合分片训练，作业第 2 次启动，Step 812、微批 3、梯度桶 7。A 内的 r0、r1 与 B 内的 r2、r3 分别执行 ReduceScatter，把归约结果按分片分给各成员。随后 r0 和 r2 对同一分片执行 AllReduce，让双方拿到相同的合并结果。r1 和 r3 处理另一分片。这个顺序取自本例的训练计划，真实任务需从框架确认。</p>
+<p><figure><svg font-family="Noto Sans CJK SC,Microsoft YaHei,sans-serif" height="422" role="img" viewBox="0 0 1080 422" width="1080" xmlns="http://www.w3.org/2000/svg"><title>04    同一步的两次通信，最后等得久的 rank 可能最早就绪</title><rect fill="#f1f6fb" height="422" rx="16" width="1080" x="0" y="0"></rect><text fill="#173450" font-size="25" font-weight="700" text-anchor="start" x="34" y="42">04    同一步的两次通信，最后等得久的 rank 可能最早就绪</text><text fill="#566d87" font-size="17" font-weight="500" text-anchor="start" x="34" y="74">模拟数据  /  横轴为校准后的同一时钟，单位 ms。橙色为消费流等待，蓝绿色条的右端表示输入就绪。</text><path d="M220 121 L220 344" fill="none" stroke="#c0d0dc" stroke-dasharray="8 6" stroke-width="2"></path><text fill="#173450" font-size="16" font-weight="500" text-anchor="middle" x="220" y="112">90</text><path d="M360 121 L360 344" fill="none" stroke="#c0d0dc" stroke-dasharray="8 6" stroke-width="2"></path><text fill="#173450" font-size="16" font-weight="500" text-anchor="middle" x="360" y="112">100</text><path d="M500 121 L500 344" fill="none" stroke="#c0d0dc" stroke-dasharray="8 6" stroke-width="2"></path><text fill="#173450" font-size="16" font-weight="500" text-anchor="middle" x="500" y="112">110</text><path d="M640 121 L640 344" fill="none" stroke="#c0d0dc" stroke-dasharray="8 6" stroke-width="2"></path><text fill="#173450" font-size="16" font-weight="500" text-anchor="middle" x="640" y="112">120</text><path d="M780 121 L780 344" fill="none" stroke="#c0d0dc" stroke-dasharray="8 6" stroke-width="2"></path><text fill="#173450" font-size="16" font-weight="500" text-anchor="middle" x="780" y="112">130</text><path d="M920 121 L920 344" fill="none" stroke="#c0d0dc" stroke-dasharray="8 6" stroke-width="2"></path><text fill="#173450" font-size="16" font-weight="500" text-anchor="middle" x="920" y="112">140</text><path d="M990 121 L990 344" fill="none" stroke="#c0d0dc" stroke-dasharray="8 6" stroke-width="2"></path><text fill="#173450" font-size="16" font-weight="500" text-anchor="middle" x="990" y="112">145</text><text fill="#173450" font-size="18" font-weight="500" text-anchor="end" x="190" y="163">r0  域内输入</text><rect fill="#00796e" height="34" rx="9" width="140" x="220" y="140"></rect><text fill="white" font-size="16" font-weight="500" text-anchor="end" x="350" y="163">100 就绪</text><text fill="#173450" font-size="18" font-weight="500" text-anchor="end" x="190" y="215">r1  域内输入</text><rect fill="#225db3" height="34" rx="9" width="490" x="220" y="192"></rect><text fill="white" font-size="16" font-weight="500" text-anchor="end" x="700" y="215">125 就绪</text><text fill="#173450" font-size="18" font-weight="500" text-anchor="end" x="190" y="267">r0  跨域输入</text><rect fill="#225db3" height="34" rx="9" width="588" x="220" y="244"></rect><text fill="white" font-size="16" font-weight="500" text-anchor="end" x="798" y="267">132 就绪</text><text fill="#173450" font-size="18" font-weight="500" text-anchor="end" x="190" y="319">r2  跨域输入</text><rect fill="#00796e" height="34" rx="9" width="266" x="220" y="296"></rect><text fill="white" font-size="16" font-weight="500" text-anchor="end" x="476" y="319">109 就绪</text><rect fill="#b54523" height="34" rx="9" width="378" x="612" y="296"></rect><text fill="white" font-size="17" font-weight="500" text-anchor="middle" x="801.0" y="319">118 → 145  等结果 27 ms</text><text fill="#173450" font-size="18" font-weight="500" text-anchor="middle" x="540" y="388">r1 输入比 r0 晚 25 ms。r2 等待的 27 ms 中，只有 14 ms 与 r0 跨域输入尚未就绪重叠。</text></svg></figure></p>
+<p><strong>先看跨域组，再回查域内组。</strong> r2 的输入在 109 ms 就绪，直到 118 ms 才需要结果，145 ms 解除唯一依赖，所以实测等结果 27 ms。r0 的输入直到 132 ms 才就绪，双方就绪差 23 ms。r2 等待中的前 14 ms 与 r0 尚未就绪重叠，剩余 13 ms 还可能含调度和同步开销，不能全算线上传输。沿 r0 的分片往前查，r1 在 125 ms 才提交可用输入，比 r0 晚了 25 ms。</p>
+<p>假设健康时 r1 的上游在 70 ms 完成，100 ms 梯度就绪。这次上游仍在 70 ms 完成，本地生产区间却从 30 ms 增至 55 ms。若工作量相当，先查主机 A1 的取数、调度、设备降频、计算和打包间隙。若上游也晚 25 ms，继续沿前序操作回溯。即使 p09 在同一个五秒窗口里出现过拥塞，也不足以推翻这条时间证据。</p>
+<h3>如果输入同时就绪，怎样查到 p09</h3>
+<p>换一个对照窗口，假设 r0、r2 输入在对时误差内同时就绪，跨域通信反复比健康样本慢。以下为模拟登记表，说明如何把应用编号落到具体端口。</p>
+<div class="wrap"><table>
+<thead>
+<tr>
+<th>查哪份资料</th>
+<th>发送方向起点</th>
+<th>接收方向终点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>训练进程、分组导出与组世代</td>
+<td>全局 r0，分片组 G0，组内 0</td>
+<td>全局 r2，G0，组内 1</td>
+</tr>
+<tr>
+<td>调度快照与 RankTable</td>
+<td>Pod a0，Host A0，device_id 0</td>
+<td>Pod b0，Host B0，device_id 1</td>
+</tr>
+<tr>
+<td>设备映射与物理域</td>
+<td>物理域 A，SDID 0</td>
+<td>物理域 B，SDID 1</td>
+</tr>
+<tr>
+<td>Device IP、邻居与接线</td>
+<td>192.0.2.10 ⇄ Leaf A / p17</td>
+<td>192.0.2.20 ⇄ Leaf B / p09</td>
+</tr>
+<tr>
+<td>事故时转发和队列</td>
+<td>需匹配 G0 本次通信的流、上联及切换历史</td>
+<td>核实 p09 发往 B 的出口队列、ECN 和端点反馈</td>
+</tr>
+</tbody>
+</table></div>
+<p>取作业实际使用的 <code>hccl.json</code>，按 <code>rank_id</code> 找到 <code>server_id</code>、<code>host_ip</code>、<code>device_id</code> 和 <code>device_ip</code>。用物理域和 <code>super_device_id</code> 对照设备上报的 SDID。<strong>Host IP、Device IP、进程通信端口 device_port 和交换机面板口是四种不同的标识。</strong> 动态启动没有静态表时，保存启动器和运行进程实际分配。重调度、换卡或重建组后应另开一版，记录开始、结束时间和来源。(<a href="https://www.hiascend.com/doc_center/source/zh/canncommercial/900/API/hcclug/hcclug_000066.html">CANN 字段说明</a>)</p>
+<p>用框架实际创建的业务组查询成员，例如 MindSpore 的 <code>get_process_group_ranks(group_name)</code>。保存有序成员、并行角色、组内操作序号、消息量、算法和前后依赖。仅有全局表无法恢复每次操作。各主机时钟与设备时钟需有校准记录，差值落在误差内就保留“先后未知”。无法拿到设备输入就绪时间时，只将通信总耗时用于筛查。(<a href="https://www.mindspore.cn/docs/en/stable/api_python/communication/mindspore.communication.get_process_group_ranks.html">MindSpore 通信组接口</a>)</p>
+<h2 id="s4">5　现场只读排查，逐步缩小到一段链路</h2>
+<h3>主机侧先核编号，再查邻居</h3>
+<p>在目标宿主机按顺序执行。第一段核实设备清单及映射。第二段依赖现场填入的变量，N、C 分别是 NPU ID、Chip ID，P 是物理 Die 的 Phy-ID。不同工具的 <code>-i</code> 参数含义不同。以 HDK 26.0.RCx 的统计项为例，<strong>Atlas 9000 A3 的 P 范围为 0–7，Atlas 900 A3 和 800T A3 为 0–15</strong>。不要用全局 rank 代填，HCCN 工具应串行执行。(<a href="https://www.hiascend.com/doc_center/source/zh/HDK/2610/A3/A3HCCN/hccntool_004.html">HCCN 使用导读</a> · <a href="https://www.hiascend.com/doc_center/source/zh/HDK/260RCx/A3/A3HCCN/a3hccntoolrcx-039.html">机型范围</a>)</p>
+<pre><code class="language-bash">npu-smi info
+npu-smi info -l
+npu-smi info -m
+cat /etc/hccn.conf
+</code></pre>
+<pre><code class="language-bash">npu-smi info -t spod-info -i "$N" -c "$C"
+npu-smi info -t hccs -i "$N" -c "$C"
+hccn_tool -i "$P" -lldp -g
+hccn_tool -i "$P" -link -g
+hccn_tool -i "$P" -speed -g
+hccn_tool -i "$P" -stat -g
+hccn_tool -i "$P" -optical -g
+</code></pre>
+<p>LLDP 是链路层发现协议。读取邻居机箱 ID、端口 ID 和过期时间，再由交换侧核对本端端口和资产编号。邻居缺失时核实协议是否启用，另用接线表查证。HCCS 内部链路应看对应交换映射及板卡资料。(<a href="https://info.support.huawei.com/info-finder/encyclopedia/en/LLDP.html">LLDP 原理</a> · <a href="https://github.com/Ascend/mind-cluster/blob/master/docs/zh/faultdiag/ascend-faultdiag-toolkit/05_usage/02_log_collection.md">FaultDiag 日志采集清单</a>)</p>
+<h3>交给网管的核查表</h3>
+<div class="wrap"><table>
+<thead>
+<tr>
+<th>目的</th>
+<th>支持对应命令的设备可查询</th>
+<th>回传内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>校时及资产</td>
+<td><code>display clock</code>、<code>display license esn</code>、<code>display lldp neighbor brief</code></td>
+<td>时间偏差、机箱唯一标识、邻居、接口拆分</td>
+</tr>
+<tr>
+<td>查链路</td>
+<td><code>display interface</code>、<code>display interface troubleshooting</code>、<code>display alarm history</code></td>
+<td>端口上下线、速率、错误增量、降 lane、时间</td>
+</tr>
+<tr>
+<td>查光路</td>
+<td><code>display optical-module interface &lt;接口名&gt;</code></td>
+<td>两端模块序列号、同通道发送与接收光功率、失光和信噪比</td>
+</tr>
+<tr>
+<td>查 HCCS</td>
+<td><code>display hccs proxy response statistics</code>、<code>display hccs route miss statistics</code>、<code>display hccs port-invalid drop statistics</code></td>
+<td>代理响应、路由缺失、无效端口丢弃及相应芯片</td>
+</tr>
+<tr>
+<td>查背压与转发</td>
+<td><code>display qos port-credit back-pressure statistics</code> 及网管的队列、转发、切路记录</td>
+<td>信用背压、流量方向、业务优先级、队列峰值和故障时路径</td>
+</tr>
+</tbody>
+</table></div>
+<p>具体命令随设备、版本和授权变化。以上只做读取，不应在生产作业中清零计数、切换链路或发起压力测试。(<a href="https://github.com/Ascend/mind-cluster/blob/master/docs/zh/faultdiag/ascend-faultdiag-toolkit/05_usage/02_log_collection.md">FaultDiag 采集项</a> · <a href="https://github.com/Ascend/mind-cluster/blob/master/docs/zh/faultdiag/ascend-faultdiag-toolkit/07_references/02_diagnosis_items.md">诊断项说明</a>)</p>
+<h3>读出异常后怎样决定下一步</h3>
+<p><strong>比增量、方向和对照组。</strong> 同一端口的 <code>nic_tx_all_oct_num</code> 若在 5 秒内增加 50 GB（十进制），平均发送速率为 50 × 8 ÷ 5 = 80 Gbit/s。对比 <code>nic_rx_all_oct_num</code>、历史同负载窗口和不经过该端口的组。采样期间若清零、重启、端口状态变化或换件，分段重建基线。字段不支持时记为缺失。五秒窗口无法分辨一次十毫秒通信的精确时序。(<a href="https://www.hiascend.com/doc_center/source/zh/HDK/260RCx/A3/A3HCCN/a3hccntoolrcx-039.html">HCCN 统计项</a>)</p>
+<div class="wrap"><table>
+<thead>
+<tr>
+<th>证据组合</th>
+<th>优先判断</th>
+<th>仍需排除</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>r1 的输入反复晚到，跨域组其他成员随后等待</td>
+<td>沿 r1 前序依赖和计算查</td>
+<td>负载倾斜、上游拖延、设备排队</td>
+</tr>
+<tr>
+<td>p09 出队水位和 ECN 同升，B 看到标记，A 收到 CNP</td>
+<td>查发往 B 的多对一突发及出口排队</td>
+<td>同口其他业务、采样错位、未命中该流</td>
+</tr>
+<tr>
+<td>P3.L2[5] 接收端 CRC 和误码率升高，接收光功率下降</td>
+<td>确认 A0.L1[3] 对应发射端，逐段核对同一光通道</td>
+<td>发端输出异常、光纤连接损耗、接收端异常，不能只换接收模块</td>
+</tr>
+<tr>
+<td>HCCS 只有信用背压上升，光指标稳定</td>
+<td>查下游消费能力和多个来源聚合</td>
+<td>背压向上游传播，最先看到告警的地点未必是阻塞源头</td>
+</tr>
+<tr>
+<td>原网卡流量转移到备用网卡且有 HCCL 切换日志</td>
+<td>分切换前后核实原链路与备用口负载</td>
+<td>共同网卡争用及任务重排</td>
+</tr>
+</tbody>
+</table></div>
+<p>例如图 02 的一段光路，若 L1 的发送光功率稳定、L2 同通道接收变弱，先核对模块规格、历史衰减和沿途连接。反向要单独比较 L2 发、L1 收。端口显示 Up 仍可能有误码。CRC 是接收校验错误，BER 是误码率，LOS 是接收失光。告警阈值采用现场模块规格与历史基线。(<a href="https://github.com/Ascend/mind-cluster/blob/master/docs/zh/faultdiag/ascend-faultdiag-toolkit/07_references/02_diagnosis_items.md">FaultDiag 双端光路检查</a>)</p>
+<h2 id="s5">结论　用一次反向核验验收拓扑</h2>
+<p>让现场同事任选一个异常端口，按故障时间找到对端、所有可能受影响的作业和组，再从某个慢 rank 反向查回该端口。若两条查询落到不同的设备，先修正历史分配、分拆口、时钟或切路记录。能核对双端接线就标记<strong>物理相邻</strong>，有当时路由支持就标记<strong>候选路径</strong>，再有同次通信与流、实际转发记录相符才标记<strong>已验证经过</strong>。即便已经证实经过，还要证明异常先于业务退化、受影响组与对照组有差异，才能提高对故障原因的判断把握。</p>
+<p>第一轮对接最值得保留的材料是一组健康窗口和一组异常窗口，各有完整的作业轮次、成员、操作、时钟、设备、双端端口和切换记录。缺少哪一段，就在报告写明下一步该向训练、平台或网管团队索取哪份证据。这样即使无法确认根因，下一班人员也能从已核实的位置继续排查。</p></main></html>
