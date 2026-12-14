@@ -20,3 +20,5 @@ python -m modules.topology.src.provision_topology_dashboard --url http://127.0.0
 按超节点与灵衢子平面筛选全景中的互联设备图，再点设备下钻。灵衢 L1、灵衢 L2 和 RoCE 详情首屏显示在线状态、CRC 采样覆盖和所选端口物理对端，下方依次查看链路错误、拥塞或吞吐等证据，以及设备状态和全端口清单。主看板的候选交换机名单来自诊断映射，互联设备图用于进入端口证据。旧版独立互联总览可用安装器的 `--archive-obsolete-overview /path/to/new-backup.json` 备份并移除。
 
 已有拖尾筛查证据盘时，全景及服务器详情提供入口。需要还原某次诊断的证据时，从诊断报告打开对应调查轮次。
+
+- [昇腾 A3 慢 Step 诊断拓扑构建指南](A3-diagnosis-topology.md)
