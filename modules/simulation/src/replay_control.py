@@ -15,6 +15,7 @@ FAULTS = {"healthy": "健康", "card-slow": "NPU 降频", "switch-fault": "RoCE 
 
 
 class ReplayControl:
+    faults = FAULTS
     def __init__(self, directory, diagnosis_directory=None, namespace="training"):
         self.directory = directory
         self.state_file = directory / "state.json"
@@ -89,7 +90,7 @@ class ReplayControl:
                     "fault": state.get("fault", "healthy"), **diagnosis}
 
     def inject(self, fault):
-        if fault not in FAULTS:
+        if fault not in self.faults:
             raise ValueError("未知模拟故障")
         with self.locked():
             state = self.read()
@@ -107,8 +108,11 @@ class ReplayControl:
                          "run_id": "a3-live", "fault": fault, "previous_fault": previous,
                          "elapsed_seconds": elapsed,
                          "severity": "info" if fault == "healthy" or fault in SCENARIOS else "warning",
-                         "message": f"{FAULTS[previous]} → {FAULTS[fault]}"}
+                         "message": f"{self.faults[previous]} → {self.faults[fault]}"}
+                occurrences = dict(state.get("occurrences", {}))
+                occurrences[fault] = occurrences.get(fault, 0) + 1
                 self.write(self.state_file, dict(state, fault=fault, fault_since=elapsed, fault_seconds=durations,
+                                                 occurrences=occurrences,
                                                  events=[*state.get("events", []), event][-40:]))
         return self.status()
 

@@ -1,0 +1,49 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>客户现场指标与日志适配</title><style>body{font:17px/1.7 system-ui;max-width:1050px;margin:auto;padding:4vw;background:#f6f9fc;color:#18344a}h1,h2{line-height:1.35}h1{font-size:clamp(25px,4vw,42px)}a{color:#005e84;text-decoration-thickness:1px;text-underline-offset:.18em}nav a{margin-right:16px}aside,pre{background:#13374e;color:white;padding:20px;border-radius:12px;overflow:auto}section{margin:1em 0;background:white;border:1px solid #d2e0eb;border-radius:10px;padding:1em;overflow:auto}li{margin-bottom:.42em}small{color:#4f6978}code{overflow-wrap:anywhere}th,td{text-align:left;vertical-align:top;padding:10px;border-bottom:1px solid #d2e0eb}th{background:#e1eef2}table{border-collapse:collapse;width:100%}p,li,td{overflow-wrap:anywhere}</style>
+<style>pre{white-space:pre-wrap;overflow-wrap:anywhere}summary{cursor:pointer}section{scroll-margin:1em}h2{font-size:1.35em}aside a{color:white}details{padding:.8em}</style><nav><a href="index.html">巡检首页</a><a href="requirements.html#site">需求</a><a href="design.html">设计</a><a href="../../../archive/2026-12-26/inspection-review/review-conclusions.html#release">整改顺序</a></nav>
+<h1>客户现场指标与日志适配</h1><small>2026-12-26　夜莺 v9.4.0 · FR-02 至 FR-06、FR-08 至 FR-10</small>
+<aside><a style="color:white" href="../../../deploy/docs/site-integration.html#assist">新版现场助手、预检及分批发布</a>。当前只有模拟数据。P0 首批字段映射已实现并完成本地模拟，未接客户系统。目标是换客户时复用巡检规则、关联和报告，现场差异由版本化配置和必要的解析器处理。以下字段名和取值仅作示例。</aside>
+<section id="runtime"><h2>已实现范围与接入步骤</h2>
+<p>在<a href="../examples/site-registry.json">注册计划示例</a>中，site_mapping 与 plan 同级，由管理员维护。示例使用模拟来源且 verified_prom 为 false。未验证后端完整性时保留正向线索并显示部分覆盖。既有无映射登记继续使用标准字段路径。</p>
+<ol><li>先确认夜莺授权范围、只读端点以及事故窗口内的对象 ID。复制示例到部署输入目录，配置 SRE_INSPECTION_REGISTRY 指向登记文件。核实用户、命名空间、来源、时间和设备清单。新计划通过 nightingale 选择<a href="datasource-plan.html">夜莺数据源 ID</a>，旧计划沿用部署环境直连。</li>
+<li>按下表维护映射，更新 revision。启动服务时校验登记，重复 JSON 键、名称冲突、缺身份字段和非法取值会阻止加载。先在隔离环境试运行。切换登记需要重载服务，旧任务因版本变化可能不可回查，切换前按权限留存所需报告。</li>
+<li>检查启动与状态响应中的 mapping_revision、missing_metric_mappings、logs_mapped、planned_queries 和 request_caps。缺映射不发默认查询。报告按登记计划保留缺口，确认已查目标与独立清单的差额后再扩大范围。</li></ol>
+<table><tr><th>配置</th><th>当前支持</th><th>边界</th></tr>
+<tr><td>labels</td><td>标准键到现场标签名的一对一映射。必须覆盖计划的全部身份键、cluster_id 和 source。查询与回包使用同一份配置。</td><td>除 node_aliases 可按有效期一对一转换主机名或 IP 外，标签值必须与库存一致。source 取 synthetic 或 customer_observed，启用映射时缺失或不符会降级。暂不处理 IP 转 UID、标签值别名或跨版本分段。</td></tr>
+<tr><td>metrics</td><td>标准指标到现场名称。芯片和网络二值健康指标显式给出 healthy，值为现场表示健康的 0 或 1。磁盘累计读写时长和 CPU、内存、I/O 压力等待累计时长支持正数 scale 乘数，毫秒转秒填 0.001。</td><td>未知枚举进入未决。缺失的指标计为 not_queried，原因 unmapped_metric。尚不能自动识别管理员配反的极性，发布前必须核验已知正反样本。</td></tr>
+<tr><td>logs</td><td>单个具体索引、扁平字段名、统一的 .keyword 或空后缀。返回索引、对象、来源、时间窗和已提供的命名空间需一致。支持含时区的 ISO 时间。可显式置 null，报告 unmapped_logs。</td><td>仍要求 a3_resource_event 和已标准化的事件内容。缺 namespace 的设备记录沿用现有处理。暂不支持索引别名、多索引、嵌套路径、多行原文和自定义动作枚举。</td></tr>
+<tr><td>revision</td><td>摘要和 HTML 展示映射版本，登记摘要包含完整配置。报告拒绝版本不一致或明细有缺口却宣称完整的输入。</td><td>管理员需为改动分配新版本。当前没有可视化发布、历史映射仓库和自动回滚。</td></tr></table>
+<p>代码与验证　<a href="../src/site_mapping.py">映射校验</a> · <a href="../src/batch.py">请求与回包</a> · <a href="../tests/test_site_mapping.py">两套异名样本对照</a>。在模拟响应中，反向健康码、两种指标名、不同实体标签和日志字段得到一致的异常节点及同 Die 关联。仅验证了程序构造的请求和模拟回包，尚未接客户后端。</p>
+<pre>python3 -B -m pytest -q -p no:cacheprovider modules/cluster_inspection/tests/test_site_mapping.py
+python3 -B -m modules.cluster_inspection.lab.service_budget --site</pre></section><section><h2>1　未启用映射时的风险</h2><p>在 <a href="../src/batch.py">batch.py</a> 中，计划校验依赖指标目录与对象键，查询和回包校验都使用这些名称。日志读取指定索引、.keyword、@timestamp 及标准事件类型。<a href="../../observability/src/a3_native_logs.py">已有日志转换器</a>能处理部分格式。更换端点无法自动转换这些字段。</p>
+<p>使用两台模拟节点，两个采样时刻的状态均保持一致。真实设定为 A 异常、B 正常。每次只改一个因素，将构造的响应交给未加载映射的标准批量程序。未经过真实查询后端。</p><table><tr><th>变化</th><th>程序返回</th><th>异常节点</th></tr><tr><td>标准样本</td><td>complete</td><td>node-a</td></tr><tr><td>替换指标名</td><td>partial / wrong_metric</td><td>无</td></tr><tr><td>node_uid 改成 host_uid</td><td>partial / outside_inventory</td><td>无</td></tr><tr><td>日志时间改为 event_time</td><td>partial / invalid_event</td><td>node-a，日志缺失</td></tr><tr><td>健康码取反，现场用 1 表示异常</td><td>complete</td><td>node-b，误判</td></tr></table><p>真实后端还可能直接返回空集。必须用已知正反样本核对语义，另用已知存在的日志验证过滤条件。仅看查询成功或条数无法验收。</p><details><summary>复现实验 · 仓库根目录用 PYTHONPATH=. python3 -B 执行以下脚本</summary><pre>from modules.cluster_inspection.tests.test_batch import plan, prom, logs
+from modules.cluster_inspection.src import batch
+for case in (&#x27;standard&#x27;,&#x27;name&#x27;,&#x27;label&#x27;,&#x27;time&#x27;,&#x27;inverted&#x27;):
+    p=plan()
+    p[&#x27;metrics&#x27;]=p[&#x27;metrics&#x27;][:1]
+    data=prom(p[&#x27;metrics&#x27;][0])
+    es=logs()
+    for series in data[&#x27;data&#x27;][&#x27;result&#x27;]:
+        labels=series[&#x27;metric&#x27;]
+        series[&#x27;values&#x27;][0][1]=series[&#x27;values&#x27;][1][1]
+        if case==&#x27;name&#x27;: labels[&#x27;__name__&#x27;]=&#x27;site_npu_ok&#x27;
+        if case==&#x27;label&#x27;: labels[&#x27;host_uid&#x27;]=labels.pop(&#x27;node_uid&#x27;)
+        if case==&#x27;inverted&#x27;:
+            for point in series[&#x27;values&#x27;]: point[1]=str(1-int(point[1]))
+    if case==&#x27;time&#x27;:
+        event=es[&#x27;hits&#x27;][&#x27;hits&#x27;][0][&#x27;_source&#x27;]
+        event[&#x27;event_time&#x27;]=event.pop(&#x27;@timestamp&#x27;)
+    result=batch.run_batch(p,fetch=lambda source,*args: data if source==&#x27;prom&#x27; else es,trusted_prom=True)
+    metric=result[&#x27;metrics&#x27;][0]
+    print(case,result[&#x27;coverage&#x27;],metric[&#x27;reason&#x27;],result[&#x27;logs&#x27;][&#x27;reason&#x27;],
+          [x[&#x27;labels&#x27;][&#x27;node_uid&#x27;] for x in metric[&#x27;signals&#x27;]])
+</pre></details></section>
+<section><h2>2　拟议的双向转换</h2><pre>独立库存 + 设备能力 → 应查对象和标准指标
+                         ↓ 固定客户、数据源、时间窗和映射版本
+标准查询 → 现场指标名、标签值、日志索引和过滤条件 → 授权查询
+                                                        ↓
+标准证据 ← 身份、时间、单位、状态和来源校验 ← 现场回包
+    ↓
+覆盖对账 → 规则与跨源关联 → 智能体摘要和报告</pre>
+<p>配置按租户、集群、夜莺数据源 ID、采集器类型与版本选择，记录生效区间和不可变版本。每次运行冻结所用版本，跨版本窗口分段处理。仅用已授权来源，查询条件由程序构造并转义。映射不能扩大权限或把模拟数据改标成现场数据。</p><table><tr><th>适配对象</th><th>可配置的示例</th><th>必须校验</th></tr><tr><td>指标名称及标签</td><td>site_npu_ok → npu_chip_info_health_status，host_uid → node_uid</td><td>查询时反向翻译选择器，回包再正向还原。别名同时存在时检查重复和冲突。</td></tr><tr><td>资产与粒度</td><td>instance 地址、设备序号、交换端口 → 库存中的对象</td><td>按事故时间关联，地址复用或一对多无法消歧时保留原粒度。整卡读数不得复制成多个 Die 读数。</td></tr><tr><td>数值与采样</td><td>毫秒转秒，比例转百分数，现场 0 正常、1 异常 → 内部 1 正常、0 异常</td><td>先核实枚举、单位、计数器或速率、复位和采样间隔。未知枚举不得套用默认健康值，速率不得再次求增量。</td></tr><tr><td>日志索引和字段</td><td>索引别名、精确匹配字段、event_time、主机、Pod、组件、正文、错误码和动作</td><td>区分事件时间与入库时间，确认时区和精度。保留来源、索引、记录 ID 与脱敏引用，区分发生和恢复。</td></tr><tr><td>多来源</td><td>不同 exporter 或采集副本对应同一标准项</td><td>保留来源优先规则和冲突记录。重复转发不增加证据票数。</td></tr></table><p><b>实现边界</b>　常规重命名、路径提取、单位换算和枚举用声明式配置。新协议、非结构化多行日志、复杂设备身份解析需要受测试的适配代码。现场缺少某项观测或语义不等价时，记录缺口，禁止按名称相似自动替代。智能体只读经验证摘要和缺口，映射表由程序处理。</p></section>
+<section><h2>3　现场接入与验收</h2><table><tr><th>步骤</th><th>输入与操作</th><th>验收依据</th></tr><tr><td>1 盘点</td><td>索取授权数据源清单、独立库存与事故分配、指标元数据及脱敏标签样本、日志字段类型及原文样例、已知正常和故障时间窗。</td><td>形成标准项、现场名称、身份键、单位、枚举、来源、版本、负责人和缺口清单。无需在文档中保存密钥。</td></tr><tr><td>2 离线预检</td><td>对同一事故构造两套异名数据，包含反向状态码、跨时区日志和单位换算。对照生成的选择器与回包。</td><td>对象、时间、标准值、异常节点、关联和覆盖一致，原始引用分别可追溯。</td></tr><tr><td>3 反例</td><td>删除映射，制造标签碰撞、同名异义、采集器换版和错误索引。</td><td>按项显示未映射、冲突、无效或缺测。适用项保留在分母，无法确认的项不参与正常或异常结论。独立证据仍可使用。</td></tr><tr><td>4 只读联调</td><td>小范围比对夜莺原始结果、人工核验与报告，再扩大范围。</td><td>核实权限、返回基数、时间窗、开销、异常与恢复事件。无现场样本时保持待验证。</td></tr><tr><td>5 发布和回滚</td><td>预览差异，固定版本并审计。换版后重放原事故。</td><td>历史报告保留原映射版本及依据，权限按当前策略校验。字段漂移触发缺口，回滚可复验。</td></tr></table><p>P0 已支持上述有限范围的配置加载、双向转换和缺口标记。已支持<a href="inventory.html">库存对账、查前预算和有限补查</a>。标签值映射和现场验证待补。P1 在 FR-10 后台提供编辑、试查、审批和回滚。客户真实字段、数据源授权和语义尚待现场确认。</p></section></html>

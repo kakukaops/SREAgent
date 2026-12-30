@@ -1,0 +1,74 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>昇腾 A3 · 15 个观测点的轻量采集可行性</title>
+<style>body{font:16px/1.72 system-ui;color:#183449;background:#edf3f6;max-width:1120px;margin:auto;padding:2%}header,section{padding:20px 3%;background:white;margin-bottom:16px;border-radius:12px}header{background:#12364c;color:white}header a{color:#abf3de}a{color:#08685c}h1,h2{line-height:1.35}h2{font-size:21px}aside{background:#fff0d9;border-left:4px solid #c07620;padding:12px}figure{overflow:auto;margin:10px 0}table{width:100%;min-width:810px;border-collapse:collapse;font-size:14px}td,th{text-align:left;vertical-align:top;padding:9px;border-bottom:1px solid #dce6eb}th{background:#deeef1}td:first-child{font-weight:650;width:16%}td:nth-child(2){width:32%}td:nth-child(3){width:25%}li+li{margin-top:8px}code{overflow-wrap:anywhere}input{width:70px;padding:6px}label{display:inline-block;margin:6px}output{display:block;padding:12px;background:#dbf2ec}small{color:#546577}@media print{table{min-width:0;font-size:11px}figure{overflow:visible}tr{break-inside:avoid}}</style>
+<header><a href="../../../archive/2026-12-26/step-trace-research/runtime-events.html">通信事件计时核查</a>　<a href="../../../archive/2026-12-26/step-trace-research/source-path.html">AllGather 源码与收益边界</a>　<a href="xing.html">Xing4.1 诊断目录</a>　／　A3 · 轻量采集可行性
+<h1>现有记录能把慢 Step 定界到哪一步？</h1>
+优先验证成功更新、分组、局部拖尾与物理绑定。通信开始、消费放行和最终汇合是三处关键缺口。当前没有客户镜像、设备和实测开销，不能承诺 15 项均可低成本获取。</header>
+<section><h2>01　按所需结论选择采集范围</h2>
+<ol><li><b>作业慢。</b> 复用成功更新日志和耗时。若只有多步平均，保留窗口级变化。不能还原连续三个慢步。</li>
+<li><b>哪台机器值得查。</b> 先核实同角色进度、同负载阶段摘要、历史绑定和现有设备旁证。若只有作业日志和设备监控，仍缺少 Rank 与慢步之间的直接联系。</li>
+<li><b>谁在等谁。</b> 找同次操作的完整就绪记录及消费者依赖。只有本卡时间差可以比较局部变化，无法证明跨卡先后。</li>
+<li><b>隔离能否恢复。</b> 还需覆盖实际汇合前驱、其他并行分支、可重放的通信和消费边界。缺失时保留调查线索，不提供换机节省时间。</li></ol>
+<aside>本页评估接口和已有证据的用途。下表“复用”均指客户确有同语义记录时可只读使用。“候选”需在测试作业验证，默认关闭。“聚合”指离线或平台侧计算，训练进程不增加集合通信。</aside></section>
+<section><h2>02　十五个时间量逐项核对</h2>
+<p>代号与<a href="observation-points.html">多流时间线</a>一致。每个抽样窗口只选一组的同一操作。所有事件必须携带更新号、尝试、组世代、Rank、角色、微批、流、操作序号、时钟域与误差信息。字段可通过稳定键关联，无须重复写入。</p>
+<figure><table><thead><tr><th>逻辑量</th><th>来源与落点</th><th>频率、基数与成本</th><th>不能满足时的上限</th></tr></thead><tbody>
+<tr><td>B　更新开始</td><td>复用 Trainer 成功更新的起点日志。设备进度的起点另查同卡既有 Step 标记，需验证与作业起点的关系。</td><td>作业每更新 1 条，设备按抽样成员各 1 个锚点。复用优先。</td><td>只有 Host 入口不能当设备起点。只算同域间隔。</td></tr>
+<tr><td>U　更新结束</td><td>复用完成语义明确的更新记录或已有 B 到 U 耗时，核实跳步、溢出、累积与日志分母。</td><td>每成功更新 1 条作业记录。优先现有日志。</td><td>只有回调耗时则保留主机窗口，不能证明设备全部完成。</td></tr>
+<tr><td>C　计算开始</td><td>候选为真实计算流上代表段前的 MindSpore Event，先查已有阶段摘要。</td><td>每抽样成员每段 1 个事件，与 K 成对。</td><td>只有 Python 入口则不计算设备耗时。</td></tr>
+<tr><td>K　计算结束</td><td>候选为同流代表段末标记。若已有同口径区间，筛查可直接用 K−C。</td><td>每抽样成员每段 1 个事件。验证融合、重算和跨流工作。</td><td>只能确认粗粒度跨度变化，不能分解内部等待。</td></tr>
+<tr><td>R　R138 输入就绪</td><td>查 Shard 10 参数分片最后一次写入。若 K 后还有搬运或其他写入，必须另取生产流标记。</td><td>每抽样操作该成员 1 个点。仅在同一写完边界时复用 K。</td><td>无法证实 R138 是最后就绪者。</td></tr>
+<tr><td>A　R10 输入就绪</td><td>同次 AllGather 的另一成员，取其本地分片写完点，核实操作与桶一致。</td><td>另 1 个点。全组每成员 1 个就绪点。</td><td>缺任一成员或时钟误差重叠，保留局部变化。</td></tr>
+<tr><td>S　R138 通信开始</td><td>候选为已有 msPTI HcclData.start 或离线导出。核对设备、流、组名、序列、实现分支与实际开始含义。</td><td>目标组每成员每次 1 条通信记录，起止共用。全量回调成本未知。</td><td>提交前打点只能标记提交附近，不能代替通信设备开始。</td></tr>
+<tr><td>D　R10 通信开始</td><td>与 S 同口径。关联同次操作并对齐时钟，不以本机关联号跨机配对。</td><td>同一次通信的另一成员记录。不得漏掉潜在最晚开始者。</td><td>缺 D 或 S 不计算 E−max(S,D)。</td></tr>
+<tr><td>E　R10 通信完成</td><td>先查同条 HcclData.end。核对它是否代表本地消费者所需输出已完成，必要时核对已有完成事件。</td><td>尽量复用 D 所在记录。不能假定所有流与任务均已完成。</td><td>缺开始但有 R、A，可报就绪后尾段。缺 E 不能拆分等待。</td></tr>
+<tr><td>N　消费需求</td><td>候选为 R10 消费流进入原有等待依赖之前的设备标记。需识别具体生产者和结果。</td><td>每个抽样消费者每条选定依赖 1 个事件。</td><td>仅有通信结束无法判断是否实际阻塞。</td></tr>
+<tr><td>L　消费放行</td><td>候选为同一消费流越过已有等待之后的首个标记。不增加 wait。不能用 Python 句柄返回代替。</td><td>与 N 配对再用同流时差，1 个事件。需验证多前驱。</td><td>只有 E 和 N 时仅估计生产者阻塞，实际等待未知。</td></tr>
+<tr><td>T　R10 下游就绪</td><td>取 TP 组 2 本次输入最后写完点，和前一条 Shard 记录按同微批依赖关联。</td><td>R10 每个选定下游操作 1 个点。跨组追踪占额外名额。</td><td>可定位上游晚到，不能证明传播到了 TP。</td></tr>
+<tr><td>Q　TP 其他成员</td><td>平台侧对齐 R8、R9、R11 三个就绪值后取最大值。需要完整清单及误差界。</td><td>本例 3 入 1 出，通用为组宽减 1 个输入。不能靠重新采另一更新补齐。</td><td>未知其他成员是否更晚，不能推算 TP 汇合。</td></tr>
+<tr><td>F　消费分支到达</td><td>候选为更新前最后一个真实必需结果的完成标记，先从执行计划确认前驱，再用当步记录验证。</td><td>每选定分支每抽样步 1 个边界。可能需多个流的已有记录。</td><td>TP 就绪不能替代分支完成。</td></tr>
+<tr><td>P　其余分支到达</td><td>平台侧取其他所有必需前驱完成时刻的最大值。可复用已验证的子汇合摘要，需核对覆盖集合。</td><td>每抽样更新每个独立前驱 1 个输入，聚合为 1 个值。最坏随前驱数增长。</td><td>结构性缺口。只观察最慢 Rank 或读取 U 均无法普遍恢复 P。</td></tr>
+</tbody></table></figure>
+<h3>为什么无法用 U 反推 P？</h3>
+<p>即使已知 U=max(F,P)，当 F=U=130 时，P=90 和 P=130 都符合记录。只将 F 恢复到 110，前一种节省 20 ms，后一种节省 0 ms。若 F&lt;U 且确认只有这两支、汇合后无其他工作，则能推出 P=U。不能将这个特例用于所有更新。</p>
+</section>
+<section><h2>03　现场准入前需要核实的接口</h2>
+<ul>
+<li><a href="https://www.mindspore.cn/mindformers/docs/en/master/_modules/mindformers/core/callback/callback.html">MindFormers 回调源码</a>存在按 batch_num 分摊时长的分支。逐条核实镜像版本、下沉模式、成功更新计数和耗时的分母。</li>
+<li><a href="https://www.mindspore.cn/docs/en/r2.5.0/api_python/runtime/mindspore.runtime.Event.html">MindSpore 2.5 Event</a>支持记录、检查完成状态和毫秒时差。只考虑在原有完成边界之后读取。需实测图模式落点、延迟读取和资源回收。接口存在不能证明读取无阻塞。</li>
+<li><a href="https://www.hiascend.com/doc_center/source/zh/canncommercial/850/API/appdevgapi/aclcppdevg_03_1780.html">CANN 8.5 aclrtEventGetTimestamp</a>列出 A3 支持。返回设备启动以来的微秒数，示例调用顺序要求阻塞式流同步。本项目不引入该同步。拿不到安全读取路径时仅使用已有记录。主机对时不能自动消除设备原点差异。</li>
+<li><a href="https://www.hiascend.com/doc_center/source/en/CANNCommunityEdition/850/devaids/profiling/msptipyapi_0003.html">msPTI HcclMonitor.start</a>和<a href="https://www.hiascend.com/doc_center/source/en/CANNCommunityEdition/850/devaids/profiling/msptipyapi_0020.html">HcclData</a>提供回调入口。起止均为零时不能使用。尚无证据表明客户版本可在源端仅采指定组、指定步。回调之后过滤只能限制输出，不能证明前端开销满足预算。禁止默认开启全量通信追踪。</li></ul>
+<p>以上为不同版本的公开证据，不能拼接成一套已验证的客户软件栈。现场需确认 MindSpore、MindFormers、CANN、HCCL、驱动、执行模式及实际流映射。</p></section>
+<section><h2>04　先检查现有数据，再决定试采范围</h2>
+<p>在隔离的现场环境准备一份健康窗口和一份事故窗口。先读同一运行尝试的五次可比健康更新与三个连续慢步。缺样时按实际范围报告。只保留脱敏标识和时间，不导出张量。</p>
+<ol><li>复制并填写 <code>deploy/a3-integration.example.json</code>。按现场启用的接口配置，保留 require_profile=false。用 <code>python3 -m deploy.check_a3_integration 配置文件路径</code> 只读核对更新、进度、绑定和已接入的资源。通过该检查不代表 15 项齐备。</li>
+<li>检查现有 rank_progress_seconds、rank_phase_detail、collective、execution_graph 的生产者、时钟、身份与缺失率。优先核对 R、A 和 N、L。已有 msProf SQLite 时可用仓库 <code>modules/profiling/src/msprof_audit.py</code> 只读检查表及关联，不为验收新开 Profiling。</li>
+<li>逐卡核验已有时钟校准记录和误差上界。若两人先后差小于等于两端误差之和，停止唯一最晚者判断。没有校准时只比较本卡同流耗时。</li>
+<li>只有在同类测试作业、原有记录确实不足时，试验一个固定组和固定操作。先验证一对同流事件，再验证既有消费等待两侧的标记。按相同更新编号本地选样，固定池与内存队列，满则丢样计数。禁止额外同步、集合通信、阻塞写盘、张量回读及异常时自动加密采样。</li></ol>
+<h3>先在本地检验脱敏记录</h3>
+<p><a href="evidence-example.html">查看只读核查报告</a>，包含一条 R138 细化样例和五份仓库 A3 合成窗口。可在仓库根目录用以下命令生成独立报告。输出文件请选择新路径。</p>
+<pre style="overflow:auto">python3 -m modules.step_trace.lab.evidence_check --sample &gt; r138-example.json
+python3 -m modules.step_trace.lab.evidence_check r138-example.json &gt; points-check.html
+python3 -m modules.step_trace.lab.evidence_check .sre-demo/a3-replay/*/diagnosis-window.json &gt; windows-check.html</pre>
+<p>普通 diagnosis-window.json 只核对目标步耗时、基线、阶段摘要和通信成员，不将汇总值逆推为时间点。r138-v1 只接受与本例相同的组和依赖结构。用已有记录替换样例值时，先清空所有示例测量和 checks 声明，仅填写已验证的值。points 字段放对齐后的毫秒时间，Q 和 P 由 tp_ready 与 other_finish 对照声明清单后求最大值。输入声明不等同于独立校验，不能用样例填补缺测。每个文件一个窗口，最大 8 MiB。工具只读本地 JSON，不连接训练集群。退出成功仅表示生成报告。</p>
+<h3>样本预算计算器</h3>
+<p>默认值用于量级演示。每个成员在一个采样步输出一条摘要。设备事件数、序列化字节和训练吞吐损失必须分开验收。</p>
+<label>组宽 <input id="width" type="number" value="32" min="1" max="8192"></label>
+<label>更新/分钟 <input id="rate" type="number" value="60" min="1" max="100000"></label>
+<label>周期步数 <input id="period" type="number" value="20" min="1" max="100000"></label>
+<label>每周期连采 <input id="burst" type="number" value="1" min="1" max="100000"></label>
+<label>事件/人步 <input id="events" type="number" value="4" min="0" max="1000"></label>
+<label>字节/摘要 <input id="bytes" type="number" value="256" min="1" max="1000000"></label>
+<output id="answer" aria-live="polite"></output>
+<p>只计算一个固定组。不同组轮换会改变同组命中间隔。每 20 步采 1 步，在任意连续三个慢步里最多得到一个样本。每 40 步连采两步虽保持平均量，仍可能全部错过。短故障的快速定位应先验证已有持续摘要能否覆盖，不能把低频抽样作为时限保证。</p>
+<aside>上线前在同镜像、同负载和相同拓扑交替运行关闭组与试验组。记录有效吞吐、Step P95/P99、采样步额外延迟、Host CPU、HBM、事件池峰值、队列积压、丢样和实际输出字节。现场确认预算后再判定。未知或超限立即回到只读已有证据。当前环境未发现昇腾设备及对应运行库，没有执行硬件压测。</aside>
+</section>
+<a href="metric-review.html">指标审查</a>　<a href="observation-points.html">删点验证</a>　<a href="xing-collection.html">采集字典</a>
+<script>
+function calc(){
+const inputs=[...document.querySelectorAll("input")], [w,r,p,b,e,z]=inputs.map(x=>x.valueAsNumber),a=document.getElementById("answer");
+if(inputs.some(x=>!x.validity.valid||!Number.isInteger(x.valueAsNumber))||b>p){a.textContent="请填写范围内的整数，连采步数不能超过周期。";return}
+const n=w*r*b/p;
+a.textContent="长期平均每分钟 "+n.toFixed(2)+" 条摘要，"+(n*e).toFixed(2)+" 次设备事件，原始载荷 "+(n*z/1024).toFixed(2)+" KiB。每个采样步 "+w*e+" 次事件。"
+}
+document.querySelectorAll('input').forEach(x=>x.oninput=calc);calc()
+</script></html>

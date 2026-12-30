@@ -1,17 +1,34 @@
+# Only the local demo needs access to the host's loopback Nightingale and ES.
 services:
   profile-admin:
+    network_mode: host
+    ports: !reset []
     environment:
+      SRE_ADMIN_BIND: 127.0.0.1
+      SRE_ADMIN_PORT: ${SRE_ADMIN_HTTP_PORT:-18090}
       SRE_ADMIN_INVESTIGATION_DB: /investigation-state/tasks.sqlite3
       SRE_ADMIN_DIAGNOSIS_DIRECTORY: /diagnosis-replay
-    volumes:
-      - type: bind
-        source: ${SRE_DEMO_STATE:?set SRE_DEMO_STATE}/profiles
-        target: /registry
-        bind:
-          create_host_path: false
+      SRE_ADMIN_SIMULATION_DIRECTORY: /inspection-control
+      SRE_ADMIN_INSPECTION_ROOT: /inspection
+      SRE_ADMIN_INSPECTION_NAMESPACE: ${SRE_ADMIN_INSPECTION_NAMESPACE:-training}
+      SRE_INSPECTION_QUERY_URL: http://127.0.0.1:17086
+      SRE_INSPECTION_N9E_TOKEN: ${SRE_INSPECTION_N9E_TOKEN:-}
+      SRE_SIM_SCALE: ${SRE_SIM_SCALE:-1024}
+      SIM_PROM_ID: ${SIM_PROM_ID:-2}
+      SIM_ES_ID: ${SIM_ES_ID:-4}
+    volumes: !override
+      - "../modules:/opt/sreagent/modules:ro"
+      - "${SRE_DEMO_STATE:?set SRE_DEMO_STATE}/profiles:/registry"
       - "${SRE_DEMO_STATE:?set SRE_DEMO_STATE}/diagnosis-replay:/diagnosis-replay"
+      - "${SRE_ADMIN_CAPTURE_DIRECTORY:?set SRE_ADMIN_CAPTURE_DIRECTORY}:/captures:ro"
+      - "${SRE_DEMO_STATE:?set SRE_DEMO_STATE}/inspection:/inspection"
       - tools-state:/investigation-state:ro
+      - replay-control:/replay-control
+      - inspection-control:/inspection-control
 volumes:
   tools-state:
     external: true
     name: sreagent-demo-tools-state
+  inspection-control:
+    external: true
+    name: sreagent-inspection-simulation_inspection-control

@@ -1,0 +1,176 @@
+{
+  "inspection_id": "demo-domain-001",
+  "cluster_id": "lab-a3",
+  "source": "synthetic",
+  "start_ms": 1767225600000,
+  "end_ms": 1767225900000,
+  "groups": [
+    {
+      "inventory": [
+        {
+          "node_uid": "node-a",
+          "vdie_id": "0"
+        },
+        {
+          "node_uid": "node-a",
+          "vdie_id": "1"
+        },
+        {
+          "node_uid": "node-b",
+          "vdie_id": "0"
+        },
+        {
+          "node_uid": "node-b",
+          "vdie_id": "1"
+        }
+      ],
+      "metrics": [
+        "npu_chip_info_health_status",
+        "npu_chip_info_network_status"
+      ]
+    },
+    {
+      "inventory": [
+        {
+          "switch_uid": "sw-1",
+          "port": "p1"
+        },
+        {
+          "switch_uid": "sw-1",
+          "port": "p2"
+        },
+        {
+          "switch_uid": "sw-1",
+          "port": "p3"
+        },
+        {
+          "switch_uid": "sw-1",
+          "port": "p4"
+        }
+      ],
+      "metrics": [
+        "sre_a3_switch_interface_rx_discards_total"
+      ]
+    }
+  ],
+  "max_gap_ms": 60000,
+  "network_inventory": {
+    "cluster_id": "lab-a3",
+    "source": "synthetic",
+    "revision": "inventory-01",
+    "bindings": [
+      {
+        "node_uid": "node-a",
+        "exporter_vdie_id": "0",
+        "physical_npu": "node-a-card-0",
+        "switch": "leaf-1",
+        "switch_uid": "sw-1",
+        "port": "p1",
+        "physical_links": [
+          {
+            "source": "synthetic",
+            "source_ref": "inventory-01",
+            "valid_from": "2026-01-01T00:00:00Z",
+            "valid_to": "2026-01-01T00:06:00Z",
+            "segment": "roce_access",
+            "left": {
+              "device": "node-a-card-0",
+              "port": "nic0",
+              "node_uid": "node-a"
+            },
+            "right": {
+              "device": "leaf-1",
+              "device_uid": "sw-1",
+              "port": "p1"
+            },
+            "link_id": "node-a-card-0:nic0|leaf-1:p1"
+          }
+        ]
+      },
+      {
+        "node_uid": "node-a",
+        "exporter_vdie_id": "1",
+        "physical_npu": "node-a-card-1",
+        "switch": "leaf-1",
+        "switch_uid": "sw-1",
+        "port": "p2",
+        "physical_links": [
+          {
+            "source": "synthetic",
+            "source_ref": "inventory-01",
+            "valid_from": "2026-01-01T00:00:00Z",
+            "valid_to": "2026-01-01T00:06:00Z",
+            "segment": "roce_access",
+            "left": {
+              "device": "node-a-card-1",
+              "port": "nic0",
+              "node_uid": "node-a"
+            },
+            "right": {
+              "device": "leaf-1",
+              "device_uid": "sw-1",
+              "port": "p2"
+            },
+            "link_id": "node-a-card-1:nic0|leaf-1:p2"
+          }
+        ]
+      },
+      {
+        "node_uid": "node-b",
+        "exporter_vdie_id": "0",
+        "physical_npu": "node-b-card-0",
+        "switch": "leaf-1",
+        "switch_uid": "sw-1",
+        "port": "p3",
+        "physical_links": [
+          {
+            "source": "synthetic",
+            "source_ref": "inventory-01",
+            "valid_from": "2026-01-01T00:00:00Z",
+            "valid_to": "2026-01-01T00:06:00Z",
+            "segment": "roce_access",
+            "left": {
+              "device": "node-b-card-0",
+              "port": "nic0",
+              "node_uid": "node-b"
+            },
+            "right": {
+              "device": "leaf-1",
+              "device_uid": "sw-1",
+              "port": "p3"
+            },
+            "link_id": "node-b-card-0:nic0|leaf-1:p3"
+          }
+        ]
+      },
+      {
+        "node_uid": "node-b",
+        "exporter_vdie_id": "1",
+        "physical_npu": "node-b-card-1",
+        "switch": "leaf-1",
+        "switch_uid": "sw-1",
+        "port": "p4",
+        "physical_links": [
+          {
+            "source": "synthetic",
+            "source_ref": "inventory-01",
+            "valid_from": "2026-01-01T00:00:00Z",
+            "valid_to": "2026-01-01T00:06:00Z",
+            "segment": "roce_access",
+            "left": {
+              "device": "node-b-card-1",
+              "port": "nic0",
+              "node_uid": "node-b"
+            },
+            "right": {
+              "device": "leaf-1",
+              "device_uid": "sw-1",
+              "port": "p4"
+            },
+            "link_id": "node-b-card-1:nic0|leaf-1:p4"
+          }
+        ]
+      }
+    ]
+  }
+}

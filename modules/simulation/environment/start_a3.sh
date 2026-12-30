@@ -9,6 +9,7 @@ export SRE_RELEASE="${SRE_RELEASE:-admin-smoke}"
 export SRE_TOOLS_NAMESPACE="${SRE_TOOLS_NAMESPACE:-sre-demo}"
 export SRE_ADMIN_CAPTURE_DIRECTORY="${SRE_ADMIN_CAPTURE_DIRECTORY:-$SRE_REPLAY_DATA}"
 : "${SRE_TOOLS_TOKEN:?use the existing Nightingale tool token}"
+(cd "$env_dir/../../.." && SRE_SIM_SCALE="${SRE_SIM_SCALE:-1024}" python3 -B -m modules.simulation.src.assistant_registry "$SRE_DEMO_STATE/manual-inspection.json")
 
 for path in "$SRE_DEMO_STATE/n9e" "$SRE_REPLAY_DATA/prometheus.yaml"; do
   [[ -s "$path" ]] || { echo "Missing input $path" >&2; exit 1; }
@@ -43,10 +44,14 @@ fi
 "${demo[@]}" config -q
 "${replay[@]}" config -q
 "${admin[@]}" config -q
-mkdir -p "$SRE_DEMO_STATE/profiles"
+mkdir -p "$SRE_DEMO_STATE/profiles" "$SRE_DEMO_STATE/inspection"
+docker volume create sreagent-inspection-simulation_inspection-control >/dev/null
 "${demo[@]}" up -d --pull never
 "${replay[@]}" up -d --pull never
 "${admin[@]}" up -d --pull never
+# Compose may reuse the original demo Prometheus after the job file changes.
+"${demo[@]}" exec -T prometheus promtool check config /etc/prometheus/prometheus.yml
+"${demo[@]}" kill -s HUP prometheus
 if ! "${demo[@]}" exec -T tools kubectl --request-timeout=5s -n sre-demo auth can-i list pods; then
   python3 "$env_dir/renew_reader.py"
 fi
@@ -74,6 +79,8 @@ for url in \
   http://127.0.0.1:17086/ \
   http://127.0.0.1:19090/-/ready \
   http://127.0.0.1:19200/_cluster/health \
+  "http://127.0.0.1:${SRE_ADMIN_HTTP_PORT:-18090}/simulation.html" \
+  "http://127.0.0.1:${SRE_ADMIN_HTTP_PORT:-18090}/inspection.html" \
   http://127.0.0.1:18088/ \
   "http://127.0.0.1:${SRE_ADMIN_HTTP_PORT:-18090}/" \
   "http://127.0.0.1:${SRE_REPLAY_PROM_PORT:-29090}/-/ready" \

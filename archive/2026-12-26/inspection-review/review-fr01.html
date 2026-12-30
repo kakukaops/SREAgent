@@ -1,0 +1,160 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>集群智能巡检 · 需求基线</title><style>body{font:17px/1.7 system-ui;max-width:1050px;margin:auto;padding:4vw;background:#f6f9fc;color:#18344a}h1,h2{line-height:1.35}h1{font-size:clamp(25px,4vw,42px)}a{color:#005e84;text-decoration-thickness:1px;text-underline-offset:.18em}nav a{margin-right:16px}aside,pre{background:#13374e;color:white;padding:20px;border-radius:12px;overflow:auto}section{margin:1em 0;background:white;border:1px solid #d2e0eb;border-radius:10px;padding:1em;overflow:auto}li{margin-bottom:.42em}small{color:#4f6978}code{overflow-wrap:anywhere}th,td{text-align:left;vertical-align:top;padding:10px;border-bottom:1px solid #d2e0eb}th{background:#e1eef2}table{border-collapse:collapse;width:100%}p,li,td{overflow-wrap:anywhere}</style>
+<nav><a href="../../../modules/cluster_inspection/docs/index.html">巡检首页</a><a href="../../../modules/cluster_inspection/docs/requirements.html#fr01">需求基线</a><a href="review.html#fr01">首轮结论</a><a href="../../../modules/cluster_inspection/docs/research-status.html">进展</a></nav>
+<style>section{scroll-margin-top:1em}td,th{vertical-align:top;padding:10px;min-width:100px}h2{font-size:1.35em}pre{white-space:pre-wrap;overflow-wrap:anywhere}summary{cursor:pointer;color:#075a78}code{font-size:.92em}.hot{color:#963e13;font-weight:bold}.note{border-left:4px solid #1d7c78;background:#e1f3ef;padding:14px}a{overflow-wrap:anywhere}</style>
+<h1>FR-01　调查从哪里开始，怎样知道它真的执行了？</h1><p><a href="../../../modules/cluster_inspection/docs/workflow.html">三类入口与自主调查运行指南</a> · <a href="../inspection-examples/workflow-example.html">模拟诊断报告</a></p><p><a href="review-fr02.html">FR-02 深入审查 · 集群库存与事故拓扑</a>　<a href="review-fr02.html#contract">FR-01 与 FR-02 接口建议</a></p>
+<aside>2026-12-26　夜莺 v9.4.0 · 第一模块 · P0 部分实现<br>目前有授权固定计划执行器。要验收自动调查，必须能从人工症状、告警或计划时刻生成对应的新调查，并在截止时间前交付可追溯的结果。</aside>
+<p><a href="#entry">三入口</a>　<a href="#delivery">通知对照</a>　<a href="#lifetime">任务实证</a>　<a href="#ownership">复用边界</a>　<a href="#design">整改设计</a>　<a href="#accept">验收用例</a>　<a href="#proof">证据与复现</a></p>
+<p>本轮仅审查 FR-01。下文将源码事实、本地隔离实验和拟议设计分开。没有改动业务代码、技能、配置或生产服务。客户现场时限、触发频率、允许的并发数尚未约定。</p>
+<h2 id="entry">1　逐入口审查</h2>
+<pre>人工描述 ── 夜莺会话、Skill、点查 ──────────┐
+告警事件 ── 通知渠道、事件记录 ─────────────┼─ 缺少按授权解析本次调查的统一入口
+计划时刻 ── 第一模块尚无业务调度器 ──────────┘
+                                              ↓
+现有入口　已登记 plan_id → 固定库存与起止时间 → SQLite 排队 → 任务线程
+                                                      ↓
+                                 并发取数 → 摘要、证据、本人报告</pre>
+<section><table><tr><th>入口</th><th>现有行为与断点</th><th>目标行为</th></tr>
+<tr><td>人工发起<br>部分实现</td><td>用户能从会话进入。已知作业名时，get_training_context 在一个已配置命名空间读取当前对象。只给作业名和时间，批量工具会拒绝参数。没有从任务名和时间到历史运行实例、再到已授权巡检计划的自动映射。</td><td>例如输入“昨晚 21 点训练 A 开始变慢”。将相对时间按明确时区解析并回显，先过滤权限，再按名称和时间查历史 Job UID、尝试与 Pod 绑定。唯一匹配直接继续，多个候选只展示有权限的候选，无法唯一确认时保留未决。禁止悄悄替换成最新同名作业。</td></tr>
+<tr><td>告警发起<br>本模块未接通</td><td>有告警 ID 可人工查详情。项目演示点击和已有 Webhook 指向慢步定界工具与队列。当前巡检服务未把告警对象转换为 cluster_inspection 任务。模型可以读告警，不代表告警会自动唤起它。</td><td>接收事件后先认证、去重、确定作用域、落库，快速应答。核心告警发送不等待调查。恢复、重发、乱序分别处理。已有异常证据不因告警恢复而清除。</td></tr>
+<tr><td>周期发起<br>本模块未接通</td><td>SRE_FAULT_PATROL_MANIFEST 是灰障模块的清单入口。第一模块没有按周期刷新窗口和库存的流程。重复提交原固定计划可获得旧任务号。</td><td>按批准的时区和计划时刻生成独立实例，健康巡检允许无作业。处理延迟到达、重复唤醒、服务重启与漏跑。各轮保留检查时间、覆盖和历史趋势。</td></tr></table></section>
+<p>接口定位为<a href="../../../modules/assistant/src/nightingale/sre_tool_source.go">Go 工具注册</a>、<a href="../../../modules/cluster_inspection/skills/training-inspection/SKILL.md">巡检 Skill</a>、<a href="../../../modules/cluster_inspection/src/diagnostics.py">当前作业读取</a>、<a href="../../../modules/assistant/src/tools.py">工具分发</a>、<a href="../../../modules/assistant/src/nightingale/patch_alert_frontend.py">演示点击</a>、<a href="../../../modules/simulation/src/provision_live_diagnosis.py">演示告警配置</a>与<a href="../../../modules/step_trace/src/investigation/investigations.py">独立慢步轮询</a>。此处仅核实调用归属，没有恢复灰障研究。</p>
+<h2 id="delivery">2　告警投递不能只看发送成功</h2>
+<p>项目演示配置使用 HTTP 类型的 callback 通知渠道，发送单事件模板。夜莺还有不同的 Webhook 发送函数和事件流水线回调处理器，三者对 HTTP 响应的判定不同。下表为<strong>隔离 Go 函数试验</strong>。HTTP 响应体均可正常读取。连接失败由模拟传输返回错误。</p>
+<section><table><tr><th>模拟响应</th><th>通知渠道 SendHTTPRequest<br>RetryTimes 设为 3</th><th>sendWebhook<br>单次调用</th><th>流水线 CallbackConfig.Process</th></tr>
+<tr><td>200</td><td>成功，调用 1 次</td><td>成功，不请求重试</td><td>成功</td></tr>
+<tr><td>202</td><td>失败，调用 1 次</td><td>成功，不请求重试</td><td>成功</td></tr>
+<tr><td>400</td><td>失败，调用 1 次</td><td>成功，不请求重试</td><td>成功</td></tr>
+<tr><td>429</td><td>失败，调用 1 次</td><td>失败，请求重试</td><td>成功</td></tr>
+<tr><td class="hot">503</td><td>失败，调用 1 次</td><td class="hot">成功，不请求重试</td><td class="hot">成功</td></tr>
+<tr><td>连接失败</td><td>失败，调用 3 次</td><td>失败，请求重试</td><td>失败</td></tr></table></section>
+<p>表格描述指定函数的返回值，未覆盖所有发行版、全局通知、队列外层、代理或企业扩展。通知渠道的 3 是本次调用尝试总数。没有证据证明现场所有 5xx 都会重试。告警触发调查的可靠性不能依赖模型知道投递结果。</p>
+<p class="note"><b>建议</b>　优先使用与项目已有模板一致的 HTTP callback 通知渠道。增加第一模块的专用事件接收接口。只有持久记录已提交或确认同一事件此前已提交，才返回 HTTP 200 与接收 ID。入口写库与执行队列分开，队列忙时允许已持久化的事件待调度。对写入失败和投递遗漏，按授权读取当前、历史事件，采用带重叠窗口的对账补单。不能把通知成功、接收成功、调查完成和证据充分合并成一个状态。</p>
+<h2 id="lifetime">3　调查任务管理复核</h2>
+<section><table><tr><th>项目</th><th>核实结果</th><th>实际影响</th></tr>
+<tr><td>准入与冻结</td><td>JSON 注册在实例启动时读取。主体为命名空间、用户、计划 ID 和整个注册项的版本。接口只收 plan_id。</td><td>可约束任意查询，值得保留。对每次事故需要预先生成完整窗口，运行中修改文件不会自动重载。</td></tr>
+<tr><td>并行</td><td>单实例运行与排队总量上限 8。任务线程池 max_workers=1。第一任务阻塞时第二任务为 queued。单个任务内另有指标与日志并发。</td><td>两条独立告警不能在同一个巡检实例内同时执行。直接多开共享状态库也不可行，启动会将该命名空间的未完成任务统一标为中断。</td></tr>
+<tr><td>时限</td><td>给两个任务各设 5 秒预算，虚拟时钟从 0 推进到 30 秒。第二项此前一直排队，随后仍完成 5 次指标和 2 次日志查询。</td><td>当前计时从执行器开始，排队不计入。需按入口时间统一设置截止点。5 秒与 30 秒是测试值，不是 SLA。</td></tr>
+<tr><td>结果状态</td><td>第一项所有请求均失败或未发起，状态仍为 completed、覆盖为 partial。重新提交同用户同版本后仍返回原任务，新增 0 次后端调用。</td><td>completed 只表示流程结束。若依据它判定调查成功，可能错误关闭故障。缺少显式的新取证轮次和补查机制。</td></tr>
+<tr><td>去重和隔离</td><td>同用户并发提交相同版本可复用。同一计划由另一位获准用户另行提交，产生新任务和 7 次调用；该用户读原任务得到 404。</td><td>用户隔离有效，但用户级复用无法替代事件去重。只有在有效权限边界相同时才可复用底层证据，不能向第二用户返回别人任务的内容。</td></tr>
+<tr><td>历史与版本</td><td>原版本数据仍在 SQLite。仅改变预算并重新加载注册，原任务的状态查询返回 404。没有第一模块按时间、作业或事件列历史的 API。</td><td>版本保护有价值，应增加受当前权限约束的历史读取机制。不能通过移除版本校验恢复访问。</td></tr>
+<tr><td>重启</td><td>临时库模拟遗留 running 记录，重启后变为 interrupted。源码同样处理 queued。未完成任务无最终报告。</td><td>需要区分未领取、执行中、已保存部分证据和到期。禁止未核对状态就整批重复查询。</td></tr>
+<tr><td>审计</td><td>任务表存用户、版本、进度和结果，未持久记录触发渠道、告警实例、入队时间、开始时间、首个有效证据时间或结束时间。</td><td>目前无法仅靠该表计算端到端耗时、告警漏单或人工节省时间。</td></tr></table></section>
+<p>本地定位为 <a href="../../../modules/cluster_inspection/src/service.py">service.py 第 25–170 行</a>、<a href="../../../modules/cluster_inspection/src/fleet.py">fleet.py 第 120–180 行</a>、<a href="../../../modules/cluster_inspection/src/batch.py">batch.py 第 132–150 行</a>。最初实验结果可在<a href="review.html#fr01">首轮审查</a>对照。</p>
+<h2 id="ownership">4　复用夜莺还是自己开发</h2>
+<section><table><tr><th>职责</th><th>复用夜莺 v9.4.0</th><th>本项目承担</th></tr>
+<tr><td>人工交互</td><td>已有助手会话、用户身份、Skill、模型配置、流式响应与工具扩展。</td><td>补只读目标解析，返回授权候选及缺失条件。模型只提供业务意图，不能决定越权范围或执行地址。</td></tr>
+<tr><td>告警</td><td>已有告警规则、通知渠道、回调模板、当前与历史事件查询。原生 get_alert_event_detail 可按 ID 取证。</td><td>新增可信接收、事件收件记录、幂等处理、恢复关联和对账。事件标签是查询线索，不能直接指定权限、计划或用户。</td></tr>
+<tr><td>周期</td><td>已有告警和记录规则的周期执行能力。可接客户已批准的调度平台。</td><td>需要业务巡检周期、每轮窗口、运行记录和漏跑恢复。没有证据表明现有记录规则调度能直接创建本模块的巡检任务。</td></tr>
+<tr><td>后台智能体</td><td>A2A 经认证后进入 StartAssistantMessage，复用助手执行链及按用户构建工具源的路径。上游 Redis 任务可承载 A2A 协议状态。</td><td>保留业务调查 ID、证据、截止时间与权限。A2A 可按需生成解释，先验证服务身份、技能和可见工具。接收告警和落库不等待模型。</td></tr>
+<tr><td>并发与历史</td><td>同一 chat_id 的助理消息有 Redis 锁，忙时可返回 409。可以复用对话历史作交互参考。</td><td>不同调查独立调度，单一会话锁不能代替全局并发与数据源配额。不要用聊天记录承担审计、恢复和历史报告索引。</td></tr></table></section>
+<h2 id="design">5　建议整改方案，待确认</h2>
+<pre>已登录用户请求 ── 受限意图解析 ─┐
+可信告警回调 ──── 持久收件与去重 ├─ 调查实例 → 范围核实 → 不可变执行快照
+定时触发 ──────── 周期与计划时刻 ┘                      ↓
+                                   全局预算与独立任务调度
+                                              ↓
+                       现有巡检引擎 → 摘要与报告 → 按需智能体补证</pre>
+<p>沿用四个巡检工具与受控配置。新增的接口名称仅用于讨论。建议引入三个对象，避免为每个时间窗重写配置。</p>
+<ol><li><b>授权模板</b> 由管理员批准集群、命名空间、数据源、允许的范围、适用指标、最大回看时间、预算和版本，可供多次执行。</li>
+<li><b>调查实例</b> 记录触发身份、来源、事件或计划时刻、业务症状、实际授权范围、首次接收时间和绝对截止时间。单个实例可有多个取证轮次。</li>
+<li><b>执行快照</b> 固定作业 UID 与尝试、起止时间、库存修订、查询计划、规则版本和来源授权引用。复用现有 fleet.prepare 与 inspect_fleet。补查需要新轮次，保留前一轮证据，禁止重置事故时钟。</li></ol>
+<h3>幂等与时间语义</h3>
+<table><tr><th>入口</th><th>建议去重依据</th><th>不能合并的情况</th></tr>
+<tr><td>人工</td><td>授权主体、请求 ID、规范化范围与窗口。重复点击同一请求返回原实例。</td><td>明确发起复查、授权边界变化、不同作业尝试。</td></tr>
+<tr><td>告警</td><td>授权域、数据源、规则、可核实的事故生命周期标识。无稳定实例 ID 时使用指纹与首次触发时刻并核对作业轮次。每次通知另存来源 ID。</td><td>同指纹恢复后再次发生，新尝试、不同租户。恢复先到时记录待匹配，不能误关下一事故。</td></tr>
+<tr><td>定时</td><td>授权域、计划 ID、规范化的计划执行时刻。周期与时区变更保存版本，补跑使用原计划时刻。</td><td>下一个时刻必须新建。重叠时按策略排队或标记跳过，不能无记录消失。</td></tr></table>
+<p>一期可先由一个服务实例管理持久队列，复用现有 SQLite，加入事务式领取、可回收的任务租约、截止时间和跨任务的指标与日志总配额。明确多实例要求后再决定是否迁移存储。仅把线程数从 1 改成 2 会放大后端负载。</p>
+<p>建议分开记录四个状态：告警生命周期、调查执行进度、证据覆盖和结论强度。超时或取消后停止新查询，单列已取得的证据和未查范围。旧版本快照只允许经当前权限重新验证的审计查询。</p>
+<h2 id="accept">6　整改顺序与退出条件</h2>
+<section><table><tr><th>顺序</th><th>必要改动</th><th>复验标准</th></tr>
+<tr><td>01-A</td><td>模板、实例、快照、接收时间、审计与幂等键</td><td>同请求重投不重复查；手工复查和下一周期各自留痕。预算变更不抹掉审计，权限撤销拒绝旧报告。</td></tr>
+<tr><td>01-B</td><td>人工意图解析和按作业建单</td><td>作业名与时间可直接走到授权范围。重名、重试、跨命名空间与过期快照不混查。FR-02 负责提供真实身份和库存。</td></tr>
+<tr><td>01-C</td><td>告警接收与核对</td><td>在隔离夜莺上回放首次、重复、恢复、乱序、聚合和再次发生。模拟 429、503、连接失败与响应丢失，核实持久化条数、重投、补单和告警独立性。</td></tr>
+<tr><td>01-D</td><td>周期调度与预算</td><td>两个相邻周期不同窗口；同一时刻被唤醒两次只一次真实执行。重启时验证补跑、跳过与记录。定时任务不能长期阻塞事故调查。</td></tr>
+<tr><td>01-E</td><td>并行、超时与重启恢复</td><td>两项独立调查并行且后端总配额不超限。队列中已过期的实例不得发起新查询。全部取数失败不能报告正常。中断后只重跑有必要、可安全重放的部分。</td></tr></table></section>
+<p>上述为建议实施顺序。真实夜莺登录、事件载荷、通知渠道选型、历史数据保留期和上游服务身份仍待客户环境核实。本次止于审查与设计，后续是否开发单独决定。</p>
+<h2 id="proof">7　证据与复现说明</h2>
+<p>上游采用 v9.4.0 源码，版本树为 1b35922a4c304f631c9d8cc5149a289ab26c2f61。复用了上次留存的公开源码片段，按版本树核对 17 个文件的 Git 对象。另查阅通知队列处理源码。下列链接可联网核对，结论与实验表可离线阅读。</p><ul><li><a href="https://github.com/ccfos/nightingale/blob/v9.4.0/center/router/router_ai_assistant.go#L410-L530">助手会话与工具注入</a>　<code>center/router/router_ai_assistant.go#L410-L530</code></li><li><a href="https://github.com/ccfos/nightingale/blob/v9.4.0/center/router/router_ai_assistant_internal.go#L127-L213">同会话锁与后台执行</a>　<code>center/router/router_ai_assistant_internal.go#L127-L213</code></li><li><a href="https://github.com/ccfos/nightingale/blob/v9.4.0/center/router/router_a2a.go#L52-L155">A2A 助手入口与存储</a>　<code>center/router/router_a2a.go#L52-L155</code></li><li><a href="https://github.com/ccfos/nightingale/blob/v9.4.0/aiagent/tools/defs/defs.go#L37-L48">告警详情工具定义</a>　<code>aiagent/tools/defs/defs.go#L37-L48</code></li><li><a href="https://github.com/ccfos/nightingale/blob/v9.4.0/center/router/router.go#L603-L608">告警列表与访问入口</a>　<code>center/router/router.go#L603-L608</code></li><li><a href="https://github.com/ccfos/nightingale/blob/v9.4.0/center/router/router_alert_his_event.go#L74-L129">历史事件查询与筛选</a>　<code>center/router/router_alert_his_event.go#L74-L129</code></li><li><a href="https://github.com/ccfos/nightingale/blob/v9.4.0/alert/dispatch/dispatch.go#L652-L680">通知队列分发</a>　<code>alert/dispatch/dispatch.go#L652-L680</code></li><li><a href="https://github.com/ccfos/nightingale/blob/v9.4.0/alert/sender/provider/http_common.go#L21-L80">HTTP 渠道处理</a>　<code>alert/sender/provider/http_common.go#L21-L80</code></li><li><a href="https://github.com/ccfos/nightingale/blob/v9.4.0/memsto/notify_channel_cache.go#L305-L336">通知线程</a>　<code>memsto/notify_channel_cache.go#L305-L336</code></li><li><a href="https://github.com/ccfos/nightingale/blob/v9.4.0/alert/sender/webhook.go#L63-L143">Webhook 返回分支</a>　<code>alert/sender/webhook.go#L63-L143</code></li><li><a href="https://github.com/ccfos/nightingale/blob/v9.4.0/alert/pipeline/processor/callback/callback.go#L47-L109">流水线回调</a>　<code>alert/pipeline/processor/callback/callback.go#L47-L109</code></li><li><a href="https://github.com/ccfos/nightingale/blob/v9.4.0/alert/record/prom_rule.go#L49-L88">记录规则调度</a>　<code>alert/record/prom_rule.go#L49-L88</code></li></ul><p>隔离测试在断网 Go 容器中提取原始 SendHTTPRequest、sendWebhook、CallbackConfig.Process 函数，替换外围结构、模板、日志与统计依赖，使用内存 RoundTripper 分别返回上表状态码、空 JSON 对象或连接错误。未启动完整上游进程，不代表真实通知一定送到或一定丢失。项目配置参照 <a href="../../../modules/simulation/src/provision_live_diagnosis.py">provision_live_diagnosis.py 第 55–68 行</a>。真实监控端点未访问。</p>
+<details><summary>展开本轮任务生命周期复现脚本（纯本地）</summary><p>从仓库根目录以 Python 运行。只在临时目录建立数据库，使用项目原有示例注册、模拟数据源与虚拟时钟。并发下首项具体失败请求数可能变化。</p><pre>from copy import deepcopy
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from threading import Event, Lock
+from types import SimpleNamespace
+from unittest.mock import patch
+import json, sqlite3
+from modules.cluster_inspection.lab.fleet_budget import fixture
+from modules.cluster_inspection.src import batch, fleet, service as s
+
+def expect_error(code, fn):
+    try:
+        fn()
+    except s.ToolError as exc:
+        assert exc.status == code, exc
+        return exc.status
+    raise AssertionError(&quot;expected refusal&quot;)
+
+with TemporaryDirectory() as root:
+    registry = Path(root)/&quot;registry.json&quot;
+    db = Path(root)/&quot;state.sqlite&quot;
+    config = json.loads(Path(&quot;modules/cluster_inspection/examples/registry.json&quot;).read_text())
+    p = config[&quot;plans&quot;][0]
+    p[&quot;users&quot;].append(&quot;second&quot;)
+    p[&quot;budget&quot;][&quot;seconds&quot;] = 5
+    p[&quot;verified_prom&quot;] = True  # deterministic synthetic backend only
+    q = deepcopy(p)
+    q[&quot;plan&quot;][&quot;inspection_id&quot;] = &quot;other-plan&quot;
+    config[&quot;plans&quot;].append(q)
+    registry.write_text(json.dumps(config))
+    first, release, guard = Event(), Event(), Lock()
+    now, starts = [0], []
+    def fetch(*args):
+        with guard:
+            starts.append(now[0])
+            first.set()
+        assert release.wait(5)
+        return fixture({&quot;node-a&quot;})(*args)
+    def open_service():
+        return s.Inspections(db, &quot;training&quot;, registry, fetch=fetch)
+    def submit(item, user=&quot;operator&quot;):
+        return api.call(s.START, {&quot;plan_id&quot;:item[&quot;plan&quot;][&quot;inspection_id&quot;]}, user)[&quot;task_id&quot;]
+    def state(task):
+        return api.call(s.STATUS, {&quot;task_id&quot;: task}, &quot;operator&quot;)[&quot;state&quot;]
+    fake = SimpleNamespace(monotonic=lambda:now[0])
+    with patch.object(batch, &quot;time&quot;, fake), patch.object(fleet, &quot;time&quot;, fake):
+        api = open_service()
+        try:
+            print(&quot;job+time&quot;,expect_error(400,lambda:api.call(s.START,dict(job_name=&quot;test&quot;,start_ms=1,end_ms=2),&quot;operator&quot;)))
+            a = submit(p)
+            assert first.wait(5)
+            b = submit(q)
+            print(&quot;two jobs&quot;,state(a),state(b))
+            assert a == submit(p)
+            now[0] = 30
+        finally:
+            release.set()
+            api.close()
+        for t in [a,b]:
+            result = api.call(s.SUMMARY,dict(task_id=t),&quot;operator&quot;)
+            print(&quot;t=30&quot;,result[&quot;state&quot;],result[&quot;summary&quot;][&quot;queries&quot;],result[&quot;summary&quot;][&quot;issues&quot;])
+        assert api.call(s.SUMMARY,dict(task_id=b),&quot;operator&quot;)[&quot;summary&quot;][&quot;queries&quot;][&quot;prom&quot;][&quot;complete&quot;]==5
+        print(&quot;forbidden&quot;,expect_error(404,lambda:api.call(s.STATUS,dict(task_id=a),&quot;second&quot;)))
+        api=open_service()
+        count=len(starts)
+        assert a==submit(p)
+        print(&quot;repeat partial, new calls&quot;,len(starts)-count)
+        sibling=submit(p,&quot;second&quot;)
+        api.close()
+        print(&quot;different owner, different task and queries&quot;,a!=sibling,len(starts)-count)
+        q[&quot;budget&quot;][&quot;seconds&quot;]=6
+        registry.write_text(json.dumps(config))
+        api=open_service()
+        print(&quot;old task after budget-only edit&quot;,expect_error(404,lambda:state(b)))
+        api.close()
+        with sqlite3.connect(db) as sql:
+            sql.execute(&quot;UPDATE inspection_jobs SET state=&#x27;running&#x27;,summary=NULL WHERE id=?&quot;,(a,))
+        api=open_service()
+        print(&quot;simulated running row on restart&quot;,state(a))
+        api.close()
+</pre></details>
+<p>既有回归入口为 <a href="../../../modules/cluster_inspection/tests/test_service.py">服务权限与状态</a>、<a href="../../../modules/cluster_inspection/tests/test_fleet.py">批次调度</a> 和 <a href="../../../modules/cluster_inspection/tests/test_report_http.py">本地 HTTP 跨源调用</a>。回归通过只能证明现有用例行为，不能替代新增验收。</p>

@@ -9,7 +9,7 @@
 - 现场基础验收使用 Python 只读检查脚本和确定性诊断工具。夜莺接告警；具备授权模型时可启用智能体辅助解释。两条验收结果分别记录。
 - 客户已有夜莺时，可配置告警订阅和 Webhook，经接收服务调用我方夜莺的调查接口。客户侧保留原夜莺部署。告警接收、跨进程去重和自动发起调查需现场联调。若接入桥尚未就绪，首轮可用脱敏真实告警样例手工发起调查，并将自动触发单独验收。
 - 客户侧 MCP 按需启用，用于回查客户夜莺告警或规则。指标、日志、K8s 和 Profile 各自配置访问路径。客户使用其他告警系统时，按其实际回调样本适配。
-- 首轮以既有采集、只读查询和授权样本回放为主。新增框架埋点、在线 Profiling、故障注入或生产配置修改，由对应负责人在约定窗口执行。支持训练中断的 FaultDiag 属于可选旁路，慢 Step 优先使用阶段数据和性能 Profile。
+- 首轮以既有采集、只读查询和授权样本回放为主。生产不启用重度 Profiling。新增轻量点须先通过开销验证。故障注入限隔离测试环境，慢 Step 优先使用已有阶段数据。
 
 ## 2. 指标与证据清单
 
@@ -78,7 +78,7 @@ Step 默认按框架一次 optimizer step 定义，现场记录梯度累积、mi
 
 每项记录用例、作业与时间窗、预期、实测、证据引用、耗时、结论（通过／未通过／待补证）以及责任人。若首轮只有历史样本，现场自动触发、在线采样以及网络路径归因按其实际完成状态单列。交付物包括实际指标映射表、一个跨源可复查的调查案例、测试结果和待补数据清单。
 
-[训练指标与日志接入规范](../../modules/observability/docs/%E8%AE%AD%E7%BB%83%E6%8C%87%E6%A0%87%E4%B8%8E%E6%97%A5%E5%BF%97%E6%8E%A5%E5%85%A5%E8%A7%84%E8%8C%83.md) · [生产观测与拓扑设计](../../modules/observability/docs/%E5%88%86%E5%B8%83%E5%BC%8F%E8%AE%AD%E7%BB%83%E6%85%A2%E6%AD%A5%E7%94%9F%E4%BA%A7%E8%A7%82%E6%B5%8B%E9%9B%86.md) · [当前 Demo 与 Profile 入口](../../README.md)
+[训练指标与日志接入规范](../../modules/observability/docs/%E8%AE%AD%E7%BB%83%E6%8C%87%E6%A0%87%E4%B8%8E%E6%97%A5%E5%BF%97%E6%8E%A5%E5%85%A5%E8%A7%84%E8%8C%83.md) · [生产观测与拓扑设计](../../modules/step_trace/docs/%E5%88%86%E5%B8%83%E5%BC%8F%E8%AE%AD%E7%BB%83%E6%85%A2%E6%AD%A5%E7%94%9F%E4%BA%A7%E8%A7%82%E6%B5%8B%E9%9B%86.md) · [当前 Demo 与 Profile 入口](../../README.md)
 
 ## 6. 现场记录模板
 
@@ -103,7 +103,7 @@ Step 默认按框架一次 optimizer step 定义，现场记录梯度累积、mi
 
 ## 7. 真实 A3／910C 专项验收
 
-先用本地 [告警与巡检回放](../../modules/fault_isolation/docs/README.md#告警调查与巡检) 验证流程。到现场后，选一个授权的多节点作业，保存一次健康、一次异常、一次异常后重调度或续训的原始证据。每份记录注明指标与索引查询、采集关闭和开启时的训练配置，并保留相同角色和工作量的对照。
+先用本地 [告警与巡检回放](../../modules/step_trace/docs/runtime.md#告警调查与巡检) 验证流程。到现场后，选一个授权的多节点作业，保存一次健康、一次异常、一次异常后重调度或续训的原始证据。每份记录注明指标与索引查询、采集关闭和开启时的训练配置，并保留相同角色和工作量的对照。
 
 | 项目 | 现场操作与留存 | 研发验收目标 |
 | --- | --- | --- |
@@ -145,7 +145,7 @@ Step 默认按框架一次 optimizer step 定义，现场记录梯度累积、mi
 
 先选取同配置、同 tokens 的健康窗口验证覆盖率和耗时波动，再用已知拖尾与纯等待样本校准。记录候选是否落在实际拖尾 rank、只等待的 rank 是否入选、缺样时是否保留未知，以及两端查询耗时。训练侧需要现场确认计时点和并行组的导出方式。A3 设备采集指标用于候选旁证。
 
-字段和查询规则见 [全作业慢 Step 筛查](../../modules/fault_isolation/docs/README.md#无设备告警的全作业慢-step-筛查)。
+字段和查询规则见 [全作业慢 Step 筛查](../../modules/step_trace/docs/runtime.md#无设备告警的全作业慢-step-筛查)。
 
 ## 9. 现场开工顺序
 
@@ -179,7 +179,7 @@ Step 默认按框架一次 optimizer step 定义，现场记录梯度累积、mi
 
 Prometheus 的网络探针建议使用最终交给诊断引擎的 `sre_a3_switch_interface_rx_discards_total` 或 `sre_a3_switch_optical_rx_power_dbm`。若探针使用客户原始指标名，成功只证明该原始数据源可查。计数器的增量、复位、端口方向和单位还要和设备侧人工对照。网络适配未完成时保留 `network: null`。严格验收会明确返回待补证。
 
-### 9.3 Profiling 共享目录交付
+### 9.3 已有离线 Profile 共享目录交付（可选）
 
 客户先在临时目录完成采集，结束写入并关闭或 checkpoint SQLite，再整体发布批次。共享目录映射为宿主机路径，部署时用该宿主路径配置 `SRE_ADMIN_CAPTURE_DIRECTORY`，管理容器以只读方式挂到 `/captures`。在部署机用 `findmnt -T /实际挂载路径` 核对真实挂载和来源，防止网络文件系统断开后回落到同名空目录。再以实际运行用户验证读权限。摘要写入本地 `input/profiles`。批次目录示例如下。
 
@@ -203,7 +203,7 @@ cp deploy/a3-integration.example.json a3-acceptance.json
 python3 -m deploy.check_a3_integration a3-acceptance.json --output a3-acceptance-result.json
 ```
 
-若工具端口只在 Compose 私网，且验收机无法直接访问，使用已部署的同一 Compose 项目启动一次性检查容器。从解包根目录执行以下命令，将配置中的 `profile.mount_root` 设为 `/profile-share`、`tools_url` 设为 `http://tools:8086`，并把 `实际共享挂载点` 换成宿主机绝对路径。相对的 `topology_root` 和 `profile.registry_root` 以 `/acceptance` 为基准。脚本输出可从标准输出留存。
+若工具端口只在 Compose 私网，且验收机无法直接访问，使用已部署的同一 Compose 项目启动一次性检查容器。轻量验收请去掉下方第二个挂载参数并保持 profile 为 null。仅复核已有制品时，将配置中的 `profile.mount_root` 设为 `/profile-share`、`tools_url` 设为 `http://tools:8086`，并把 `实际共享挂载点` 换成宿主机绝对路径。相对的 `topology_root` 和 `profile.registry_root` 以 `/acceptance` 为基准。脚本输出可从标准输出留存。
 
 ```bash
 docker compose run --rm --no-deps \
@@ -254,7 +254,7 @@ docker compose run --rm --no-deps \
 
 ## 11. 昇腾 A3 逐 rank 计时接入与验收
 
-首选客户已运行的低开销计时。Xing4.1 的公开资料证明项目曾分析 MindSpore／HyperParallel 的执行时间线，未公开生产作业逐 rank 的原始就绪事件或启用开关。现场先核对已有事件和字段语义，再决定是否补采。全量 Profiling 留作按需的专项精度对照。 [Xing 4 技术报告 §3](https://arxiv.org/html/2611.22115v2#S3)
+首选客户已运行的低开销计时。Xing4.1 的公开资料证明项目曾分析 MindSpore／HyperParallel 的执行时间线，未公开生产作业逐 rank 的原始就绪事件或启用开关。现场先核对已有事件和字段语义，再决定是否补采。已有离线制品仅作补证。 [Xing 4 技术报告 §3](https://arxiv.org/html/2611.22115v2#S3)
 
 | 采集优先级 | 现场确认与用途 |
 | --- | --- |
@@ -268,9 +268,9 @@ docker compose run --rm --no-deps \
 ### 现场接入步骤
 
 1. 从试点作业容器和任务清单登记 MindSpore、MindFormers、HyperParallel、CANN Toolkit/Kernels、HCCL、MindCluster 与 TaskD 实际版本。记录 PyNative 或 Graph、数据下沉方式、任务 UID、训练轮次和并行策略。向训练维护方确认已有 Step、输入就绪、主机提交、通信完成和消费流等待边界，先索取同一窗口中两个 rank 的健康与异常原始样本。Graph 下沉窗口若只有区间平均，登记为区间。
-2. 需要启用 TaskD 时按实际版本的官方文档操作。旧版 7.2.RC1 文档分支示例要求容器预加载对应库、分布式初始化后在训练进程启动 TaskD Worker、配置开关与数据目录挂载。因此只有在作业已正确装载和初始化时才能动态启停，首次接入可能需要安排下一次作业启动。兼容分支先只开启 Step 等联动组，CommunicationOperator 保持关闭。对已批准的短窗口可再开通信，确认数据齐备后关闭。旧版文档提示通信打点可能造成训练性能下降，且动态轻量打点与 MindStudio 全量打点不可同开。以现场版本匹配安装路径、启动签名和开关组合。官方样例按 rank 落盘到容器的 `/user/cluster-info/profiling/<MINDX_TASK_ID>/<rank>`，按时间轮转和老化。跟进实际宿主机或卷挂载和文件老化，采集端只读检查并识别轮转及行追加。 [TaskD 7.2.RC1](https://www.hiascend.com/document/detail/zh/mindcluster/72rc1/clustersched/dlug/dl_resume_112.html) · [ClusterD 7.3.0 gRPC](https://www.hiascend.com/document/detail/zh/mindcluster/730/clustersched/dlug/dlug_api_105.html)
-3. 将每条原始记录关联到 cluster、namespace、run、attempt、step、global rank、role、group 和组世代，核对 Pod UID、节点与物理 NPU 的当期绑定。为通信增加操作类型、可跨成员核实的序号、数据量与数据类型。保留源事件文件与偏移或原始记录 ID、事件的起止边界、主机或设备时钟域、单位及对时误差。当前引擎的 Prometheus 时序以秒存储，以统一原始毫秒锚点对齐 Elasticsearch 对应 Step 事件，锚点与事件本身的开始／结束时间分别保留。宽度有限的设备时钟或设备开机相对时间不可当作跨 rank 墙钟。 [SREAgent 筛查数据契约](../../modules/fault_isolation/docs/README.md#无设备告警的全作业慢-step-筛查)
-4. 只有同一 Step 起点与固定同步点前的事件满足语义，才填入 `sre_rank_progress_seconds`。TaskD 的 Step、DataLoader 和通信区间分别作为步耗时与阶段旁证。仅有主机提交可保留为主机侧晚提交线索，只支持主机侧分析。设备输入就绪和消费流等待各需独立证据。缺失、部分采样、时钟误差超限及身份冲突显式标记。启用跨 rank 比较前导出 expected_ranks 和 rank_layout，保留精确的同组成员与角色。 [SREAgent 筛查数据契约](../../modules/fault_isolation/docs/README.md#无设备告警的全作业慢-step-筛查)
+2. 需要启用 TaskD 时按实际版本的官方文档操作。旧版 7.2.RC1 文档分支示例要求容器预加载对应库、分布式初始化后在训练进程启动 TaskD Worker、配置开关与数据目录挂载。因此只有在作业已正确装载和初始化时才能动态启停，首次接入可能需要安排下一次作业启动。兼容分支先只开启 Step 等联动组，CommunicationOperator 保持关闭。仅在独立测试环境评估通信打点开销。旧版文档提示通信打点可能造成训练性能下降，且动态轻量打点与 MindStudio 全量打点不可同开。以现场版本匹配安装路径、启动签名和开关组合。官方样例按 rank 落盘到容器的 `/user/cluster-info/profiling/<MINDX_TASK_ID>/<rank>`，按时间轮转和老化。跟进实际宿主机或卷挂载和文件老化，采集端只读检查并识别轮转及行追加。 [TaskD 7.2.RC1](https://www.hiascend.com/document/detail/zh/mindcluster/72rc1/clustersched/dlug/dl_resume_112.html) · [ClusterD 7.3.0 gRPC](https://www.hiascend.com/document/detail/zh/mindcluster/730/clustersched/dlug/dlug_api_105.html)
+3. 将每条原始记录关联到 cluster、namespace、run、attempt、step、global rank、role、group 和组世代，核对 Pod UID、节点与物理 NPU 的当期绑定。为通信增加操作类型、可跨成员核实的序号、数据量与数据类型。保留源事件文件与偏移或原始记录 ID、事件的起止边界、主机或设备时钟域、单位及对时误差。当前引擎的 Prometheus 时序以秒存储，以统一原始毫秒锚点对齐 Elasticsearch 对应 Step 事件，锚点与事件本身的开始／结束时间分别保留。宽度有限的设备时钟或设备开机相对时间不可当作跨 rank 墙钟。 [SREAgent 筛查数据契约](../../modules/step_trace/docs/runtime.md#无设备告警的全作业慢-step-筛查)
+4. 只有同一 Step 起点与固定同步点前的事件满足语义，才填入 `sre_rank_progress_seconds`。TaskD 的 Step、DataLoader 和通信区间分别作为步耗时与阶段旁证。仅有主机提交可保留为主机侧晚提交线索，只支持主机侧分析。设备输入就绪和消费流等待各需独立证据。缺失、部分采样、时钟误差超限及身份冲突显式标记。启用跨 rank 比较前导出 expected_ranks 和 rank_layout，保留精确的同组成员与角色。 [SREAgent 筛查数据契约](../../modules/step_trace/docs/runtime.md#无设备告警的全作业慢-step-筛查)
 
 ### 采集字段如何进入诊断
 
@@ -310,13 +310,13 @@ docker compose run --rm --no-deps \
 
 | 用例 | 保存的证据与签字条件 |
 | --- | --- |
-| 同工作量健康窗口 | 至少五个可比健康 Step。校验 Step 编号与锚点、组成员完整性、字段单位、计时边界、Host/Device 标注及无重复冲突。记录当前筛查门槛：每组每步至少八个可比样本且覆盖至少 90%，全作业至少 90% 的 rank 能在两步或以上比较。小组及缺样场景按实际覆盖降级。 |
+| 同工作量健康窗口 | 至少五个可比健康 Step。校验 Step 编号与锚点、组成员完整性、字段单位、计时边界、Host/Device 标注及无重复冲突。每组每步至少八个可比样本且覆盖至少 90%。验证其他组缺样时保留满足条件的局部候选。初筛中有成员未完成两次比较时，整体范围应为 `partial`，暂停交接。 |
 | 已知单 rank 变慢与纯等待 | 在已经批准的测试作业或已有轨迹中复核同一轮次、同两步以上的事件、候选物理 NPU 和等待对照。单 rank 反复晚到满足阈值时进入候选，纯等待不会因等待时长入选。分别验主机晚提交和设备侧输入晚就绪的证据等级。 |
 | 整组变慢、通信变慢与缺样 | 用相同数据量、同操作的组内时间及健康样本对照。整组等量慢或工作量变化保留为共同原因线索。通信判断回查完整成员时序及传输基线。仅有通信调用耗时、端口异常或跨卡时钟误差过大时保留证据不足。 |
 | 低开销与回退 | 同训练配置做采集开关 A/B，至少记录吞吐、Step P95/P99、采集事件量、丢样、磁盘与写入负担，以及告警到候选时延。由客户确认现场预算和开关恢复行为。区分常态轻量指标与短窗口通信采样的开销。 |
 
 客户签收记录应写明可用版本和模式、计时边界、覆盖率、数据源、启停条件与已核实的诊断结论。真实 A3 采集结果用于确认生产等级，现有合成盲测用于回归。
 
-仅验收低开销主链路时，在第 10 节的配置中设 `"require_profile": false`，并设 `"profile": null`。只验同步前筛查时可将尚未接入的端口探针列为后续专项，设 `"require_network": false`。保留 `"check_rank_progress": true`。对已有人工参考的窗口设置 `expected_rank_candidates`，值为预期 rank 列表，确认复核过的无候选窗口可填写空数组。脚本输出筛查状态、可比覆盖和候选，名单不符则验收失败。开销和计时语义仍需现场签字确认。
+生产默认验收低开销主链路。无需现场开启重度 Profiling。已有离线制品可单独复核。第 10 节示例默认设 `"require_profile": false`，并设 `"profile": null`。只验同步前筛查时可将尚未接入的端口探针列为后续专项，设 `"require_network": false`。保留 `"check_rank_progress": true`。对已有人工参考的窗口设置 `expected_rank_candidates`，值为预期 rank 列表，确认复核过的无候选窗口可填写空数组。脚本输出筛查状态、可比覆盖和候选，名单不符则验收失败。开销和计时语义仍需现场签字确认。
 
 [实时 A3 模拟与回放含义](../../modules/simulation/docs/a3-environment.md#可视化核对拖尾筛查)

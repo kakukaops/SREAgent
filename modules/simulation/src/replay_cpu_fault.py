@@ -5,7 +5,7 @@ from collections import defaultdict
 from pathlib import Path
 from statistics import median
 
-from modules.fault_isolation.src.fault_isolation import analyze_window
+from modules.step_trace.src.isolation.fault_isolation import analyze_window
 
 
 def load_steps(path):

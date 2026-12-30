@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from modules.common.json_file import save_json
-from modules.fault_isolation.src.resource_evidence import (
+from modules.step_trace.src.evidence.resource_evidence import (
     HCCS_CRC, NATIVE_NPU, SWITCH_COUNTER, compare_resources,
 )
 from modules.observability.src.a3_native_logs import bulk_lines, normalize_line
@@ -297,10 +297,11 @@ def create_case(root, case, seed, namespace):
                 ready[str(rank)] = sum(timing[0] for timing in phase_values.values())
                 for phase, (actual, baseline) in phase_values.items():
                     evidence = {"rank": rank, "phase": phase, "duration_ms": actual,
-                                "healthy_ms": baseline, "comparable": stage == "train" and not workload}
+                                "healthy_ms": baseline, "wait_excluded": True, "comparable": stage == "train" and not workload}
                     event("rank_phase", **evidence, **{key: value for key, value in asset.items()
                                                         if key != "physical_links"})
-                    phases.append(evidence)
+                    phases.append(dict(evidence, **{key: asset[key] for key in
+                                                    ("node", "node_uid", "pod_uid", "physical_npu")}))
             npu_values = {
                 "npu_compute_active_ratio": .51 if slow_rank else .66 if abnormal else .82,
                 "npu_clock_hertz": 1_050_000_000 if slow_rank else 1_600_000_000,

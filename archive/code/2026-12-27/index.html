@@ -1,0 +1,71 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>源码归档与现行实现</title><style>body{font:17px/1.7 system-ui;max-width:1050px;margin:auto;padding:4vw;background:#f6f9fc;color:#18344a}h1,h2{line-height:1.35}h1{font-size:clamp(25px,4vw,42px)}a{color:#005e84;text-decoration-thickness:1px;text-underline-offset:.18em}nav a{margin-right:16px}aside,pre{background:#13374e;color:white;padding:20px;border-radius:12px;overflow:auto}section{margin:1em 0;background:white;border:1px solid #d2e0eb;border-radius:10px;padding:1em;overflow:auto}li{margin-bottom:.42em}small{color:#4f6978}code{overflow-wrap:anywhere}th,td{text-align:left;vertical-align:top;padding:10px;border-bottom:1px solid #d2e0eb}th{background:#e1eef2}table{border-collapse:collapse;width:100%}p,li,td{overflow-wrap:anywhere}</style>
+<nav><a href="../../index.html">历史归档</a><a href="../../../docs/system/modules.html">双模块导航</a><a href="sources.zip">下载原始源码 ZIP</a></nav>
+<h1>重复代码归档 · 2026-12-27</h1>
+<aside>保留两个业务模块。49 个兼容入口共用转发逻辑，3 类巡检证据共用分页读写，3 个实验脚本共用 token 预算计算。压缩包保存 55 份改动前的完整文件，现行入口仍可使用。</aside>
+<section><h2>范围和保留依据</h2>
+<p>对 modules、demo、demos、deploy 下 398 条源码和配置路径进行内容比对，其中 342 个 Python 文件另做语法树比对。结合导入、命令、测试和部署清单核对用途。三个内容相同的 YAML 文件均为 demos 下的软链接，指向模拟环境。未发现可整组移出的业务模块。</p>
+<ul><li>cluster_diagnostics 的 3 个入口转到巡检模块，fault_isolation 的 8 个入口转到慢 Step 模块。observability 中 10 个旧入口和 demo 中 28 个脚本仍支持旧命令或导入。保留专用测试入口 demo/test_model.py。</li>
+<li>巡检的指标判定、日志检查、联合解释和报告校验分别保留。共用存储保持摘要偏移量 −1、每页 256 条、zlib 压缩等级 1。日志查询仍每批 32 个目标。</li>
+<li>慢 Step 实验保留用于复现已有证据。独立模块中少量相同的数据库连接语句随各自生命周期维护。</li></ul>
+<p>55 份源码原共 1,928 行。计入新增的三个辅助文件后为 1,629 行，减少 299 行。按物理行计，含注释和空行，不计部署清单、文档与归档。</p></section>
+<section><h2>如何查阅</h2><p>将 <a href="sources.zip">sources.zip</a> 解压到空目录。内部按仓库相对路径保存旧版文件，manifest.json 记录逐文件 SHA-256、行数及旧入口目标。六份业务文件仅供比较抽取前的实现，禁止直接将整包覆盖到工作目录。归档不参与部署。</p>
+<p>现行公共实现见 <a href="../../../modules/common/legacy_entry.py">入口转发</a>、<a href="../../../demo/_entry.py">脚本路径初始化</a>、<a href="../../../modules/cluster_inspection/src/evidence_pages.py">证据分页</a> 和 <a href="../../../modules/cluster_inspection/lab/token_budget.py">预算计算</a>。</p>
+<table><tr><th>压缩包内原路径</th><th>现行实现或转发目标</th></tr><tr><td><code>demo/a3_fabric_exporter.py</code></td><td><a href="../../../modules/simulation/src/a3_fabric_exporter.py">modules/simulation/src/a3_fabric_exporter.py</a></td></tr>
+<tr><td><code>demo/a3_fabric_telemetry.py</code></td><td><a href="../../../modules/simulation/src/a3_fabric_telemetry.py">modules/simulation/src/a3_fabric_telemetry.py</a></td></tr>
+<tr><td><code>demo/a5_demo.py</code></td><td><a href="../../../demos/a5_demo.py">demos/a5_demo.py</a></td></tr>
+<tr><td><code>demo/clusterops.py</code></td><td><a href="../../../modules/cluster_inspection/src/clusterops.py">modules/cluster_inspection/src/clusterops.py</a></td></tr>
+<tr><td><code>demo/fault_isolation.py</code></td><td><a href="../../../modules/step_trace/src/isolation/fault_isolation.py">modules/step_trace/src/isolation/fault_isolation.py</a></td></tr>
+<tr><td><code>demo/generate_fault_telemetry.py</code></td><td><a href="../../../modules/simulation/src/generate_fault_telemetry.py">modules/simulation/src/generate_fault_telemetry.py</a></td></tr>
+<tr><td><code>demo/generate_training_topology.py</code></td><td><a href="../../../modules/simulation/src/generate_training_topology.py">modules/simulation/src/generate_training_topology.py</a></td></tr>
+<tr><td><code>demo/import_mounted_profile.py</code></td><td><a href="../../../modules/profiling/src/import_mounted_profile.py">modules/profiling/src/import_mounted_profile.py</a></td></tr>
+<tr><td><code>demo/import_training_profile.py</code></td><td><a href="../../../modules/profiling/src/import_training_profile.py">modules/profiling/src/import_training_profile.py</a></td></tr>
+<tr><td><code>demo/live_slow_step.py</code></td><td><a href="../../../demos/live_slow_step.py">demos/live_slow_step.py</a></td></tr>
+<tr><td><code>demo/mindcluster.py</code></td><td><a href="../../../modules/cluster_inspection/src/mindcluster.py">modules/cluster_inspection/src/mindcluster.py</a></td></tr>
+<tr><td><code>demo/n9e_server_dashboard.py</code></td><td><a href="../../../modules/topology/src/n9e_server_dashboard.py">modules/topology/src/n9e_server_dashboard.py</a></td></tr>
+<tr><td><code>demo/npu_telemetry.py</code></td><td><a href="../../../modules/simulation/src/npu_telemetry.py">modules/simulation/src/npu_telemetry.py</a></td></tr>
+<tr><td><code>demo/observability_events.py</code></td><td><a href="../../../modules/simulation/src/observability_events.py">modules/simulation/src/observability_events.py</a></td></tr>
+<tr><td><code>demo/prepare_config.py</code></td><td><a href="../../../modules/assistant/src/prepare_config.py">modules/assistant/src/prepare_config.py</a></td></tr>
+<tr><td><code>demo/profile_admin.py</code></td><td><a href="../../../modules/admin/src/profile_admin.py">modules/admin/src/profile_admin.py</a></td></tr>
+<tr><td><code>demo/profile_analysis.py</code></td><td><a href="../../../modules/profiling/src/profile_analysis.py">modules/profiling/src/profile_analysis.py</a></td></tr>
+<tr><td><code>demo/provision_datasources.py</code></td><td><a href="../../../modules/assistant/src/provision_datasources.py">modules/assistant/src/provision_datasources.py</a></td></tr>
+<tr><td><code>demo/provision_topology_dashboard.py</code></td><td><a href="../../../modules/topology/src/provision_topology_dashboard.py">modules/topology/src/provision_topology_dashboard.py</a></td></tr>
+<tr><td><code>demo/replay_cpu_fault.py</code></td><td><a href="../../../modules/simulation/src/replay_cpu_fault.py">modules/simulation/src/replay_cpu_fault.py</a></td></tr>
+<tr><td><code>demo/scenario.py</code></td><td><a href="../../../demos/scenario.py">demos/scenario.py</a></td></tr>
+<tr><td><code>demo/slow_demo.py</code></td><td><a href="../../../demos/slow_demo.py">demos/slow_demo.py</a></td></tr>
+<tr><td><code>demo/slow_worker.py</code></td><td><a href="../../../demos/slow_worker.py">demos/slow_worker.py</a></td></tr>
+<tr><td><code>demo/tools.py</code></td><td><a href="../../../modules/assistant/src/tools.py">modules/assistant/src/tools.py</a></td></tr>
+<tr><td><code>demo/topology_backend_replay.py</code></td><td><a href="../../../modules/simulation/src/topology_backend_replay.py">modules/simulation/src/topology_backend_replay.py</a></td></tr>
+<tr><td><code>demo/topology_demo.py</code></td><td><a href="../../../demos/topology_demo.py">demos/topology_demo.py</a></td></tr>
+<tr><td><code>demo/training_profile.py</code></td><td><a href="../../../modules/profiling/src/training_profile.py">modules/profiling/src/training_profile.py</a></td></tr>
+<tr><td><code>demo/training_topology.py</code></td><td><a href="../../../modules/topology/src/training_topology.py">modules/topology/src/training_topology.py</a></td></tr>
+<tr><td><code>modules/cluster_diagnostics/src/clusterops.py</code></td><td><a href="../../../modules/cluster_inspection/src/clusterops.py">modules/cluster_inspection/src/clusterops.py</a></td></tr>
+<tr><td><code>modules/cluster_diagnostics/src/diagnostics.py</code></td><td><a href="../../../modules/cluster_inspection/src/diagnostics.py">modules/cluster_inspection/src/diagnostics.py</a></td></tr>
+<tr><td><code>modules/cluster_diagnostics/src/mindcluster.py</code></td><td><a href="../../../modules/cluster_inspection/src/mindcluster.py">modules/cluster_inspection/src/mindcluster.py</a></td></tr>
+<tr><td><code>modules/fault_isolation/src/fault_isolation.py</code></td><td><a href="../../../modules/step_trace/src/isolation/fault_isolation.py">modules/step_trace/src/isolation/fault_isolation.py</a></td></tr>
+<tr><td><code>modules/fault_isolation/src/investigations.py</code></td><td><a href="../../../modules/step_trace/src/investigation/investigations.py">modules/step_trace/src/investigation/investigations.py</a></td></tr>
+<tr><td><code>modules/fault_isolation/src/node_scope.py</code></td><td><a href="../../../modules/step_trace/src/isolation/node_scope.py">modules/step_trace/src/isolation/node_scope.py</a></td></tr>
+<tr><td><code>modules/fault_isolation/src/observed_window.py</code></td><td><a href="../../../modules/step_trace/src/evidence/observed_window.py">modules/step_trace/src/evidence/observed_window.py</a></td></tr>
+<tr><td><code>modules/fault_isolation/src/rank_screening.py</code></td><td><a href="../../../modules/step_trace/src/screening/rank_screening.py">modules/step_trace/src/screening/rank_screening.py</a></td></tr>
+<tr><td><code>modules/fault_isolation/src/resource_evidence.py</code></td><td><a href="../../../modules/step_trace/src/evidence/resource_evidence.py">modules/step_trace/src/evidence/resource_evidence.py</a></td></tr>
+<tr><td><code>modules/fault_isolation/src/rolling.py</code></td><td><a href="../../../modules/step_trace/src/investigation/rolling.py">modules/step_trace/src/investigation/rolling.py</a></td></tr>
+<tr><td><code>modules/fault_isolation/src/xing_trace.py</code></td><td><a href="../../../modules/step_trace/lab/xing/xing_trace.py">modules/step_trace/lab/xing/xing_trace.py</a></td></tr>
+<tr><td><code>modules/observability/src/msprof_audit.py</code></td><td><a href="../../../modules/profiling/src/msprof_audit.py">modules/profiling/src/msprof_audit.py</a></td></tr>
+<tr><td><code>modules/observability/src/xing_dependency.py</code></td><td><a href="../../../modules/step_trace/lab/xing/xing_dependency.py">modules/step_trace/lab/xing/xing_dependency.py</a></td></tr>
+<tr><td><code>modules/observability/src/xing_domain_demo.py</code></td><td><a href="../../../modules/step_trace/lab/xing/xing_domain_demo.py">modules/step_trace/lab/xing/xing_domain_demo.py</a></td></tr>
+<tr><td><code>modules/observability/src/xing_domains.py</code></td><td><a href="../../../modules/step_trace/lab/xing/xing_domains.py">modules/step_trace/lab/xing/xing_domains.py</a></td></tr>
+<tr><td><code>modules/observability/src/xing_macro.py</code></td><td><a href="../../../modules/step_trace/lab/xing/xing_macro.py">modules/step_trace/lab/xing/xing_macro.py</a></td></tr>
+<tr><td><code>modules/observability/src/xing_physical.py</code></td><td><a href="../../../modules/step_trace/lab/xing/xing_physical.py">modules/step_trace/lab/xing/xing_physical.py</a></td></tr>
+<tr><td><code>modules/observability/src/xing_topology.py</code></td><td><a href="../../../modules/step_trace/lab/xing/xing_topology.py">modules/step_trace/lab/xing/xing_topology.py</a></td></tr>
+<tr><td><code>modules/observability/src/xing_window.py</code></td><td><a href="../../../modules/step_trace/lab/xing/xing_window.py">modules/step_trace/lab/xing/xing_window.py</a></td></tr>
+<tr><td><code>modules/observability/src/xing_workload.py</code></td><td><a href="../../../modules/step_trace/lab/xing/xing_workload.py">modules/step_trace/lab/xing/xing_workload.py</a></td></tr>
+<tr><td><code>modules/observability/src/xing_workload_demo.py</code></td><td><a href="../../../modules/step_trace/lab/xing/xing_workload_demo.py">modules/step_trace/lab/xing/xing_workload_demo.py</a></td></tr>
+<tr><td><code>modules/cluster_inspection/lab/token_budget.py</code></td><td><a href="../../../modules/cluster_inspection/lab/token_budget.py">modules/cluster_inspection/lab/token_budget.py</a></td></tr>
+<tr><td><code>modules/cluster_inspection/lab/service_budget.py</code></td><td><a href="../../../modules/cluster_inspection/lab/token_budget.py">modules/cluster_inspection/lab/token_budget.py</a></td></tr>
+<tr><td><code>modules/cluster_inspection/lab/log_demo.py</code></td><td><a href="../../../modules/cluster_inspection/lab/token_budget.py">modules/cluster_inspection/lab/token_budget.py</a></td></tr>
+<tr><td><code>modules/cluster_inspection/src/joint.py</code></td><td><a href="../../../modules/cluster_inspection/src/evidence_pages.py">modules/cluster_inspection/src/evidence_pages.py</a></td></tr>
+<tr><td><code>modules/cluster_inspection/src/metric_audit.py</code></td><td><a href="../../../modules/cluster_inspection/src/evidence_pages.py">modules/cluster_inspection/src/evidence_pages.py</a></td></tr>
+<tr><td><code>modules/cluster_inspection/src/log_scan.py</code></td><td><a href="../../../modules/cluster_inspection/src/evidence_pages.py">modules/cluster_inspection/src/evidence_pages.py</a></td></tr>
+</table></section><section><h2>本地验证边界</h2>
+<p>压缩包 CRC 和 55 份文件 SHA-256 校验通过。49 个入口逐一验证模块对象一致，模拟命令转发核对目标。按部署清单独立复制文件后验证工具服务导入、导入脚本帮助和打包脚本语法。未构建 Docker 镜像。</p>
+<p>本地 SQLite 合成样本每类 257 条，校验旧格式字节、首尾、跨页、越界和缺失任务。预算公式与旧版对照通过，已运行日志示例和联合巡检预算脚本。模块回归通过 583 个测试和 659 个子测试。未接入客户现场，慢 Step 采集结论保持不变。</p></section></html>

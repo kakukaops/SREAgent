@@ -1,0 +1,92 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>慢 Step 定界需要哪些最少证据</title>
+<style>
+body{max-width:1020px;margin:auto;padding:4%;font:17px/1.75 system-ui;color:#18354a}a{color:#006866}h2{margin-top:2em}aside,figure{margin:1em 0;background:#eef7f6;padding:1em;border-left:4px solid #07857f}table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:10px;border-bottom:1px solid #cad9dd;vertical-align:top}th{background:#edf3fa}button{font:inherit;padding:.3em .6em;margin:.2em;cursor:pointer}button[aria-pressed=true]{background:#145369;color:white}i{display:inline-block;background:#047c72;height:1em;vertical-align:middle}code{overflow-wrap:anywhere}
+</style>
+<nav><a href="../../../archive/2026-12-26/step-trace-research/local-phases.html">本地阶段独立定界</a>　<a href="progress.html">同步前进度核查</a>　<a href="xing.html">诊断目录</a>　<a href="../../../archive/2026-12-26/step-trace-research/runtime-events.html">事件计时限制</a>　<a href="observation-points.html">时间点定义</a></nav>
+<h1>慢 Step 定界需要哪些最少证据？</h1>
+<p><a href="incident-review.html">2026-12-26 · P0 / P1 修复与当前定界边界</a></p>
+<p><a href="algorithm-review.html">P5 · 算法复核与缺证反例</a></p>
+<p><a href="collection-plan.html">P4 · 最小采集方案与能力边界</a></p><p><a href="trace-granularity.html">算法输入 · Trace 阶段与粒度清单</a></p><aside><a href="trace-contract.html">当前定界路线与证据要求</a>　先核实同一步的阶段、通信与上下游依赖。局部计时仅供补证。Metric 提供负载和资源旁证，算法综合定界。</aside>
+<aside><a href="requirements.html#scope">定界目标</a>是识别真正异常的节点。用同步前进度、可比阶段和独立旁证排除纯等待。系统不输出驱逐建议。下方收益示例仅说明为什么不能用恢复收益筛掉异常节点。</aside>
+<section id="p2">
+<h2>P2 · 故障场景与最小证据矩阵</h2>
+<p>2026-12-25　<a href="research-status.html#inventory">P1 盘点</a>　<a href="#time">慢步形态</a>　<a href="#cases">节点证据</a>　<a href="#gaps">缺证处理</a>　<a href="trace-feasibility.html#inventory">12 项采集矩阵</a></p>
+<aside>先按时间形态判断有没有进入诊断，再按故障场景判断能定位到哪里。两张表组合使用。下文的最小证据按要证明的事实列出，允许等价证据替代。当前代码的次数、比例和特定 Metric 是实现条件，尚未证明是所有场景的理论最低要求。</aside>
+<h3 id="time">第一层 · 能否发现并触发诊断</h3>
+<p>各行均需作业与重启代次、可排序的步号、训练阶段、有效耗时、更新或跳过状态、可比配置和工作量基线。区分日志聚合周期和单步，区分主机跨度和设备完成。没有单步记录时只能报告可见窗口。下表用现有 <code>fault_isolation.py · baseline()</code> 逐步回放，五个健康步均为 100 ms，配置和 tokens 固定。当前阈值为健康中位数的 1.10 倍与健康 P95 中的较大者，严格超过才计入。</p>
+<table><tr><th>场景与输入（ms）</th><th>还要保留什么</th><th>当前实现与结论上限</th></tr>
+<tr><td>持续 130、130、130</td><td>步号连续，同类基线有效。</td><td>第二次超限可启动调查，第三步 confirmed。没有阶段证据时只能确认作业慢。</td></tr>
+<tr><td>单次极慢 100、100、1000</td><td>该步完成记录和同一步的异常前后证据。重复查询不能增加独立样本。</td><td>末步 pending。能看到尖峰，未启动定界。提前丢弃该步明细后无法靠事后采样还原。</td></tr>
+<tr><td>间歇 130、100、130</td><td>离散慢步各自的阶段、成员、角色与工作量。不能假设两次都是同一个节点。</td><td>正常步重置连续计数，第二次超限可启动调查。不能拼接不同节点的单次异常。</td></tr>
+<tr><td>周期 130、100、130、100、130</td><td>慢步间隔、正常对照与检查点、评估、周期性工作量标识。若要声称存在周期，还需足够多次重复验证。</td><td>第二次超限起调查，仅用实际超限步。持续告警仍为 pending。固定采样相位还可能全部错过。</td></tr>
+<tr><td>短串 130、130、100、130、130</td><td>保留每段起止和正常间隔。</td><td>第二次超限起调查，正常间隔不计入。</td></tr>
+<tr><td>缺测 130、缺失、130</td><td>区分缺记录、跳步及尚未结束。核对实际步号与事件时间。</td><td>中间为 missing_telemetry，末步 pending。缺测不判正常或 Hang。</td></tr></table>
+<p>上述结果验证的是合成输入下的触发逻辑。<code>confirmed</code> 仅描述作业慢步。诊断根据 diagnostic_steps 单独启动。未规定新的单步告警阈值。</p>
+<h3>第二层 · 能否缩小到组和 Rank</h3>
+<pre style="white-space:pre-wrap">同阶段、同角色、工作量可比的健康与异常步
+  ├─ 组间共同偏移 → 查共享域与上游，保留组范围
+  ├─ 组内同步前进度偏移 → 候选 Rank → 核验自身阶段
+  └─ 进度缺测但同次通信可证明迟到 → 补查该 Rank 的阶段证据
+没有可验证线索 → 仅报作业及未覆盖范围</pre>
+<p><code>rank_screening.py · screen_ranks()</code> 每个 Rank 只允许归入一个比较组。每人至少五个健康样本，组内每步至少 8 人且覆盖不低于 90%，进度偏移至少命中两步才进入该路径的候选。<b>即使作业有 1024 卡，若把四人 CP 通信组直接作为比较组，该组也无法通过初筛。</b>这是静态条件推论。比较组应按可比角色核验，通信组仍保留真实成员，不得拼接异质成员凑数。已有同次迟到线索可走另一条补查路径。</p>
+<h3 id="cases">第三层 · 哪些证据支持节点自身退化</h3>
+<p>下表共用的节点条件为事故时间窗内有效的 Rank、物理卡或主机与节点 UID 绑定，实际阶段相对同类基线退化，工作量可比，排除该段可能继承的等待，并有时间与实体匹配的支持证据。现有 <code>node_scope.py</code> 要求同一 Rank、同阶段、同一可比窗口内至少两次有效慢步支持且含对应复核步，早期节点另按历史步复核，资源证据须为 corroborated。2026-12-26 起，<a href="algorithm-review.html#fix">每个支持步均须明确排除等待</a>，无通信摘要时同样适用。回放中的 review 是复核输出，未做生产确认。</p>
+<table><tr><th>场景</th><th>到组或 Rank 的线索</th><th>进一步定界的必要事实</th><th>证据不足时</th></tr>
+<tr><td>单机计算慢</td><td>同步前进度异常，前向或反向局部阶段延长。</td><td>同微批、重算分支与有效工作量可比，阶段分离于等待，关联同卡旁证。回放采用频率下降。</td><td>仅有主机提交时间或降频时保留候选。</td></tr>
+<tr><td>主机调度或取数慢</td><td>输入读者、分发源或主机阶段先落后。</td><td>消费批次与慢步对应，区分读者和接收者，核对同机 CPU 压力或绑定存储时延。若共享后端仍能解释现象，单列受影响节点。</td><td>仅有 next 调用或广播等待时止于输入链。不能确认接收节点自身退化。</td></tr>
+<tr><td>多机并发或同机多卡</td><td>不同组、同组或多个 Rank 独立偏移。</td><td>每台至少一条独立成立的本地证据，按事故 UID 去重并保留各 Rank。并列慢源均保留。</td><td>只输出已证实部分和未决范围。查询预算截断时不宣称找全。</td></tr>
+<tr><td>纯等待</td><td>同组同次输入到达偏斜，消费发生阻塞。</td><td>成员完整、时钟可比且误差能分开先后，实际依赖匹配，核对传输基线与本地阶段。排除该次等待作为自身异常依据。</td><td>只见等待长时保留可能等待者，不能证明该节点其他阶段健康。</td></tr>
+<tr><td>自身慢且同时等待</td><td>同一 Rank 在一个阶段先退化，另一次操作等待更慢成员。</td><td>独立阶段与所有可能阻塞段在误差内分离。外层边界足够就停止。阶段在等待间隙时需要可信的内部位置。</td><td>重叠或边界不清时该条证据未决。保留其他独立节点证据。</td></tr>
+<tr><td>上游传播或跨组预取</td><td>最后到达者本身的上游等待增长。</td><td>逐跳核验同一实例、成员、生产者引用、消费者需求与释放、完成时刻或可排除歧义的界、时钟误差。回到独立退化阶段后再核节点条件。</td><td>缺一跳就止于最后可信依赖。跨步回查未贯通，不能把末到者当作慢源。</td></tr>
+<tr><td>工作量变化</td><td>同组有人更慢，同时 token、路由、重算或优化器分工不同。</td><td>从同角色、同有效工作量重建对照，仍有独立退化才能核节点。不能以全局批量代替专家实际负载。</td><td>保留负载不可比。即使降频也不单独确认。</td></tr>
+<tr><td>共享通信或整组偏移</td><td>同次同量通信，输入近齐但传输拖尾，或全组共同偏移。</td><td>核验组版本、成员、操作序号、字节量、健康传输基线和输入误差。另有节点独立证据时可同时保留节点与共享域。</td><td>仅组慢止于组。迟到和传输同时变慢且无法分离时保留两种可能。</td></tr>
+</table>
+<h3 id="gaps">未决范围如何交付</h3>
+<ul><li>健康基线不足或错配时只展示可见耗时。可靠作业异常但所有阶段未见偏移时标为未定界。</li>
+<li>缺事故绑定止于 Rank。缺组成员、序号或时钟误差过大时停止跨成员排序。缺目标步阶段、旁证缺失或相互冲突时不升级为节点确认。</li>
+<li>明细晚到时保留原始异常时间与输出时间，未覆盖组单列。已有回放中九台并发仅八台有明细，不能将剩余一台视为正常。</li>
+<li>输出按作业尝试、时间窗、节点 UID、Rank、支持证据和未决范围组织。完全停滞另行诊断。超时本身不证明 Hang。</li></ul>
+<p>证据来源　<a href="scope-audit.html">两种规模的 35 个场景</a> · <a href="../../../archive/2026-12-26/step-trace-research/module-wait.html">等待位置对照</a> · <a href="../../../archive/2026-12-26/step-trace-research/timing-loss.html">通信完成时刻缺失反例</a> · <a href="trace-contract.html">依赖接口缺口</a>。时间序列是本轮直接调用已有函数的对照，其余结论来自代码和既有模拟。没有新增探针或修改判定条件。</p>
+</section>
+<h2>既有持续慢步实验与补充说明</h2>
+<p>下表给出当前路径的条件充分集。等价的已有证据可以替代单独测点。下列旧实验的节点级结论均要求持续慢步、同一任务代次、有效 Rank 到物理节点绑定、数据在处置时限内到达。阶段比较要同角色、同工作量、有健康基线，排除阶段内的上游等待。否则只报观测异常。</p>
+<table><tr><th>问题</th><th>需要什么</th><th>结论上限</th></tr>
+<tr><td>计算、主机或取数在哪台机器退化？</td><td>同步前进度反复落后，分别核对计算、主机调度或取数跨度，再核对同卡频率、节点 CPU 压力或读盘时延。检查慢点发生在本次依赖之前。</td><td>本地复核候选。共享存储或统一限频仍可能影响多机，旁证不能单独证明硬件损坏。</td></tr>
+<tr><td>同机多卡或跨组多机？</td><td>每个候选独立满足上一行，按事故时节点 UID 去重，核实全体覆盖。</td><td>多个候选。预算截断或成员缺失要标明范围不完整。并列分支上的独立异常分别保留。</td></tr>
+<tr><td>谁最后交出输入？</td><td>同次集合通信、完整成员、每人最后写入时刻。最晚者下界高于其余人上界才算唯一最晚。</td><td>只确认迟到者。若自身阶段正常，沿已验证的上游依赖继续查。缺边时停在组。</td></tr>
+<tr><td>是否发生共享通信退化？</td><td>同操作、字节量及健康基准，结合输入偏斜和已有传输摘要。只有完成 E 和完整输入时，可算就绪后尾段。</td><td>最多指向通信域。尾段含排队。要收窄到端点还需路径映射及独立端口异常，排除共享路径影响。</td></tr>
+<tr><td>消费者是否被通信挡住？</td><td>真实需求 N、完成 E、同域时钟和单一依赖，阻塞为 max(0,E−N)。要量实际等待跨度再取放行 L。</td><td>确认这条依赖上的阻塞。L−N 还含放行延迟，无法据此选故障节点。</td></tr>
+<tr><td>离线扩展 · 恢复节点能否缩短 Step？</td><td>已验证的串行必经段且无重叠时可直接传播缩短量。有重叠时需各汇合处的领先量或可信界，并验证后续耗时稳定。</td><td>条件收益。缺竞争分支时下界通常为零。单独收益为零也可能存在并列故障。</td></tr></table>
+<h2>删掉通信摘要后，哪些结论还能保留？</h2>
+<p>1024 Rank 合成回放。每例保留更新耗时、同步前进度、阶段、负载、绑定及监控。此表仅验证按进度筛查后查询阶段明细的路径。已有阶段事件可直接进入窗口时，见<a href="../../../archive/2026-12-26/step-trace-research/local-phases.html">独立回放结果</a>。删除 operations 会同时去掉组内就绪和传输摘要。同步前进度仍单独存在，不能把它视作已采到的真实设备时间。</p>
+<table><tr><th>场景</th><th>去掉通信摘要</th><th>再去掉同步前进度</th></tr>
+<tr><td>计算、主机、取数、同机双卡</td><td>各 1 台复核候选</td><td>无候选</td></tr>
+<tr><td>同组双机、跨组三机</td><td>分别 2 台、3 台</td><td>无候选</td></tr>
+<tr><td>TP、CP 迟到</td><td>各 1 台，失去等待者清单</td><td>无候选</td></tr>
+<tr><td>共享传输退化</td><td>由共享域降为无法判断</td><td>无需继续删项</td></tr></table>
+<p>前八例各用五组固定输入，最后一例用种子 17。生成器同时注入进度、阶段及旁证变化，更新随最慢进度变化。TP、CP 案例不能覆盖真实多级传播。表中结果只说明现有代码在这些输入下的行为。</p>
+<h2>相同的慢步和候选节点，修复收益可以相差 20 ms</h2>
+<p>R138 计算 80 ms，健康值 60 ms，比 R10 晚 20 ms 交出输入。更新总长始终为 130 ms。点击切换唯一变化的时间点，其他观测保持相同。</p>
+<figure>
+<div id="choices"><button aria-pressed="true">基准</button><button>对端开始 D</button><button>消费需求 N</button><button>TP 竞争 Q</button><button>最终竞争 P</button></div>
+原始更新　<i style="width:65%;background:#718399"></i> 130 ms<br>
+修复之后　<i id="bar" style="width:55%"></i> <span id="end">110 ms</span>
+<figcaption id="why" aria-live="polite">基准收益 20 ms。各汇合都有足够余量。</figcaption></figure>
+<script>
+const details=['基准收益 20 ms。各汇合都有足够余量。','D 从 80 到 100，另一端同时才开始，通信无法提前。','N 从 78 到 105，原本就无需等待通信。','Q 从 100 到 120，另一个 TP 成员挡住后续进度。','P 从 90 到 130，另一条分支同时完成。']
+const buttons=document.querySelectorAll('button')
+buttons.forEach((b,i)=>b.onclick=()=>{
+buttons.forEach(c=>c.setAttribute('aria-pressed',String(c===b)))
+document.querySelector('#bar').style.width=i?'65%':'55%'
+document.querySelector('#end').textContent=i?'130 ms':'110 ms'
+document.querySelector('#why').textContent=details[i]+(i?' 单独恢复收益为零。':'')
+})
+</script>
+<p>单链、固定后续耗时、完整汇合的示例中，收益等于计算增量与 S−D、E−N、T−Q、F−P 的最小值，负值按零处理。基准分别是 20、20、27、20、40 ms。任一差值降到零，收益即为零。另取 N=95，单改 E 从 105 到 101，收益从 10 降到 6 ms。</p>
+<p>因此若已有可信的汇合余量，计算这项收益可省去单独的 L。当前完整时间线校验仍要求 L 来核对放行剩余间隔。该简式不能套到动态调度、多源重叠或依赖未知的现场。</p>
+<h2>下一步先查已有数据</h2>
+<ol><li>只读框架日志和平台清单，逐成功更新核对任务代次、更新号、Rank、节点 UID、角色和工作量。按拓扑变更更新绑定，按事故窗口关联已有监控，保持原频率。</li>
+<li>重点查同步前进度。每个目标更新每 Rank 至多一个同口径摘要，核实起止点、时间域、缺失成员、到达延迟和是否夹带等待。只有全局日志时停在慢步告警。阶段明细优先按候选窗口读取。</li>
+<li>只有影响定界的缺口才进入隔离实验。新增探针默认关闭。比较同负载开关窗口的更新 P99、吞吐、内存、输出量与缺样。每百步一次的试验频率可能完全错过连续三个慢步，不能承担告警或默认验收。</li></ol>
+<p>复现命令 <code>python3 -m pytest -q modules/step_trace/tests/test_minimum_evidence.py</code>。本页未修改生产判定或授权驱逐。</p></html>

@@ -1,0 +1,46 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>夜莺 9.4 巡检运行指南</title><style>body{font:17px/1.7 system-ui;max-width:1050px;margin:auto;padding:4vw;background:#f6f9fc;color:#18344a}h1,h2{line-height:1.35}h1{font-size:clamp(25px,4vw,42px)}a{color:#005e84;text-decoration-thickness:1px;text-underline-offset:.18em}nav a{margin-right:16px}aside,pre{background:#13374e;color:white;padding:20px;border-radius:12px;overflow:auto}section{margin:1em 0;background:white;border:1px solid #d2e0eb;border-radius:10px;padding:1em;overflow:auto}li{margin-bottom:.42em}small{color:#4f6978}code{overflow-wrap:anywhere}th,td{text-align:left;vertical-align:top;padding:10px;border-bottom:1px solid #d2e0eb}th{background:#e1eef2}table{border-collapse:collapse;width:100%}p,li,td{overflow-wrap:anywhere}</style>
+<style>pre{white-space:pre-wrap;overflow-wrap:anywhere}summary{cursor:pointer}section{scroll-margin:1em}h2{font-size:1.35em}aside a{color:white}details{padding:.8em}</style><nav><a href="index.html">巡检首页</a><a href="research-status.html#delivery">进展</a><a href="joint-example.html">综合诊断报告</a><a href="../examples/workflow-registry.json">登记样例</a></nav>
+<h1>夜莺 9.4 巡检运行指南</h1><small>2026-12-29　仅手动启动 · 夜莺智能体</small>
+<aside>示例训练任务有两台主机出现网络信号。只有 node-b 的设备匹配目标作业尝试，另一个信号发生在已经移出的设备。保留两条集群事实和共享域线索，训练影响仍需核实。<a href="../../../archive/2026-12-26/inspection-examples/workflow-example.html">打开完整报告</a></aside>
+<section><h2>1　如何启动</h2>
+<pre>夜莺 → Nightingale AI → 新建会话
+  ├─ 10 分钟巡检 → 最近 10 分钟
+  └─ 15 分钟巡检 → 最近 15 分钟
+         ↓
+原生对话发送指令 → training-inspection → start_cluster_inspection → 模拟任务 ID
+  → 状态自动更新 → 完成后自动解读</pre>
+<p>打开 <a href="http://127.0.0.1:17086/nightingale-ai">Nightingale AI</a>。若进入上一次对话，先点击「新建会话」。原有三张欢迎卡下方新增两张巡检卡，点击一张即可发送，无需再按回车。仅打开页面不会提交。需要可用的模型及工具服务。</p>
+<p>两张卡固定为 synthetic-a3-1024，使用 a3-inspection 计划，模拟作业 sim-training 覆盖 4 个 256 卡超节点。服务端以收到工具调用的时刻为截止时间，按 last_minutes 回看 10 或 15 分钟。没有该模拟计划、集群不符或来源非 synthetic 时停止。客户环境不可将演示卡当作生产入口。</p>
+<p>卡片提交后请保持当前会话，状态栏显示任务 ID、已处理批次和缺口批次。所有批次处理完后仍需汇总，等待模型自动返回报告。批次缺口为零不代表日志历史完整。停止对话不会停止已提交的巡检。若跟踪超时或中断，可发送“按任务 ID 查询刚才的结果，不要重跑”。再次点击卡片会发起新的手动请求。</p>
+<h3>调整跟踪间隔</h3><p>在夜莺服务使用的 Compose 环境文件中配置下列变量。默认 10 秒，允许 1 至 120 的整数，配置非法时拒绝提交卡片。调整后重建 nightingale 容器使环境生效，建议选择没有活动对话的时段。跟踪不会自动发起巡检，也不会改变 10 或 15 分钟的数据窗口。</p>
+<pre>SRE_INSPECTION_POLL_SECONDS=10</pre><p>间隔从上次状态查询返回后起算，实际页面刷新还受请求耗时和浏览器刷新影响。跟踪最长 270 秒，并受对话剩余时间限制。此设置仅用于两张模拟卡的工具跟踪，按作业调查等普通工具不变。</p>
+<p>自然语言例子为“巡检 sim-training 最近 15 分钟”。list_inspection_plans 只读返回当前账号的登记、有效期与服务器时间。动态巡检调用 start_cluster_inspection(plan_id,start_ms,end_ms)，时间为 Unix 毫秒。按作业名称使用 investigate_training_job，重名时先列出候选。</p>
+<p>已有任务优先用 get_inspection_brief 查范围、异常与覆盖，按需读取原始记录。查看<a href="agent-evidence.html">证据与补查边界</a>。</p>
+<p>使用 list_cluster_inspections 查看当前用户最近的任务，支持 plan_id 和 offset。get_inspection_status 查进度，get_inspection_summary 查结构化摘要及下载路径，get_inspection_diagnosis 查补证结果，get_inspection_evidence 点查引用。沿用已登录用户下载 HTML 的方式。未启用 workflow 的固定计划保留原来的启动与报告接口。</p></section>
+<section><h2>2　管理员配置</h2>
+<p>沿用<a href="inventory.html">资产与预算</a>、<a href="site-adaptation.html">现场映射</a>和<a href="history.html">作业历史</a>。在注册项中增加 workflow，启用前先做本地预检。使用新的输出路径。</p>
+<pre>python3 -B -m modules.cluster_inspection.src.preflight   modules/cluster_inspection/examples/workflow-registry.json training workload-demo omissions.jsonl</pre>
+<table><tr><th>字段</th><th>约束</th></tr>
+<tr><td>datasource</td><td>夜莺代理计划在 nightingale 中直接填写 prom 和 es 两个 ID，省略 workflow.datasource，见<a href="datasource-plan.html">夜莺统一接入</a>。仅旧直连计划的 TRAINING 使用 SRE_INSPECTION_TRAINING_PROM_URL、SRE_INSPECTION_TRAINING_ES_URL 和对应 TOKEN。无凭据组端点时不回退到默认地址。其他组需向工具容器注入对应变量。现有直连服务凭据需由管理员核实与夜莺授权一致。</td></tr>
+<tr><td>job_name</td><td>仅用于有 workload 的作业登记。按已有有效期裁剪时间和成员分段。不能从当前同名 Pod 推定过去的尝试。</td></tr>
+<tr><td>历史自动化字段</td><td>现场无需配置 automation_user、rule_id 或 interval_seconds，不注册告警回调或定时器。</td></tr>
+<tr><td>window_seconds、valid_from_ms、valid_to_ms</td><td>回看时长 1 至 3,600 秒。仅在明确确认库存稳定时给集群计划设置滚动有效期。绑定作业、基线或专项引用的计划不可延长有效期。资产变更须重新登记。</td></tr>
+<tr><td>max_steps、token_budget、model_selector</td><td>最多 12 步。默认规则模式按输入字节保守计入补证预算，零预算保留已有调查结果。模型选择默认关闭，仅在已批准的模型服务与用量返回格式验证后启用。</td></tr></table>
+<p>部署参考<a href="../../../deploy/env.example">环境模板</a>和<a href="../../../deploy/compose.yaml">Compose</a>。启用时指定登记文件，按租户独立部署工具实例、数据库、令牌及只读数据源。SRE_INSPECTION_TENANT 用于隔离存储，不能替代租户身份认证。一个状态库仅允许一个服务进程。工具用户名由夜莺桥传递，服务令牌和内部网络必须隔离。</p>
+<p>加载巡检登记时，作业上下文、K8s 事件、专项提交与回查要求有对应 workflow 的作业名、Job UID 和当前用户。仅有旧固定计划的部署在升级前需补齐作业授权。配置变化后重新读取授权，新版本不自动继承旧报告访问权。拒绝或允许记录在 inspection_audit 表。专项长报告返回 report_truncated。仍只允许已核实的失败 Pod 触发专项，不将作业级诊断下推到单卡。</p></section>
+<section><h2>3　补证和停止</h2>
+<p>程序先生成集群证据，然后根据缺口选择作业匹配事件、共享域、日志和基线记录。若 ES 查询不完整且有获准的设备线索，可在原窗口内对同一节点追加一次前后 5 秒的日志查询，受原 ES 配额约束。只记录新引用，不将原先不完整的覆盖提升为完整。当前按首条代表性证据补查，完整数据仍在附件中。</p>
+<p>可选模型接口由 SRE_INSPECTION_MODEL_URL、SRE_INSPECTION_MODEL 和 SRE_INSPECTION_MODEL_TOKEN 提供。只接受 HTTPS 或本地回环，使用兼容聊天补全的 JSON 接口，读取 choices[0].message.content 及 usage.total_tokens。只发送聚合计数与可选动作，不发送日志正文、用户描述或凭据。模型仅能选已列出的动作或 stop，不能指定查询地址及结论。调用前按字节和固定余量预留，调用后按返回用量结算。供应商的额外计费和单次超额不能靠预留完全消除。</p>
+<p>时间、轮数、补证预算或数据源配额用尽，找不到新增证据，模型停止或响应无效时，保留此前的证据，给出停止原因。任务时限从入库前开始计，覆盖排队和数据请求。过期不继续取数，已有证据的整理和持久化可能晚于截止时刻。两个独立调查可并行，活动上限 8。进程重启后，仍获授权的未完成任务按原窗口和剩余时间重新执行，不重复累加旧明细。中断前已发出的外部只读请求可能重复。</p>
+<p>报告保留症状、分配匹配、候选线索、反证、证据引用、复核建议及未决范围。未结合实际训练耗时证明影响时始终保留未决，不自动修改生产系统。</p></section>
+<section id="cost"><h2>4　端到端成本及验证</h2>
+<table><tr><th>目标 / 有信号节点</th><th>轮数</th><th>累计 token</th><th>峰值 token</th></tr>
+<tr><td>1,024 / 2</td><td>7</td><td>30,670</td><td>5,880</td></tr>
+<tr><td>8,192 / 0</td><td>6</td><td>24,844</td><td>5,441</td></tr>
+<tr><td>8,192 / 2</td><td>7</td><td>30,661</td><td>5,878</td></tr>
+<tr><td>8,192 / 1,024</td><td>7</td><td>31,994</td><td>6,323</td></tr></table>
+<p>按人工入口、一次状态查询、摘要、诊断及至多一次事件点查估算。o200k_base，初始 2,000，Skill 1,730，每次指令 60，回答 400。采用规则补证，未计可选模型费用。工作流的补证预算不控制夜莺外层对话的总账单。工具定义、重复轮询、模型与会话历史会改变结果。</p>
+<pre>python3 -B -m modules.cluster_inspection.lab.service_budget --workflow
+python3 -B -m pytest -q -p no:cacheprovider modules/cluster_inspection/tests/test_workflow.py</pre>
+<p><a href="../src/workflow.py">入口与窗口</a> · <a href="../src/service.py">任务执行</a> · <a href="../src/investigation.py">补证决策</a> · <a href="../tests/test_workflow.py">回归用例</a>。本地回环验证使用合成数据、模拟 HTTP 模型与数据库状态恢复。夜莺 9.4 路由安装验证和 Go 工具接口隔离测试通过。本地源码压缩包不完整，未构建完整夜莺服务。现场告警投递、历史授权、真实模型、生产负载和人工对照耗时仍待验证。</p></section></html>

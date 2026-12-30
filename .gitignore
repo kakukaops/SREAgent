@@ -4,3 +4,9 @@ __pycache__/
 
 /docs/customer/*.html
 /docs/customer/*.pptx
+
+# Isolated Compose demo build and acceptance workspaces
+/output/demo-build/
+
+# Local release archives, exported images and extracted deployment bundles
+/output/releases/

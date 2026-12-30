@@ -1,0 +1,740 @@
+{
+  "tag": "v26.2.0",
+  "tree": "6cb6683c8b73d1c26341bb81a2c1cefe12a855ca",
+  "files": {
+    "faultCode.json": {
+      "path": "component/ascend-device-plugin/build/faultCode.json",
+      "blob": "96be8a29c816782cdb257859a7fd990e03be4780",
+      "sha256": "d577dec7592977718381b23d6da83f6229dd3b56ff1595445fc55eba85775b2f"
+    },
+    "net_diag_job.py": {
+      "path": "component/ascend-faultdiag/src/ascend_fd/pkg/diag/network_congestion/net_diag_job.py",
+      "blob": "b3e3789dcc4b5ec12eb0168f050cd32cb18c0f2b",
+      "sha256": "d5e472d80ea89aa44efe6795f51c3e9fdc6afa838aef2f1fe64d3b280aedc148"
+    },
+    "node_diag_job.py": {
+      "path": "component/ascend-faultdiag/src/ascend_fd/pkg/diag/node_anomaly/node_diag_job.py",
+      "blob": "1b1280e0121e133486344c6ea2c162ed24554220",
+      "sha256": "75bf45717305a0e84622e0357240dac692d1d498f44d55eadabae18d2a5f86ca"
+    },
+    "na_detection.py": {
+      "path": "component/ascend-faultdiag/src/ascend_fd/pkg/diag/node_anomaly/npu_anomaly/na_detection.py",
+      "blob": "c30269ce0c5b1eab2346f25f377b7233ffea39e2",
+      "sha256": "32baa35470ab1bd64b7c85ae2591831592aeb1b61a8f6ca673ec5b5cbb73d974"
+    },
+    "node_parse_job.py": {
+      "path": "component/ascend-faultdiag/src/ascend_fd/pkg/parse/node_anomaly/node_parse_job.py",
+      "blob": "33f4a1c3b79439dcfb5c6cfc7c150c38d6b1508d",
+      "sha256": "d1cfb01952339f49e40e792f910cc84b9a347fa9a5a2cea4ec292b26a71787d0"
+    },
+    "fault_code.py": {
+      "path": "component/ascend-faultdiag/src/ascend_fd/utils/fault_code.py",
+      "blob": "12643082cb1b184b7e04190af849fd1ee6cef3a6",
+      "sha256": "20da0ad3d1def83a604200f57f4bd3343437897c6898d64da0669b102c725082"
+    },
+    "host_analyzer.py": {
+      "path": "component/ascend-faultdiag/toolkit_src/ascend_fd_tk/core/fault_analyzer/host/host_analyzer.py",
+      "blob": "b62a5b221c337e526c26cb719d96fc1e6029619c",
+      "sha256": "82b1ead55845512ba95b2e5e5a366113c91bbbec3d85d6a907b959bc847baf8f"
+    },
+    "host_op_status_analyzer.py": {
+      "path": "component/ascend-faultdiag/toolkit_src/ascend_fd_tk/core/fault_analyzer/host/host_op_status_analyzer.py",
+      "blob": "0db0e4f7982fa19d8a75ffd9ca94ab6e417cc0e1",
+      "sha256": "5f212ecc18dc5694d0186e6ea59155d87e72604ad2d08491f5a765c7344f58f1"
+    },
+    "roce_port_analyzer.py": {
+      "path": "component/ascend-faultdiag/toolkit_src/ascend_fd_tk/core/fault_analyzer/host/roce_port_analyzer.py",
+      "blob": "c485d3340ce4e7d4102c3b2e375830e35d2fcd94",
+      "sha256": "852eb2d48845983b841a065793abba0082ef6daf0cb817ea1fac6f2e8b265811"
+    },
+    "bit_err_rate_analyzer.py": {
+      "path": "component/ascend-faultdiag/toolkit_src/ascend_fd_tk/core/fault_analyzer/switch/bit_err_rate_analyzer.py",
+      "blob": "0f6c42120a24bc3b0572b41f1c5c00b4634bd30f",
+      "sha256": "68da706470b51e12c93f42f518119a2dc4c03dfd8888008c5814e7c6088758c5"
+    },
+    "crc_err_rising_alarm_analyzer.py": {
+      "path": "component/ascend-faultdiag/toolkit_src/ascend_fd_tk/core/fault_analyzer/switch/crc_err_rising_alarm_analyzer.py",
+      "blob": "b6b4bc1900d89cf7728ec5cdb61a210443e17898",
+      "sha256": "9ddc057c564264d0e0971e75831167f9d92fb08ea8e12f3d99c2a1f7cc3c4970"
+    },
+    "check_ber.py": {
+      "path": "component/ascend-faultdiag/toolkit_src/ascend_fd_tk/core/inspection/check_items/check_ber.py",
+      "blob": "88709e58d0a1563dfdd2455015b0d019d4a10dd9",
+      "sha256": "e94350f8c2d5962491668b2fa9ddb179926ae1a71a38bd6fa9f248e931b97349"
+    },
+    "check_link_stat.py": {
+      "path": "component/ascend-faultdiag/toolkit_src/ascend_fd_tk/core/inspection/check_items/check_link_stat.py",
+      "blob": "6fbd86e93b329a26d5ca4b5d451b18b664e6051d",
+      "sha256": "fe51d0226ba550766b7f8fd03ae6d7e39c6663c8e7c384082eaf8982c4bbaca5"
+    },
+    "check_optical_module.py": {
+      "path": "component/ascend-faultdiag/toolkit_src/ascend_fd_tk/core/inspection/check_items/check_optical_module.py",
+      "blob": "60e0bf5562695b37727e689014927299561641aa",
+      "sha256": "9732b83bfffab309d7a45e8efd3de39857216f9dcb6145fb2e1b331939418c19"
+    },
+    "constants.py": {
+      "path": "component/ascend-faultdiag/toolkit_src/ascend_fd_tk/core/common/constants.py",
+      "blob": "920d36ff80c12c154f2d3f9102cc231d7cac2746",
+      "sha256": "2764ee78bc2db41967a4916b6ff2cb22694428c365a9ddbc0c98572741f9ace2"
+    },
+    "threshold_config.py": {
+      "path": "component/ascend-faultdiag/toolkit_src/ascend_fd_tk/core/config/threshold_config.py",
+      "blob": "9c4287d743db08ef900313b934ee5802bcd1c253",
+      "sha256": "6e5b7981871ddc0b071cc15d53596766ec2961cff6129af3f6d57b48e95b0a87"
+    },
+    "threshold_loader.py": {
+      "path": "component/ascend-faultdiag/toolkit_src/ascend_fd_tk/core/config/threshold_loader.py",
+      "blob": "e6940c0a81c3307c783a15ee028cc7e95ae44135",
+      "sha256": "8d310a91ba74f1acd7d37bdb03f169f36eb5aab0096af8402489fc94ed28ad4c"
+    },
+    "bmc_err_code_config.py": {
+      "path": "component/ascend-faultdiag/toolkit_src/ascend_fd_tk/core/fault_analyzer/bmc/bmc_err_code_config.py",
+      "blob": "d4139ab8a4998776bdb74145290f6cd615252e5a",
+      "sha256": "fd2fbcf8540d85f098717141c088114bec1b9452d880ce82725f78511588a306"
+    },
+    "base.py": {
+      "path": "component/ascend-faultdiag/toolkit_src/ascend_fd_tk/core/inspection/config/base.py",
+      "blob": "dc773f724fac2f52d69b5130ebae37b89a32c42b",
+      "sha256": "36b790f2a9435a269a5845182443528157d56027ef51d3da00010f90e947f5dc"
+    },
+    "default_inspect_config.py": {
+      "path": "component/ascend-faultdiag/toolkit_src/ascend_fd_tk/core/inspection/config/default_inspect_config.py",
+      "blob": "705e1e935496c8f6cfe9f06055f7067f4eeb8b39",
+      "sha256": "8e34325d53f81b2b00b0d63cbcc7a56889858a9f9e505acaf4219092d4b54d14"
+    },
+    "optical_module.py": {
+      "path": "component/ascend-faultdiag/toolkit_src/ascend_fd_tk/core/model/optical_module.py",
+      "blob": "516ed105b3a33012b070310dc91fbba6b3d12cab",
+      "sha256": "1bde17fa0d38c48746ee25500bf2f7829a2c2ea3174ca0060b06597653749d84"
+    },
+    "threshold.py": {
+      "path": "component/ascend-faultdiag/toolkit_src/ascend_fd_tk/core/model/threshold.py",
+      "blob": "6e750a205142a486b80e83ae87d276206b443eed",
+      "sha256": "b6b4e4af6bdeb8224d233ac98f421e33d8f67bb0dc06d7a406f1de7a50097ed0"
+    },
+    "host.py": {
+      "path": "component/ascend-faultdiag/toolkit_src/ascend_fd_tk/core/model/host.py",
+      "blob": "c99e3fda42e9651e5cfce6e30ba57e6e27b64e86",
+      "sha256": "b45f4a002dae773e952c16cb7ee99637961183a601e640e7d5cd914a52955722"
+    }
+  },
+  "references": {
+    "NPU-Exporter调用的HDK接口.xlsx": "3fa76d0179b484c1ce8217fa0be8eb81e242c906716ebf942dd9257897ce1e5e",
+    "数据信息说明.xlsx": "c81e81c842e4d768a6e8cea82c8bb93ff796ee8ab46818fdcf0c912bd1a5c7d4",
+    "npu-exporter-Prometheus-接口-v26.2.0.md": "20d299acb9cba7aafd5359bda047b3cbf510c78e497cb1b8a21b99fcdce4bb0c"
+  },
+  "npu": {
+    "npu_chip_info_health_status": {
+      "sheet": "DCMI接口",
+      "row": 26,
+      "hdk": "dcmi_get_device_health",
+      "dictionary_row": 25,
+      "doc_line": 246,
+      "a3": true,
+      "unit": ""
+    },
+    "npu_chip_info_error_code": {
+      "sheet": "DCMI接口",
+      "row": 21,
+      "hdk": "dcmi_get_device_errorcode_v2",
+      "dictionary_row": 23,
+      "doc_line": 218,
+      "a3": true,
+      "unit": ""
+    },
+    "npu_chip_info_network_status": {
+      "sheet": "DCMI接口",
+      "row": 33,
+      "hdk": "dcmi_get_device_network_health",
+      "dictionary_row": 22,
+      "doc_line": 348,
+      "a3": true,
+      "unit": ""
+    },
+    "npu_chip_info_hbm_ecc_enable_flag": {
+      "sheet": "DCMI接口",
+      "row": 54,
+      "hdk": "dcmi_get_device_ecc_info",
+      "dictionary_row": 52,
+      "doc_line": 781,
+      "a3": true,
+      "unit": ""
+    },
+    "npu_chip_info_process_info_num": {
+      "sheet": "DCMI接口",
+      "row": 36,
+      "hdk": "dcmi_get_device_resource_info",
+      "dictionary_row": 30,
+      "doc_line": 285,
+      "a3": true,
+      "unit": "个"
+    },
+    "npu_chip_info_aicore_current_freq": {
+      "sheet": "DCMI接口",
+      "row": 22,
+      "hdk": "dcmi_get_device_frequency",
+      "dictionary_row": 35,
+      "doc_line": 322,
+      "a3": true,
+      "unit": "MHz"
+    },
+    "npu_chip_info_utilization": {
+      "sheet": "DCMI接口",
+      "row": 14,
+      "hdk": "dcmi_get_device_utilization_rate",
+      "dictionary_row": 38,
+      "doc_line": 420,
+      "a3": true,
+      "unit": "%"
+    },
+    "npu_chip_info_cube_utilization": {
+      "sheet": "DCMI接口",
+      "row": 18,
+      "hdk": "dcmi_get_device_multi_utilization_rate\ndcmi_get_device_multi_utilization_rate_period",
+      "dictionary_row": 40,
+      "doc_line": 423,
+      "a3": true,
+      "unit": "%"
+    },
+    "npu_chip_info_vector_utilization": {
+      "sheet": "DCMI接口",
+      "row": 16,
+      "hdk": "dcmi_get_device_utilization_rate",
+      "dictionary_row": 42,
+      "doc_line": 422,
+      "a3": true,
+      "unit": "%"
+    },
+    "npu_chip_info_overall_utilization": {
+      "sheet": "DCMI接口",
+      "row": 12,
+      "hdk": "dcmi_get_device_utilization_rate",
+      "dictionary_row": 41,
+      "doc_line": 424,
+      "a3": true,
+      "unit": "%"
+    },
+    "npu_chip_info_temperature": {
+      "sheet": "DCMI接口",
+      "row": 34,
+      "hdk": "dcmi_get_device_temperature",
+      "dictionary_row": 27,
+      "doc_line": 259,
+      "a3": true,
+      "unit": "摄氏度（℃）"
+    },
+    "npu_chip_info_power": {
+      "sheet": "DCMI接口",
+      "row": 25,
+      "hdk": "dcmi_get_device_power_info",
+      "dictionary_row": 26,
+      "doc_line": 309,
+      "a3": true,
+      "unit": "瓦特（W）"
+    },
+    "npu_chip_info_voltage": {
+      "sheet": "DCMI接口",
+      "row": 24,
+      "hdk": "dcmi_get_device_voltage",
+      "dictionary_row": 31,
+      "doc_line": 206,
+      "a3": true,
+      "unit": "伏特（V）"
+    },
+    "npu_chip_info_hbm_total_memory": {
+      "sheet": "DCMI接口",
+      "row": 59,
+      "hdk": "dcmi_get_device_hbm_info",
+      "dictionary_row": 51,
+      "doc_line": 768,
+      "a3": true,
+      "unit": "MB"
+    },
+    "npu_chip_info_hbm_used_memory": {
+      "sheet": "DCMI接口",
+      "row": 58,
+      "hdk": "dcmi_get_device_hbm_info",
+      "dictionary_row": 50,
+      "doc_line": 743,
+      "a3": true,
+      "unit": "MB"
+    },
+    "npu_chip_info_hbm_utilization": {
+      "sheet": "DCMI接口",
+      "row": 50,
+      "hdk": "dcmi_get_device_utilization_rate",
+      "dictionary_row": 102,
+      "doc_line": 863,
+      "a3": true,
+      "unit": "%"
+    },
+    "npu_chip_info_hbm_bandwidth_utilization": {
+      "sheet": "DCMI接口",
+      "row": 61,
+      "hdk": "dcmi_get_device_hbm_info",
+      "dictionary_row": 104,
+      "doc_line": 885,
+      "a3": true,
+      "unit": "%"
+    },
+    "npu_chip_info_hbm_temperature": {
+      "sheet": "DCMI接口",
+      "row": 60,
+      "hdk": "dcmi_get_device_hbm_info",
+      "dictionary_row": 103,
+      "doc_line": 874,
+      "a3": true,
+      "unit": "℃"
+    },
+    "npu_chip_info_hbm_ecc_total_single_bit_error_cnt": {
+      "sheet": "DCMI接口",
+      "row": 56,
+      "hdk": "dcmi_get_device_ecc_info",
+      "dictionary_row": 55,
+      "doc_line": 817,
+      "a3": true,
+      "unit": ""
+    },
+    "npu_chip_info_hbm_ecc_total_double_bit_error_cnt": {
+      "sheet": "DCMI接口",
+      "row": 57,
+      "hdk": "dcmi_get_device_ecc_info",
+      "dictionary_row": 56,
+      "doc_line": 830,
+      "a3": true,
+      "unit": ""
+    },
+    "npu_chip_info_hbm_ecc_single_bit_error_cnt": {
+      "sheet": "DCMI接口",
+      "row": 53,
+      "hdk": "dcmi_get_device_ecc_info",
+      "dictionary_row": 53,
+      "doc_line": 793,
+      "a3": true,
+      "unit": ""
+    },
+    "npu_chip_info_hbm_ecc_double_bit_error_cnt": {
+      "sheet": "DCMI接口",
+      "row": 55,
+      "hdk": "dcmi_get_device_ecc_info",
+      "dictionary_row": 54,
+      "doc_line": 805,
+      "a3": true,
+      "unit": ""
+    },
+    "npu_chip_info_hbm_ecc_single_bit_isolated_pages_cnt": {
+      "sheet": "DCMI接口",
+      "row": 51,
+      "hdk": "dcmi_get_device_ecc_info",
+      "dictionary_row": 57,
+      "doc_line": 841,
+      "a3": true,
+      "unit": ""
+    },
+    "npu_chip_info_hbm_ecc_double_bit_isolated_pages_cnt": {
+      "sheet": "DCMI接口",
+      "row": 52,
+      "hdk": "dcmi_get_device_ecc_info",
+      "dictionary_row": 58,
+      "doc_line": 852,
+      "a3": true,
+      "unit": ""
+    },
+    "npu_chip_info_hccs_bandwidth_info_total_rx": {
+      "sheet": "DCMI接口",
+      "row": 7,
+      "hdk": "dcmi_get_hccs_link_bandwidth_info",
+      "dictionary_row": 63,
+      "doc_line": 981,
+      "a3": true,
+      "unit": "GB/S"
+    },
+    "npu_chip_info_hccs_bandwidth_info_total_tx": {
+      "sheet": "DCMI接口",
+      "row": 6,
+      "hdk": "dcmi_get_hccs_link_bandwidth_info",
+      "dictionary_row": 62,
+      "doc_line": 969,
+      "a3": true,
+      "unit": "GB/S"
+    },
+    "npu_chip_info_hccs_statistic_info_crc_err_cnt_X": {
+      "sheet": "DCMI接口",
+      "row": 9,
+      "hdk": "dcmi_get_device_info",
+      "dictionary_row": 66,
+      "doc_line": 946,
+      "a3": true,
+      "unit": ""
+    },
+    "npu_chip_roce_rx_all_pkt_num": {
+      "sheet": "HCCN TOOL接口",
+      "row": 23,
+      "hdk": "hccn_tool [-i %d] -stat -g",
+      "dictionary_row": 81,
+      "doc_line": 1238,
+      "a3": true,
+      "unit": ""
+    },
+    "npu_chip_roce_tx_all_pkt_num": {
+      "sheet": "HCCN TOOL接口",
+      "row": 24,
+      "hdk": "hccn_tool [-i %d] -stat -g",
+      "dictionary_row": 82,
+      "doc_line": 1249,
+      "a3": true,
+      "unit": ""
+    },
+    "npu_chip_roce_rx_err_pkt_num": {
+      "sheet": "HCCN TOOL接口",
+      "row": 25,
+      "hdk": "hccn_tool [-i %d] -stat -g",
+      "dictionary_row": 83,
+      "doc_line": 1260,
+      "a3": true,
+      "unit": ""
+    },
+    "npu_chip_roce_tx_err_pkt_num": {
+      "sheet": "HCCN TOOL接口",
+      "row": 26,
+      "hdk": "hccn_tool [-i %d] -stat -g",
+      "dictionary_row": 84,
+      "doc_line": 1271,
+      "a3": true,
+      "unit": ""
+    },
+    "npu_chip_roce_new_pkt_rty_num": {
+      "sheet": "HCCN TOOL接口",
+      "row": 29,
+      "hdk": "hccn_tool [-i %d] -stat -g",
+      "dictionary_row": 87,
+      "doc_line": 1305,
+      "a3": true,
+      "unit": ""
+    },
+    "npu_chip_roce_rx_cnp_pkt_num": {
+      "sheet": "HCCN TOOL接口",
+      "row": 27,
+      "hdk": "hccn_tool [-i %d] -stat -g",
+      "dictionary_row": 85,
+      "doc_line": 1282,
+      "a3": true,
+      "unit": ""
+    },
+    "npu_chip_roce_tx_cnp_pkt_num": {
+      "sheet": "HCCN TOOL接口",
+      "row": 28,
+      "hdk": "hccn_tool [-i %d] -stat -g",
+      "dictionary_row": 86,
+      "doc_line": 1294,
+      "a3": true,
+      "unit": ""
+    },
+    "npu_chip_mac_rx_pfc_pkt_num": {
+      "sheet": "HCCN TOOL接口",
+      "row": 19,
+      "hdk": "hccn_tool [-i %d] -stat -g",
+      "dictionary_row": 75,
+      "doc_line": 1165,
+      "a3": true,
+      "unit": ""
+    },
+    "npu_chip_info_rx_ecn_num": {
+      "sheet": "HCCN TOOL接口",
+      "row": 15,
+      "hdk": "hccn_tool [-i %d] -stat -g",
+      "dictionary_row": 43,
+      "doc_line": 1361,
+      "a3": true,
+      "unit": ""
+    },
+    "npu_chip_info_rx_fcs_num": {
+      "sheet": "HCCN TOOL接口",
+      "row": 16,
+      "hdk": "hccn_tool [-i %d] -stat -g",
+      "dictionary_row": 44,
+      "doc_line": 1372,
+      "a3": true,
+      "unit": ""
+    },
+    "npu_chip_info_sio_crc_rx_err_cnt": {
+      "sheet": "DCMI接口",
+      "row": 46,
+      "hdk": "dcmi_get_device_info",
+      "dictionary_row": 93,
+      "doc_line": 1421,
+      "a3": true,
+      "unit": ""
+    },
+    "npu_chip_info_sio_crc_tx_err_cnt": {
+      "sheet": "DCMI接口",
+      "row": 45,
+      "hdk": "dcmi_get_device_info",
+      "dictionary_row": 92,
+      "doc_line": 1407,
+      "a3": true,
+      "unit": ""
+    },
+    "npu_chip_optical_state": {
+      "sheet": "HCCN TOOL接口",
+      "row": 36,
+      "hdk": "hccn_tool [-i %d] -optical -g",
+      "dictionary_row": 94,
+      "doc_line": 1456,
+      "a3": true,
+      "unit": ""
+    },
+    "npu_chip_optical_rx_power_X": {
+      "sheet": "HCCN TOOL接口",
+      "row": 38,
+      "hdk": "hccn_tool [-i %d] -optical -g",
+      "dictionary_row": 96,
+      "doc_line": 1484,
+      "a3": true,
+      "unit": "mW"
+    },
+    "npu_chip_optical_tx_power_X": {
+      "sheet": "HCCN TOOL接口",
+      "row": 37,
+      "hdk": "hccn_tool [-i %d] -optical -g",
+      "dictionary_row": 95,
+      "doc_line": 1473,
+      "a3": true,
+      "unit": "mW"
+    },
+    "npu_chip_optical_temp": {
+      "sheet": "HCCN TOOL接口",
+      "row": 40,
+      "hdk": "hccn_tool [-i %d] -optical -g",
+      "dictionary_row": 98,
+      "doc_line": 1506,
+      "a3": true,
+      "unit": "℃"
+    },
+    "npu_chip_optical_vcc": {
+      "sheet": "HCCN TOOL接口",
+      "row": 39,
+      "hdk": "hccn_tool [-i %d] -optical -g",
+      "dictionary_row": 97,
+      "doc_line": 1495,
+      "a3": true,
+      "unit": "mV"
+    },
+    "npu_chip_mac_tx_pfc_pkt_num": {
+      "sheet": "HCCN TOOL接口",
+      "row": 20,
+      "hdk": "hccn_tool [-i %d] -stat -g",
+      "dictionary_row": 76,
+      "doc_line": 1177,
+      "a3": true,
+      "unit": ""
+    },
+    "npu_chip_info_link_status": {
+      "sheet": "HCCN TOOL接口",
+      "row": 11,
+      "hdk": "hccn_tool [-i %d] -link -g",
+      "dictionary_row": 13,
+      "doc_line": 597,
+      "a3": true,
+      "unit": ""
+    },
+    "npu_chip_link_speed": {
+      "sheet": "HCCN TOOL接口",
+      "row": 8,
+      "hdk": "hccn_tool [-i %d] -speed -g",
+      "dictionary_row": 10,
+      "doc_line": 609,
+      "a3": true,
+      "unit": "MB/s"
+    },
+    "npu_chip_link_up_num": {
+      "sheet": "HCCN TOOL接口",
+      "row": 14,
+      "hdk": "hccn_tool [-i %d] -link_stat -g",
+      "dictionary_row": 16,
+      "doc_line": 619,
+      "a3": true,
+      "unit": "次"
+    },
+    "npu_chip_info_bandwidth_rx": {
+      "sheet": "HCCN TOOL接口",
+      "row": 3,
+      "hdk": "hccn_tool [-i %d] -bandwidth -g",
+      "dictionary_row": 4,
+      "doc_line": 507,
+      "a3": true,
+      "unit": "MB/s"
+    },
+    "npu_chip_info_hccs_bandwidth_info_rx_X": {
+      "sheet": "DCMI接口",
+      "row": 5,
+      "hdk": "dcmi_get_hccs_link_bandwidth_info",
+      "dictionary_row": 65,
+      "doc_line": 1004,
+      "a3": true,
+      "unit": "GB/S"
+    },
+    "npu_chip_info_hccs_statistic_info_rx_cnt_X": {
+      "sheet": "DCMI接口",
+      "row": 10,
+      "hdk": "dcmi_get_device_info",
+      "dictionary_row": 60,
+      "doc_line": 934,
+      "a3": true,
+      "unit": ""
+    },
+    "npu_chip_mac_rx_pause_num": {
+      "sheet": "HCCN TOOL接口",
+      "row": 17,
+      "hdk": "hccn_tool [-i %d] -stat -g",
+      "dictionary_row": 73,
+      "doc_line": 1138,
+      "a3": true,
+      "unit": ""
+    },
+    "npu_chip_mac_rx_bad_pkt_num": {
+      "sheet": "HCCN TOOL接口",
+      "row": 21,
+      "hdk": "hccn_tool [-i %d] -stat -g",
+      "dictionary_row": 77,
+      "doc_line": 1188,
+      "a3": true,
+      "unit": ""
+    },
+    "npu_chip_mac_rx_bad_oct_num": {
+      "sheet": "HCCN TOOL接口",
+      "row": 31,
+      "hdk": "hccn_tool [-i %d] -stat -g",
+      "dictionary_row": 80,
+      "doc_line": 1227,
+      "a3": true,
+      "unit": ""
+    },
+    "npu_chip_info_bandwidth_tx": {
+      "sheet": "HCCN TOOL接口",
+      "row": 2,
+      "hdk": "hccn_tool [-i %d] -bandwidth -g",
+      "dictionary_row": 5,
+      "doc_line": 520,
+      "a3": true,
+      "unit": "MB/s"
+    },
+    "npu_chip_info_hccs_bandwidth_info_tx_X": {
+      "sheet": "DCMI接口",
+      "row": 4,
+      "hdk": "dcmi_get_hccs_link_bandwidth_info",
+      "dictionary_row": 64,
+      "doc_line": 992,
+      "a3": true,
+      "unit": "GB/S"
+    },
+    "npu_chip_info_hccs_statistic_info_tx_cnt_X": {
+      "sheet": "DCMI接口",
+      "row": 8,
+      "hdk": "dcmi_get_device_info",
+      "dictionary_row": 59,
+      "doc_line": 920,
+      "a3": true,
+      "unit": ""
+    },
+    "npu_chip_mac_tx_pause_num": {
+      "sheet": "HCCN TOOL接口",
+      "row": 18,
+      "hdk": "hccn_tool [-i %d] -stat -g",
+      "dictionary_row": 74,
+      "doc_line": 1153,
+      "a3": true,
+      "unit": ""
+    },
+    "npu_chip_mac_tx_bad_pkt_num": {
+      "sheet": "HCCN TOOL接口",
+      "row": 22,
+      "hdk": "hccn_tool [-i %d] -stat -g",
+      "dictionary_row": 78,
+      "doc_line": 1201,
+      "a3": true,
+      "unit": ""
+    },
+    "npu_chip_mac_tx_bad_oct_num": {
+      "sheet": "HCCN TOOL接口",
+      "row": 30,
+      "hdk": "hccn_tool [-i %d] -stat -g",
+      "dictionary_row": 79,
+      "doc_line": 1214,
+      "a3": true,
+      "unit": ""
+    },
+    "npu_chip_roce_out_of_order_num": {
+      "sheet": "HCCN TOOL接口",
+      "row": 33,
+      "hdk": "hccn_tool [-i %d] -stat -g",
+      "dictionary_row": 89,
+      "doc_line": 1328,
+      "a3": true,
+      "unit": ""
+    },
+    "npu_chip_roce_verification_err_num": {
+      "sheet": "HCCN TOOL接口",
+      "row": 34,
+      "hdk": "hccn_tool [-i %d] -stat -g",
+      "dictionary_row": 90,
+      "doc_line": 1339,
+      "a3": true,
+      "unit": ""
+    },
+    "npu_chip_roce_qp_status_err_num": {
+      "sheet": "HCCN TOOL接口",
+      "row": 35,
+      "hdk": "hccn_tool [-i %d] -stat -g",
+      "dictionary_row": 91,
+      "doc_line": 1350,
+      "a3": true,
+      "unit": ""
+    },
+    "machine_npu_nums": {
+      "sheet": "DCMI接口",
+      "row": 28,
+      "hdk": "dcmi_get_card_list\ndcmi_get_device_num_in_card",
+      "dictionary_row": 17,
+      "doc_line": 157,
+      "a3": true,
+      "unit": "个"
+    },
+    "machine_healthy_npu_nums": {
+      "sheet": "DCMI接口",
+      "row": 29,
+      "hdk": "dcmi_get_device_health\ndcmiv2_get_device_health",
+      "dictionary_row": 18,
+      "doc_line": 173,
+      "a3": true,
+      "unit": "个"
+    },
+    "machine_card_nums": {
+      "sheet": "DCMI接口",
+      "row": 32,
+      "hdk": "dcmi_get_card_list",
+      "dictionary_row": 21,
+      "doc_line": 144,
+      "a3": true,
+      "unit": "个"
+    },
+    "machine_unhealthy_npu_nums": {
+      "sheet": "DCMI接口",
+      "row": 30,
+      "hdk": "dcmi_get_device_health\ndcmiv2_get_device_health",
+      "dictionary_row": 19,
+      "doc_line": 184,
+      "a3": true,
+      "unit": "个"
+    },
+    "machine_unknown_npu_nums": {
+      "sheet": "DCMI接口",
+      "row": 31,
+      "hdk": "dcmi_get_device_health\ndcmiv2_get_device_health",
+      "dictionary_row": 20,
+      "doc_line": 195,
+      "a3": true,
+      "unit": "个"
+    }
+  }
+}

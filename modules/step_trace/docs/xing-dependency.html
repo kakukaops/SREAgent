@@ -1,0 +1,29 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Xing4.1｜从 R10 追到 R138</title>
+<style>body{max-width:850px;margin:4% auto;padding:0 5%;font:17px/1.75 system-ui;color:#183248}h2,b,a{color:#006c67}th,td{padding:9px;border-bottom:1px solid #cdd;text-align:left}table{width:100%}pre,aside{padding:16px;overflow:auto;background:#edf6f5}strong{color:#923b16}</style>
+<nav aria-label="诊断文档" style="display:flex;flex-wrap:wrap;gap:6px 20px;margin-bottom:18px;font-size:15px"><a href="xing.html">六阶段诊断目录</a><a href="xing-macro.html">上一篇 · 筛查异常组</a><a href="xing-physical.html">下一篇 · 核对物理设备</a></nav>
+<h1>R10 晚了 20 ms，先查谁？</h1>
+<aside>1024 卡候选网格上的局部合成回放。第 6、7 步均指向 <b>R138 的计算阶段</b>。R10 的本地计算不变，新增等待恰好覆盖这段延迟。仍需独立证据确认计算变慢的原因。</aside>
+<h2>沿着一次反向依赖读时间线</h2>
+<p>示例约定 R10 的 TP 操作依赖分片组 AllGather 的输出。该边由样例明确指定。真实训练必须从执行记录确认，不能从组交集推定。时间均为同一步已对齐的毫秒值。</p>
+<table><tr><th>事件</th><th>健康中位数</th><th>第 6 步</th></tr>
+<tr><td>R10 需要上游结果</td><td>78</td><td>78</td></tr>
+<tr><td>R10 分片输入就绪</td><td>80</td><td>80</td></tr>
+<tr><td>R138 分片输入就绪</td><td>80</td><td><strong>100</strong></td></tr>
+<tr><td>R10 拿到分片组结果并解除等待</td><td>85</td><td>105</td></tr>
+<tr><td>R10 下游 TP 输入就绪</td><td>100</td><td>120</td></tr></table>
+<p>R10 从需要结果到上游完成的时长由 7 增至 27。最后一个输入就绪到本地结果完成均为 5。R138 的计算由 60 增至 80，上游等待没有增加。三处 20 ms 反映同一段延迟，不能累加。最后输入之后的区间包含调度和传输等活动，无法单独判定网络故障。</p>
+<h2>如何沿 Step 回查</h2>
+<p>取数 → 前向（参数聚合、注意力、专家分发与合并）→ 反向（重算、梯度分散归约、跨副本归约）→ 优化器更新。此顺序仅作阶段索引，流间可能重叠。由<a href="xing-macro.html">宏观候选</a>进入具体操作，只沿同一步的唯一阻塞前驱回查。跨微批仅支持<a href="trace-feasibility.html#bucket">显式关联的 AllGather 预取</a>。当前程序处理已记录的集合通信依赖，不重建整个 Step 的关键路径。</p>
+<table><tr><th>证据</th><th>最少字段及来源</th></tr>
+<tr><td>操作身份</td><td>沿用宏观窗口、拓扑版本和工作量。每个窗口增加唯一 id。由执行记录标明 producer_id 和 single_dependency。</td></tr>
+<tr><td>消费者</td><td>设备侧 need_ms、release_ms、ready_ms 和 upstream_wait_ms。缺失等待证据就停止。</td></tr>
+<tr><td>生产组</td><td>所有成员的 ready_ms、对应消费者所在 Rank 的 end_ms，以及各行已对齐的 clock_id、误差上界 error_ms。仅有本地相对进度不能跨卡排序。</td></tr>
+<tr><td>阶段</td><td>复用 compute_ms、data_block_ms、comm_ms 等阶段记录。只有单一阶段持续可疑时才优先复核。未观测阶段仍未知。</td></tr></table>
+<p>默认至少 5 个同负载健康步及 2 个异常步。逐步输出路径。阻塞增量扣除保守误差后须达到 5 ms，尾段增量加误差须小于 5 ms，最晚输入的时间区间还须与其他成员分离。时钟重叠、多前驱、缺成员、跨步、工作量变化或环路都会停止追踪。未参与足量组间对照的完整前驱仍可用于局部回查。候选拓扑与外部导入组分别标注来源。</p>
+<h2>离线复现</h2>
+<pre>cfg=modules/step_trace/fixtures/xing/config.json
+python3 -m modules.step_trace.lab.xing.xing_dependency "$cfg" --example > dep.json
+python3 -m modules.step_trace.lab.xing.xing_dependency "$cfg" dep.json > paths.json
+python3 -m unittest modules.step_trace.tests.test_xing_dependency</pre>
+<p>在仓库根目录运行。paths 按步列出路径，stop 给出停止原因。样例中还会看到直接由分片组筛出的 R138，不能当作独立证据。删除 R10 第 6 步的 producer_id 应得到 missing_link，另一步仍可回查。</p>
+<p>只读已有记录，沿用采样频率。每个已选操作每个成员每个采样步一行，同微批依赖可存窗口引用，跨微批需附前驱实例身份。无新增在线采集。若现有采样每步仅覆盖一组，通常只能保留宏观候选。不得跨步拼接。新增观察点默认关闭，先在同类测试作业验证吞吐、尾延迟、事件池与丢样预算。无需全量跟踪。</p></html>

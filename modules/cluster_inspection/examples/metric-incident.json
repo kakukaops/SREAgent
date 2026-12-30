@@ -1,0 +1,1176 @@
+{
+  "namespace": "training",
+  "plans": [
+    {
+      "users": [
+        "operator"
+      ],
+      "plan": {
+        "inspection_id": "metric-incident",
+        "cluster_id": "lab-a3",
+        "source": "synthetic",
+        "start_ms": 1767225600000,
+        "end_ms": 1767225900000,
+        "groups": [
+          {
+            "metrics": [
+              "npu_chip_info_health_status",
+              "npu_chip_info_aicore_current_freq",
+              "npu_chip_info_hbm_ecc_total_double_bit_error_cnt",
+              "npu_chip_roce_new_pkt_rty_num",
+              "npu_chip_roce_tx_all_pkt_num"
+            ],
+            "inventory": [
+              {
+                "node_uid": "node-0000",
+                "vdie_id": "0"
+              },
+              {
+                "node_uid": "node-0001",
+                "vdie_id": "0"
+              },
+              {
+                "node_uid": "node-0002",
+                "vdie_id": "0"
+              },
+              {
+                "node_uid": "node-0003",
+                "vdie_id": "0"
+              },
+              {
+                "node_uid": "node-0004",
+                "vdie_id": "0"
+              },
+              {
+                "node_uid": "node-0005",
+                "vdie_id": "0"
+              },
+              {
+                "node_uid": "node-0006",
+                "vdie_id": "0"
+              }
+            ]
+          },
+          {
+            "inventory": [
+              {
+                "node_uid": "node-0003"
+              }
+            ],
+            "metrics": [
+              "node_pressure_cpu_waiting_seconds_total"
+            ]
+          },
+          {
+            "inventory": [
+              {
+                "node_uid": "node-0004",
+                "device": "data0"
+              }
+            ],
+            "metrics": [
+              "node_disk_read_time_seconds_total",
+              "node_disk_reads_completed_total"
+            ]
+          }
+        ],
+        "baseline": {
+          "cluster_id": "lab-a3",
+          "source": "synthetic",
+          "revision": "lab-example",
+          "period_ms": 15000,
+          "minimum_change": {
+            "npu_chip_info_aicore_current_freq": 50
+          },
+          "members": [
+            {
+              "node_uid": "node-0000",
+              "vdie_id": "0",
+              "binding_id": "epoch-0",
+              "cohort": {
+                "model": "example-a3",
+                "firmware": "lab-fw",
+                "role": "worker",
+                "stage": "train",
+                "load": "fixed-work",
+                "policy": "same-power-mode"
+              },
+              "active": true,
+              "reference": true,
+              "valid_from_ms": 1767222000000,
+              "valid_to_ms": 1767225900001,
+              "history": [
+                {
+                  "end_ms": 1767225540000,
+                  "healthy": true,
+                  "binding_id": "epoch-0",
+                  "cohort": {
+                    "model": "example-a3",
+                    "firmware": "lab-fw",
+                    "role": "worker",
+                    "stage": "train",
+                    "load": "fixed-work",
+                    "policy": "same-power-mode"
+                  },
+                  "values": {
+                    "npu_chip_info_aicore_current_freq": [
+                      1600,
+                      1600,
+                      1600
+                    ]
+                  }
+                },
+                {
+                  "end_ms": 1767225480000,
+                  "healthy": true,
+                  "binding_id": "epoch-0",
+                  "cohort": {
+                    "model": "example-a3",
+                    "firmware": "lab-fw",
+                    "role": "worker",
+                    "stage": "train",
+                    "load": "fixed-work",
+                    "policy": "same-power-mode"
+                  },
+                  "values": {
+                    "npu_chip_info_aicore_current_freq": [
+                      1600,
+                      1600,
+                      1600
+                    ]
+                  }
+                },
+                {
+                  "end_ms": 1767225420000,
+                  "healthy": true,
+                  "binding_id": "epoch-0",
+                  "cohort": {
+                    "model": "example-a3",
+                    "firmware": "lab-fw",
+                    "role": "worker",
+                    "stage": "train",
+                    "load": "fixed-work",
+                    "policy": "same-power-mode"
+                  },
+                  "values": {
+                    "npu_chip_info_aicore_current_freq": [
+                      1600,
+                      1600,
+                      1600
+                    ]
+                  }
+                },
+                {
+                  "end_ms": 1767225360000,
+                  "healthy": true,
+                  "binding_id": "epoch-0",
+                  "cohort": {
+                    "model": "example-a3",
+                    "firmware": "lab-fw",
+                    "role": "worker",
+                    "stage": "train",
+                    "load": "fixed-work",
+                    "policy": "same-power-mode"
+                  },
+                  "values": {
+                    "npu_chip_info_aicore_current_freq": [
+                      1600,
+                      1600,
+                      1600
+                    ]
+                  }
+                },
+                {
+                  "end_ms": 1767225300000,
+                  "healthy": true,
+                  "binding_id": "epoch-0",
+                  "cohort": {
+                    "model": "example-a3",
+                    "firmware": "lab-fw",
+                    "role": "worker",
+                    "stage": "train",
+                    "load": "fixed-work",
+                    "policy": "same-power-mode"
+                  },
+                  "values": {
+                    "npu_chip_info_aicore_current_freq": [
+                      1600,
+                      1600,
+                      1600
+                    ]
+                  }
+                },
+                {
+                  "end_ms": 1767225240000,
+                  "healthy": true,
+                  "binding_id": "epoch-0",
+                  "cohort": {
+                    "model": "example-a3",
+                    "firmware": "lab-fw",
+                    "role": "worker",
+                    "stage": "train",
+                    "load": "fixed-work",
+                    "policy": "same-power-mode"
+                  },
+                  "values": {
+                    "npu_chip_info_aicore_current_freq": [
+                      1600,
+                      1600,
+                      1600
+                    ]
+                  }
+                },
+                {
+                  "end_ms": 1767225180000,
+                  "healthy": true,
+                  "binding_id": "epoch-0",
+                  "cohort": {
+                    "model": "example-a3",
+                    "firmware": "lab-fw",
+                    "role": "worker",
+                    "stage": "train",
+                    "load": "fixed-work",
+                    "policy": "same-power-mode"
+                  },
+                  "values": {
+                    "npu_chip_info_aicore_current_freq": [
+                      1600,
+                      1600,
+                      1600
+                    ]
+                  }
+                },
+                {
+                  "end_ms": 1767225120000,
+                  "healthy": true,
+                  "binding_id": "epoch-0",
+                  "cohort": {
+                    "model": "example-a3",
+                    "firmware": "lab-fw",
+                    "role": "worker",
+                    "stage": "train",
+                    "load": "fixed-work",
+                    "policy": "same-power-mode"
+                  },
+                  "values": {
+                    "npu_chip_info_aicore_current_freq": [
+                      1600,
+                      1600,
+                      1600
+                    ]
+                  }
+                },
+                {
+                  "end_ms": 1767225060000,
+                  "healthy": true,
+                  "binding_id": "epoch-0",
+                  "cohort": {
+                    "model": "example-a3",
+                    "firmware": "lab-fw",
+                    "role": "worker",
+                    "stage": "train",
+                    "load": "fixed-work",
+                    "policy": "same-power-mode"
+                  },
+                  "values": {
+                    "npu_chip_info_aicore_current_freq": [
+                      1600,
+                      1600,
+                      1600
+                    ]
+                  }
+                },
+                {
+                  "end_ms": 1767225000000,
+                  "healthy": true,
+                  "binding_id": "epoch-0",
+                  "cohort": {
+                    "model": "example-a3",
+                    "firmware": "lab-fw",
+                    "role": "worker",
+                    "stage": "train",
+                    "load": "fixed-work",
+                    "policy": "same-power-mode"
+                  },
+                  "values": {
+                    "npu_chip_info_aicore_current_freq": [
+                      1600,
+                      1600,
+                      1600
+                    ]
+                  }
+                },
+                {
+                  "end_ms": 1767224940000,
+                  "healthy": true,
+                  "binding_id": "epoch-0",
+                  "cohort": {
+                    "model": "example-a3",
+                    "firmware": "lab-fw",
+                    "role": "worker",
+                    "stage": "train",
+                    "load": "fixed-work",
+                    "policy": "same-power-mode"
+                  },
+                  "values": {
+                    "npu_chip_info_aicore_current_freq": [
+                      1600,
+                      1600,
+                      1600
+                    ]
+                  }
+                },
+                {
+                  "end_ms": 1767224880000,
+                  "healthy": true,
+                  "binding_id": "epoch-0",
+                  "cohort": {
+                    "model": "example-a3",
+                    "firmware": "lab-fw",
+                    "role": "worker",
+                    "stage": "train",
+                    "load": "fixed-work",
+                    "policy": "same-power-mode"
+                  },
+                  "values": {
+                    "npu_chip_info_aicore_current_freq": [
+                      1600,
+                      1600,
+                      1600
+                    ]
+                  }
+                },
+                {
+                  "end_ms": 1767224820000,
+                  "healthy": true,
+                  "binding_id": "epoch-0",
+                  "cohort": {
+                    "model": "example-a3",
+                    "firmware": "lab-fw",
+                    "role": "worker",
+                    "stage": "train",
+                    "load": "fixed-work",
+                    "policy": "same-power-mode"
+                  },
+                  "values": {
+                    "npu_chip_info_aicore_current_freq": [
+                      1600,
+                      1600,
+                      1600
+                    ]
+                  }
+                },
+                {
+                  "end_ms": 1767224760000,
+                  "healthy": true,
+                  "binding_id": "epoch-0",
+                  "cohort": {
+                    "model": "example-a3",
+                    "firmware": "lab-fw",
+                    "role": "worker",
+                    "stage": "train",
+                    "load": "fixed-work",
+                    "policy": "same-power-mode"
+                  },
+                  "values": {
+                    "npu_chip_info_aicore_current_freq": [
+                      1600,
+                      1600,
+                      1600
+                    ]
+                  }
+                },
+                {
+                  "end_ms": 1767224700000,
+                  "healthy": true,
+                  "binding_id": "epoch-0",
+                  "cohort": {
+                    "model": "example-a3",
+                    "firmware": "lab-fw",
+                    "role": "worker",
+                    "stage": "train",
+                    "load": "fixed-work",
+                    "policy": "same-power-mode"
+                  },
+                  "values": {
+                    "npu_chip_info_aicore_current_freq": [
+                      1600,
+                      1600,
+                      1600
+                    ]
+                  }
+                },
+                {
+                  "end_ms": 1767224640000,
+                  "healthy": true,
+                  "binding_id": "epoch-0",
+                  "cohort": {
+                    "model": "example-a3",
+                    "firmware": "lab-fw",
+                    "role": "worker",
+                    "stage": "train",
+                    "load": "fixed-work",
+                    "policy": "same-power-mode"
+                  },
+                  "values": {
+                    "npu_chip_info_aicore_current_freq": [
+                      1600,
+                      1600,
+                      1600
+                    ]
+                  }
+                },
+                {
+                  "end_ms": 1767224580000,
+                  "healthy": true,
+                  "binding_id": "epoch-0",
+                  "cohort": {
+                    "model": "example-a3",
+                    "firmware": "lab-fw",
+                    "role": "worker",
+                    "stage": "train",
+                    "load": "fixed-work",
+                    "policy": "same-power-mode"
+                  },
+                  "values": {
+                    "npu_chip_info_aicore_current_freq": [
+                      1600,
+                      1600,
+                      1600
+                    ]
+                  }
+                },
+                {
+                  "end_ms": 1767224520000,
+                  "healthy": true,
+                  "binding_id": "epoch-0",
+                  "cohort": {
+                    "model": "example-a3",
+                    "firmware": "lab-fw",
+                    "role": "worker",
+                    "stage": "train",
+                    "load": "fixed-work",
+                    "policy": "same-power-mode"
+                  },
+                  "values": {
+                    "npu_chip_info_aicore_current_freq": [
+                      1600,
+                      1600,
+                      1600
+                    ]
+                  }
+                },
+                {
+                  "end_ms": 1767224460000,
+                  "healthy": true,
+                  "binding_id": "epoch-0",
+                  "cohort": {
+                    "model": "example-a3",
+                    "firmware": "lab-fw",
+                    "role": "worker",
+                    "stage": "train",
+                    "load": "fixed-work",
+                    "policy": "same-power-mode"
+                  },
+                  "values": {
+                    "npu_chip_info_aicore_current_freq": [
+                      1600,
+                      1600,
+                      1600
+                    ]
+                  }
+                },
+                {
+                  "end_ms": 1767224400000,
+                  "healthy": true,
+                  "binding_id": "epoch-0",
+                  "cohort": {
+                    "model": "example-a3",
+                    "firmware": "lab-fw",
+                    "role": "worker",
+                    "stage": "train",
+                    "load": "fixed-work",
+                    "policy": "same-power-mode"
+                  },
+                  "values": {
+                    "npu_chip_info_aicore_current_freq": [
+                      1600,
+                      1600,
+                      1600
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "node_uid": "node-0001",
+              "vdie_id": "0",
+              "binding_id": "epoch-1",
+              "cohort": {
+                "model": "example-a3",
+                "firmware": "lab-fw",
+                "role": "worker",
+                "stage": "train",
+                "load": "fixed-work",
+                "policy": "same-power-mode"
+              },
+              "active": true,
+              "reference": true,
+              "valid_from_ms": 1767222000000,
+              "valid_to_ms": 1767225900001
+            },
+            {
+              "node_uid": "node-0002",
+              "vdie_id": "0",
+              "binding_id": "epoch-2",
+              "cohort": {
+                "model": "example-a3",
+                "firmware": "lab-fw",
+                "role": "worker",
+                "stage": "train",
+                "load": "fixed-work",
+                "policy": "same-power-mode"
+              },
+              "active": true,
+              "reference": true,
+              "valid_from_ms": 1767222000000,
+              "valid_to_ms": 1767225900001
+            },
+            {
+              "node_uid": "node-0003",
+              "vdie_id": "0",
+              "binding_id": "epoch-3",
+              "cohort": {
+                "model": "example-a3",
+                "firmware": "lab-fw",
+                "role": "worker",
+                "stage": "train",
+                "load": "fixed-work",
+                "policy": "same-power-mode"
+              },
+              "active": true,
+              "reference": true,
+              "valid_from_ms": 1767222000000,
+              "valid_to_ms": 1767225900001
+            },
+            {
+              "node_uid": "node-0004",
+              "vdie_id": "0",
+              "binding_id": "epoch-4",
+              "cohort": {
+                "model": "example-a3",
+                "firmware": "lab-fw",
+                "role": "worker",
+                "stage": "train",
+                "load": "fixed-work",
+                "policy": "same-power-mode"
+              },
+              "active": true,
+              "reference": true,
+              "valid_from_ms": 1767222000000,
+              "valid_to_ms": 1767225900001
+            },
+            {
+              "node_uid": "node-0005",
+              "vdie_id": "0",
+              "binding_id": "epoch-5",
+              "cohort": {
+                "model": "example-a3",
+                "firmware": "lab-fw",
+                "role": "worker",
+                "stage": "train",
+                "load": "fixed-work",
+                "policy": "same-power-mode"
+              },
+              "active": true,
+              "reference": true,
+              "valid_from_ms": 1767222000000,
+              "valid_to_ms": 1767225900001
+            },
+            {
+              "node_uid": "node-0006",
+              "vdie_id": "0",
+              "binding_id": "epoch-6",
+              "cohort": {
+                "model": "example-a3",
+                "firmware": "lab-fw",
+                "role": "worker",
+                "stage": "train",
+                "load": "fixed-work",
+                "policy": "same-power-mode"
+              },
+              "active": false,
+              "reference": false,
+              "valid_from_ms": 1767222000000,
+              "valid_to_ms": 1767225900001,
+              "history": [
+                {
+                  "end_ms": 1767225540000,
+                  "healthy": true,
+                  "binding_id": "epoch-6",
+                  "cohort": {
+                    "model": "example-a3",
+                    "firmware": "lab-fw",
+                    "role": "worker",
+                    "stage": "train",
+                    "load": "fixed-work",
+                    "policy": "same-power-mode"
+                  },
+                  "values": {
+                    "npu_chip_info_aicore_current_freq": [
+                      1600,
+                      1600,
+                      1600
+                    ]
+                  }
+                },
+                {
+                  "end_ms": 1767225480000,
+                  "healthy": true,
+                  "binding_id": "epoch-6",
+                  "cohort": {
+                    "model": "example-a3",
+                    "firmware": "lab-fw",
+                    "role": "worker",
+                    "stage": "train",
+                    "load": "fixed-work",
+                    "policy": "same-power-mode"
+                  },
+                  "values": {
+                    "npu_chip_info_aicore_current_freq": [
+                      1600,
+                      1600,
+                      1600
+                    ]
+                  }
+                },
+                {
+                  "end_ms": 1767225420000,
+                  "healthy": true,
+                  "binding_id": "epoch-6",
+                  "cohort": {
+                    "model": "example-a3",
+                    "firmware": "lab-fw",
+                    "role": "worker",
+                    "stage": "train",
+                    "load": "fixed-work",
+                    "policy": "same-power-mode"
+                  },
+                  "values": {
+                    "npu_chip_info_aicore_current_freq": [
+                      1600,
+                      1600,
+                      1600
+                    ]
+                  }
+                },
+                {
+                  "end_ms": 1767225360000,
+                  "healthy": true,
+                  "binding_id": "epoch-6",
+                  "cohort": {
+                    "model": "example-a3",
+                    "firmware": "lab-fw",
+                    "role": "worker",
+                    "stage": "train",
+                    "load": "fixed-work",
+                    "policy": "same-power-mode"
+                  },
+                  "values": {
+                    "npu_chip_info_aicore_current_freq": [
+                      1600,
+                      1600,
+                      1600
+                    ]
+                  }
+                },
+                {
+                  "end_ms": 1767225300000,
+                  "healthy": true,
+                  "binding_id": "epoch-6",
+                  "cohort": {
+                    "model": "example-a3",
+                    "firmware": "lab-fw",
+                    "role": "worker",
+                    "stage": "train",
+                    "load": "fixed-work",
+                    "policy": "same-power-mode"
+                  },
+                  "values": {
+                    "npu_chip_info_aicore_current_freq": [
+                      1600,
+                      1600,
+                      1600
+                    ]
+                  }
+                },
+                {
+                  "end_ms": 1767225240000,
+                  "healthy": true,
+                  "binding_id": "epoch-6",
+                  "cohort": {
+                    "model": "example-a3",
+                    "firmware": "lab-fw",
+                    "role": "worker",
+                    "stage": "train",
+                    "load": "fixed-work",
+                    "policy": "same-power-mode"
+                  },
+                  "values": {
+                    "npu_chip_info_aicore_current_freq": [
+                      1600,
+                      1600,
+                      1600
+                    ]
+                  }
+                },
+                {
+                  "end_ms": 1767225180000,
+                  "healthy": true,
+                  "binding_id": "epoch-6",
+                  "cohort": {
+                    "model": "example-a3",
+                    "firmware": "lab-fw",
+                    "role": "worker",
+                    "stage": "train",
+                    "load": "fixed-work",
+                    "policy": "same-power-mode"
+                  },
+                  "values": {
+                    "npu_chip_info_aicore_current_freq": [
+                      1600,
+                      1600,
+                      1600
+                    ]
+                  }
+                },
+                {
+                  "end_ms": 1767225120000,
+                  "healthy": true,
+                  "binding_id": "epoch-6",
+                  "cohort": {
+                    "model": "example-a3",
+                    "firmware": "lab-fw",
+                    "role": "worker",
+                    "stage": "train",
+                    "load": "fixed-work",
+                    "policy": "same-power-mode"
+                  },
+                  "values": {
+                    "npu_chip_info_aicore_current_freq": [
+                      1600,
+                      1600,
+                      1600
+                    ]
+                  }
+                },
+                {
+                  "end_ms": 1767225060000,
+                  "healthy": true,
+                  "binding_id": "epoch-6",
+                  "cohort": {
+                    "model": "example-a3",
+                    "firmware": "lab-fw",
+                    "role": "worker",
+                    "stage": "train",
+                    "load": "fixed-work",
+                    "policy": "same-power-mode"
+                  },
+                  "values": {
+                    "npu_chip_info_aicore_current_freq": [
+                      1600,
+                      1600,
+                      1600
+                    ]
+                  }
+                },
+                {
+                  "end_ms": 1767225000000,
+                  "healthy": true,
+                  "binding_id": "epoch-6",
+                  "cohort": {
+                    "model": "example-a3",
+                    "firmware": "lab-fw",
+                    "role": "worker",
+                    "stage": "train",
+                    "load": "fixed-work",
+                    "policy": "same-power-mode"
+                  },
+                  "values": {
+                    "npu_chip_info_aicore_current_freq": [
+                      1600,
+                      1600,
+                      1600
+                    ]
+                  }
+                },
+                {
+                  "end_ms": 1767224940000,
+                  "healthy": true,
+                  "binding_id": "epoch-6",
+                  "cohort": {
+                    "model": "example-a3",
+                    "firmware": "lab-fw",
+                    "role": "worker",
+                    "stage": "train",
+                    "load": "fixed-work",
+                    "policy": "same-power-mode"
+                  },
+                  "values": {
+                    "npu_chip_info_aicore_current_freq": [
+                      1600,
+                      1600,
+                      1600
+                    ]
+                  }
+                },
+                {
+                  "end_ms": 1767224880000,
+                  "healthy": true,
+                  "binding_id": "epoch-6",
+                  "cohort": {
+                    "model": "example-a3",
+                    "firmware": "lab-fw",
+                    "role": "worker",
+                    "stage": "train",
+                    "load": "fixed-work",
+                    "policy": "same-power-mode"
+                  },
+                  "values": {
+                    "npu_chip_info_aicore_current_freq": [
+                      1600,
+                      1600,
+                      1600
+                    ]
+                  }
+                },
+                {
+                  "end_ms": 1767224820000,
+                  "healthy": true,
+                  "binding_id": "epoch-6",
+                  "cohort": {
+                    "model": "example-a3",
+                    "firmware": "lab-fw",
+                    "role": "worker",
+                    "stage": "train",
+                    "load": "fixed-work",
+                    "policy": "same-power-mode"
+                  },
+                  "values": {
+                    "npu_chip_info_aicore_current_freq": [
+                      1600,
+                      1600,
+                      1600
+                    ]
+                  }
+                },
+                {
+                  "end_ms": 1767224760000,
+                  "healthy": true,
+                  "binding_id": "epoch-6",
+                  "cohort": {
+                    "model": "example-a3",
+                    "firmware": "lab-fw",
+                    "role": "worker",
+                    "stage": "train",
+                    "load": "fixed-work",
+                    "policy": "same-power-mode"
+                  },
+                  "values": {
+                    "npu_chip_info_aicore_current_freq": [
+                      1600,
+                      1600,
+                      1600
+                    ]
+                  }
+                },
+                {
+                  "end_ms": 1767224700000,
+                  "healthy": true,
+                  "binding_id": "epoch-6",
+                  "cohort": {
+                    "model": "example-a3",
+                    "firmware": "lab-fw",
+                    "role": "worker",
+                    "stage": "train",
+                    "load": "fixed-work",
+                    "policy": "same-power-mode"
+                  },
+                  "values": {
+                    "npu_chip_info_aicore_current_freq": [
+                      1600,
+                      1600,
+                      1600
+                    ]
+                  }
+                },
+                {
+                  "end_ms": 1767224640000,
+                  "healthy": true,
+                  "binding_id": "epoch-6",
+                  "cohort": {
+                    "model": "example-a3",
+                    "firmware": "lab-fw",
+                    "role": "worker",
+                    "stage": "train",
+                    "load": "fixed-work",
+                    "policy": "same-power-mode"
+                  },
+                  "values": {
+                    "npu_chip_info_aicore_current_freq": [
+                      1600,
+                      1600,
+                      1600
+                    ]
+                  }
+                },
+                {
+                  "end_ms": 1767224580000,
+                  "healthy": true,
+                  "binding_id": "epoch-6",
+                  "cohort": {
+                    "model": "example-a3",
+                    "firmware": "lab-fw",
+                    "role": "worker",
+                    "stage": "train",
+                    "load": "fixed-work",
+                    "policy": "same-power-mode"
+                  },
+                  "values": {
+                    "npu_chip_info_aicore_current_freq": [
+                      1600,
+                      1600,
+                      1600
+                    ]
+                  }
+                },
+                {
+                  "end_ms": 1767224520000,
+                  "healthy": true,
+                  "binding_id": "epoch-6",
+                  "cohort": {
+                    "model": "example-a3",
+                    "firmware": "lab-fw",
+                    "role": "worker",
+                    "stage": "train",
+                    "load": "fixed-work",
+                    "policy": "same-power-mode"
+                  },
+                  "values": {
+                    "npu_chip_info_aicore_current_freq": [
+                      1600,
+                      1600,
+                      1600
+                    ]
+                  }
+                },
+                {
+                  "end_ms": 1767224460000,
+                  "healthy": true,
+                  "binding_id": "epoch-6",
+                  "cohort": {
+                    "model": "example-a3",
+                    "firmware": "lab-fw",
+                    "role": "worker",
+                    "stage": "train",
+                    "load": "fixed-work",
+                    "policy": "same-power-mode"
+                  },
+                  "values": {
+                    "npu_chip_info_aicore_current_freq": [
+                      1600,
+                      1600,
+                      1600
+                    ]
+                  }
+                },
+                {
+                  "end_ms": 1767224400000,
+                  "healthy": true,
+                  "binding_id": "epoch-6",
+                  "cohort": {
+                    "model": "example-a3",
+                    "firmware": "lab-fw",
+                    "role": "worker",
+                    "stage": "train",
+                    "load": "fixed-work",
+                    "policy": "same-power-mode"
+                  },
+                  "values": {
+                    "npu_chip_info_aicore_current_freq": [
+                      1600,
+                      1600,
+                      1600
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "max_gap_ms": 15000,
+        "policy": {
+          "revision": "synthetic-v1",
+          "thresholds": {
+            "npu_chip_roce_new_pkt_rty_num": {
+              "op": "gt",
+              "limit": 0.01,
+              "consecutive": 1
+            },
+            "node_pressure_cpu_waiting_seconds_total": {
+              "op": "gt",
+              "limit": 0.2,
+              "consecutive": 1
+            },
+            "node_disk_read_time_seconds_total": {
+              "op": "gt",
+              "limit": 0.025,
+              "consecutive": 1
+            }
+          },
+          "alert_rules": {
+            "npu_chip_info_aicore_current_freq": [
+              {
+                "source": "TRAINING/7/9",
+                "rule_id": 101
+              }
+            ],
+            "npu_chip_info_hbm_ecc_total_double_bit_error_cnt": [
+              {
+                "source": "TRAINING/7/9",
+                "rule_id": 102
+              }
+            ],
+            "npu_chip_roce_new_pkt_rty_num": [
+              {
+                "source": "TRAINING/7/9",
+                "rule_id": 103
+              }
+            ],
+            "node_pressure_cpu_waiting_seconds_total": [
+              {
+                "source": "TRAINING/7/9",
+                "rule_id": 104
+              }
+            ],
+            "node_disk_read_time_seconds_total": [
+              {
+                "source": "TRAINING/7/9",
+                "rule_id": 105
+              }
+            ]
+          }
+        }
+      },
+      "snapshot": {
+        "cluster_id": "lab-a3",
+        "source": "synthetic",
+        "revision": "inventory-demo",
+        "start_ms": 1767225600000,
+        "end_ms": 1767225900000,
+        "capabilities": {
+          "die": [
+            "npu_chip_info_health_status",
+            "npu_chip_info_aicore_current_freq",
+            "npu_chip_info_hbm_ecc_total_double_bit_error_cnt",
+            "npu_chip_roce_new_pkt_rty_num",
+            "npu_chip_roce_tx_all_pkt_num"
+          ],
+          "host": [
+            "node_pressure_cpu_waiting_seconds_total"
+          ],
+          "disk": [
+            "node_disk_read_time_seconds_total",
+            "node_disk_reads_completed_total"
+          ]
+        },
+        "assets": [
+          {
+            "profile": "die",
+            "labels": {
+              "node_uid": "node-0000",
+              "vdie_id": "0"
+            }
+          },
+          {
+            "profile": "die",
+            "labels": {
+              "node_uid": "node-0001",
+              "vdie_id": "0"
+            }
+          },
+          {
+            "profile": "die",
+            "labels": {
+              "node_uid": "node-0002",
+              "vdie_id": "0"
+            }
+          },
+          {
+            "profile": "die",
+            "labels": {
+              "node_uid": "node-0003",
+              "vdie_id": "0"
+            }
+          },
+          {
+            "profile": "die",
+            "labels": {
+              "node_uid": "node-0004",
+              "vdie_id": "0"
+            }
+          },
+          {
+            "profile": "die",
+            "labels": {
+              "node_uid": "node-0005",
+              "vdie_id": "0"
+            }
+          },
+          {
+            "profile": "die",
+            "labels": {
+              "node_uid": "node-0006",
+              "vdie_id": "0"
+            }
+          },
+          {
+            "profile": "host",
+            "labels": {
+              "node_uid": "node-0003"
+            }
+          },
+          {
+            "profile": "disk",
+            "labels": {
+              "node_uid": "node-0004",
+              "device": "data0"
+            }
+          }
+        ]
+      },
+      "budget": {},
+      "verified_prom": false,
+      "workflow": {
+        "datasource": "TRAINING",
+        "window_seconds": 300,
+        "max_steps": 4,
+        "token_budget": 4096
+      },
+      "alert_scan": {
+        "sources": [
+          {
+            "endpoint": "TRAINING",
+            "group_id": 7,
+            "datasource_id": 9,
+            "verified": false
+          }
+        ],
+        "page_size": 50,
+        "max_pages": 2,
+        "seconds": 5,
+        "history_seconds": 3600
+      }
+    }
+  ]
+}

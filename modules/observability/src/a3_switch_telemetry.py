@@ -5,7 +5,7 @@ import math
 from collections import defaultdict
 from pathlib import Path
 
-from modules.fault_isolation.src.resource_evidence import SWITCH_COUNTER, SWITCH_OPTICAL
+from modules.observability.src.metric_names import SWITCH_COUNTER, SWITCH_OPTICAL
 from modules.topology.src.training_topology import timestamp
 
 FIELDS = {"rx_discards": SWITCH_COUNTER, "rx_power_dbm": SWITCH_OPTICAL, "rx_power_mw": SWITCH_OPTICAL}

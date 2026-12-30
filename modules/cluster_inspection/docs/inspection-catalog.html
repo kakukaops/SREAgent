@@ -1,0 +1,1028 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>集群巡检 · 逐项指标矩阵</title>
+<style>
+body{margin:auto;max-width:1480px;padding:2vw 4vw;font:16px/1.65 system-ui;color:#17344b;background:#f5f8fb}
+h1,h2{line-height:1.25}h1{font-size:clamp(25px,4vw,40px)}h2{margin-top:1.6em}
+a{color:#086482}nav a{margin-right:1em}header{background:#123650;color:white;padding:1.5em;border-radius:14px;margin:18px 0}
+span{display:inline-block;padding:5px 10px;background:#234f68;margin:4px;border-radius:6px}span b{color:#9be7d2}
+section{overflow:auto;background:white;border-radius:10px}table{width:100%;border-collapse:collapse;min-width:860px;table-layout:fixed}
+th,td{text-align:left;vertical-align:top;padding:12px;border-bottom:1px solid #d8e3eb;overflow-wrap:anywhere}
+th{background:#d9edf2}tr:nth-child(even){background:#f7fafb}td p{margin:.4em 0;color:#065952}
+code{display:block;white-space:pre-wrap;font:14px/1.45 monospace;background:#eaf2f6;padding:6px;margin:6px 0}
+small{color:#4d6378}form{position:sticky;top:0;background:#f5f8fb;padding:8px 0}select,input,button{padding:9px;max-width:100%;margin:3px;border-radius:5px;border:1px solid #96b1c2}
+@media print{form{display:none}tr[hidden]{display:table-row}tr{break-inside:avoid}table{min-width:0}body,code{font-size:10px}section{overflow:visible}}
+</style>
+<nav><a href="index.html">模块首页</a><a href="research-status.html">进展表</a><a href="existing-capabilities.html">复用清单</a><a href="#logs">日志对照</a><a href="#matrix">逐项查询</a></nav>
+<header>集群智能巡检　/　2026-12-28　/　离线设计与回放<h1>按设备核对 162 项巡检规则</h1>
+<p>先确认该对象应不应该有这项指标，再判断是否采到，最后评估异常。每项展示实际规则和适用条件。原始选择器仅帮助核对，程序使用现场映射查询。条数包含模拟字段与候选项，不能当作客户已接通的指标数。<a style="color:white" href="../../../docs/system/ascend-sre-brief.html#appendix">逐项执行条件</a></p><span>NPU <b>68</b></span><span>网络 <b>49</b></span><span>采集 <b>1</b></span><span>训练 <b>8</b></span><span>主机 <b>13</b></span><span>存储 <b>16</b></span><span>Kubernetes <b>7</b></span></header>
+<h2>覆盖范围如何确定</h2>
+<section><table><tr><th>交换端口库存</th><th>独立采样计划</th><th>动态 CRC 结果</th><th>移除一条样本再验证</th></tr>
+<tr><td>55,424 个交换侧端口</td><td>16 个计划内端口。其余 55,408 个在本例中不要求上报趋势。</td><td>16 个匹配，另 4 条对端样本在交换侧清单外。</td><td>完整返回时为 15 个有值、1 个缺测。若已截断则为 15 个有值、1 个未决。</td></tr></table></section>
+<p>上例来自本地 A3 合成导出。用 selected-links.json 两端与 a3-live-ports.json 求交，不能从返回样本反推采样计划。生产须以有效期内库存、型号能力、启用配置及采样计划共同决定预期集合。设备状态和采样计划分别统计。没有库存、计划或身份映射时标记范围未知。</p>
+<h2>查询与判定约定</h2>
+<ol><li>从夜莺 list_datasources 确认授权数据源。用 query_prometheus 按对象标签和时间窗查原始序列，保留样本时间。下表是单对象选择器模板。替换占位符前核对标签映射。不得删除作用域标签后做无界查询。重复返回不增加覆盖数。</li>
+<li>接口映射来自仓库保存的 NPU Exporter v26.2.0 对照。已有字段指交换机适配器输出，需核对型号、固件与实际入库名称。已有回放只证明样例中有该字段。仅模拟和候选接入均不可直接用于生产。所有字段默认不开启新采集。</li>
+<li>身份列是归一化后的最小关联键，必要时追加端口、Die、容器或轮次。回放的 superpod、device 需用库存转换，不能直接当生产 UID。HCCS 编号依机型可为 1–7 或 2–7，光功率 Lane 按实装和接口范围展开。卡侧 mW 与交换侧 dBm 分开。不得将错误码后缀当成物理链路。</li>
+<li>事故窗以告警事件时间为准。表内 5 分钟和点数是建议初值，现场按抓取间隔调整。健康窗应排除重启、保存、评估、配置和负载改变。规格线由机型与现场策略提供。缺基线仅报观测变化。累计项先确认计数口径与复位，不能把回落当作改善。比值分母无增量时标记不可计算。固定快照只比较同场景同实体的 baseline 与 incident。</li>
+<li>缺测规则适用于每一行。仅对计划内、查询完整却无有效样本的常规指标标记 missing。失败为 failed、未查询为 not_queried、截断为 truncated、完整性未知为 unknown。未验证夜莺返回的截断标识时不能默认 complete。只有一个有效点只能证明样本存在。未知状态、哨兵值和错误码稀疏上报须在业务层解释，coverage_check 的有限值检查本身无法识别这些语义。</li></ol>
+<h2 id="logs">联查日志与专项工具</h2>
+<p>用 query_log 在同一集群、来源、作用域和事件前后各 5 分钟检索，保留原始时间、入库时间与引用。先检查时区、延迟与日志源覆盖。无命中不能单独证明无故障。</p>
+<section><table><tr><th>对象与入口</th><th>检索条件</th><th>正常与异常、缺口处理</th></tr>
+<tr><td>训练进程 / 训练日志</td><td>namespace、run_id、attempt_id、rank、step_id；按 phase 对齐</td><td>核实更新完成与吞吐。过滤保存、编译和评估。仅有聚合日志时只报窗口。</td></tr>
+<tr><td>作业与 Pod / MindCluster、Kubernetes</td><td>get_training_context、query_k8s，按 Job UID 与 Pod UID 核实重试</td><td>核对退出、重启和调度事件。当前 RankTable 不能替代历史绑定。仅已验证的失败 Pod 可交 start_faultdiag，再用 get_faultdiag_result 核对覆盖。</td></tr>
+<tr><td>设备 / CANN</td><td>sre-a3-device-evidence-v1，source_family=cann，node_uid、physical_npu、code</td><td>核实同卡错误、复位与严重度。缺卡号只报主机范围。</td></tr>
+<tr><td>通信 / HCCL</td><td>同索引，source_family=hccl，component、node_uid、local_rank_info</td><td>对齐链路、通信和超时记录。单侧超时不指认对端。</td></tr>
+<tr><td>交换 / VRP</td><td>同索引，source_family=vrp，switch_uid、port、code</td><td>查掉线、误码与光告警。无端口标识仅报设备。无路径证据不推断节点。</td></tr>
+<tr><td>主机与存储 / 现场日志源</td><td>按 node_uid、容器、挂载、块设备与服务实例检索内核、驱动、文件系统和服务日志</td><td>核实 OOM、I/O 超时、重连、只读及后端错误。未接入则标记待核实，区分客户端与共享服务。</td></tr></table></section>
+<h2 id="matrix">逐项巡检矩阵</h2>
+<form onsubmit="return false"><input id="q" type="search" aria-label="搜索" placeholder="搜索名称、标签、异常或工具"><select id="g" aria-label="领域"><option value="">全部领域</option><option>Kubernetes</option><option>NPU</option><option>主机</option><option>存储</option><option>网络</option><option>训练</option><option>采集</option></select><select id="s" aria-label="来源状态"><option value="">全部来源状态</option><option>仅模拟</option><option>候选接入</option><option>已有回放</option><option>已有字段</option><option>按策略接入</option><option>接口映射</option><option>需现场映射</option></select><button type="button" id="clear">清空筛选</button> <strong id="count">162 项</strong></form>
+<section><table id="checks"><thead><tr><th style="width:30%">采集工具与查询模板</th><th>适用范围与库存身份</th><th>窗口与正常、异常判据</th><th style="width:17%">异常联查</th></tr></thead><tbody>
+<tr data-group="NPU" data-status="接口映射">
+<td><b>NPU · health · 芯片健康</b><br><small>接口映射 / MindCluster NPU Exporter</small>
+<code>npu_chip_info_health_status{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,vdie_id=&quot;${vdie_id}&quot;}</code></td>
+<td><b>芯片</b><br>物理卡与逻辑 Die 分配表，按实际暴露粒度去重<code>cluster_id,node_uid,vdie_id</code></td>
+<td><b>状态</b> · 查最近 3 个抓取周期，核实最新时刻及状态变化<p>内置信号 · 健康码标准化后，窗口内出现 0</p>1 正常，0 不健康，−1 未知</td>
+<td>查 CANN、设备错误码和 Pod 事件，失败 Pod 才可按需调用 FaultDiag</td></tr>
+<tr data-group="NPU" data-status="接口映射">
+<td><b>NPU · error_code · 错误码</b><br><small>接口映射 / MindCluster NPU Exporter</small>
+<code>npu_chip_info_error_code{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,vdie_id=&quot;${vdie_id}&quot;}</code>包含 npu_chip_info_error_code_X，空序列不计漏采。</td>
+<td><b>芯片</b><br>物理卡与逻辑 Die 分配表，按实际暴露粒度去重<code>cluster_id,node_uid,vdie_id</code></td>
+<td><b>事件</b> · 查事故前后各 5 分钟，保留事件时间和全部错误码<p>辅助证据 · 作为分母或事件引用</p>无错误时可无序列；发现错误码时保留全部后缀并查含义</td>
+<td>查 CANN、设备错误码和 Pod 事件，失败 Pod 才可按需调用 FaultDiag</td></tr>
+<tr data-group="NPU" data-status="接口映射">
+<td><b>NPU · network_health · 网络健康</b><br><small>接口映射 / MindCluster NPU Exporter</small>
+<code>npu_chip_info_network_status{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,vdie_id=&quot;${vdie_id}&quot;}</code></td>
+<td><b>芯片</b><br>物理卡与逻辑 Die 分配表，按实际暴露粒度去重<code>cluster_id,node_uid,vdie_id</code></td>
+<td><b>状态</b> · 查最近 3 个抓取周期，核实最新时刻及状态变化<p>内置信号 · 健康码标准化后，窗口内出现 0</p>1 可连通，0 不可连通，−1 未知</td>
+<td>查 HCCL / VRP 同窗事件、端口对端和实际路径</td></tr>
+<tr data-group="NPU" data-status="接口映射">
+<td><b>NPU · ecc_enabled · HBM ECC 已启用</b><br><small>接口映射 / MindCluster NPU Exporter</small>
+<code>npu_chip_info_hbm_ecc_enable_flag{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,vdie_id=&quot;${vdie_id}&quot;}</code></td>
+<td><b>HBM</b><br>支持 HBM 的 Die，ECC 项还须核实能力与开关<code>cluster_id,node_uid,vdie_id</code></td>
+<td><b>状态</b> · 查最近 3 个抓取周期，核实最新时刻及状态变化<p>状态与变化 · 启用或在位状态 1→0，复核预期配置与维护窗口</p>对照部署策略，要求启用却为 0 才提示配置偏差</td>
+<td>查 CANN、设备错误码和 Pod 事件，失败 Pod 才可按需调用 FaultDiag</td></tr>
+<tr data-group="NPU" data-status="接口映射">
+<td><b>NPU · processes · 占用进程数</b><br><small>接口映射 / MindCluster NPU Exporter</small>
+<code>npu_chip_info_process_info_num{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,vdie_id=&quot;${vdie_id}&quot;}</code></td>
+<td><b>芯片</b><br>物理卡与逻辑 Die 分配表，按实际暴露粒度去重<code>cluster_id,node_uid,vdie_id</code></td>
+<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>状态与变化 · 进程数或可用总量下降，复核重启、弹性伸缩及资源重分配</p>与分配进程数一致；非退出期突然减少或异常占用需核查</td>
+<td>查 CANN、设备错误码和 Pod 事件，失败 Pod 才可按需调用 FaultDiag</td></tr>
+<tr data-group="NPU" data-status="接口映射">
+<td><b>NPU · frequency_mhz · AI Core</b><br><small>接口映射 / MindCluster NPU Exporter</small>
+<code>npu_chip_info_aicore_current_freq{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,vdie_id=&quot;${vdie_id}&quot;}</code></td>
+<td><b>芯片</b><br>物理卡与逻辑 Die 分配表，按实际暴露粒度去重<code>cluster_id,node_uid,vdie_id</code></td>
+<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>窗内变化 · 核实活跃负载后查持续下降；未证明可比性时只保留观察值 · 至少 23 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 有登记基线时采用双侧判据 · 支持按登记范围自动查询历史与同组比较 · 可选 FaultDiag v26.2.0 活跃低频四点检查</p>同负载频率稳定；持续降低时联查温度、功耗和限频</td>
+<td>查 CANN、设备错误码和 Pod 事件，失败 Pod 才可按需调用 FaultDiag</td></tr>
+<tr data-group="NPU" data-status="接口映射">
+<td><b>NPU · core_util · AI Core</b><br><small>接口映射 / MindCluster NPU Exporter</small>
+<code>npu_chip_info_utilization{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,vdie_id=&quot;${vdie_id}&quot;}</code></td>
+<td><b>芯片</b><br>物理卡与逻辑 Die 分配表，按实际暴露粒度去重<code>cluster_id,node_uid,vdie_id</code></td>
+<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>窗内变化 · 核实活跃负载后查持续下降；未证明可比性时只保留观察值 · 至少 23 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 有登记基线时采用双侧判据 · 支持按登记范围自动查询历史与同组比较</p>同阶段利用率稳定；持续偏离同角色时先查等待、供数和负载</td>
+<td>查 CANN、设备错误码和 Pod 事件，失败 Pod 才可按需调用 FaultDiag</td></tr>
+<tr data-group="NPU" data-status="接口映射">
+<td><b>NPU · cube_util · AI Cube</b><br><small>接口映射 / MindCluster NPU Exporter</small>
+<code>npu_chip_info_cube_utilization{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,vdie_id=&quot;${vdie_id}&quot;}</code></td>
+<td><b>芯片</b><br>物理卡与逻辑 Die 分配表，按实际暴露粒度去重<code>cluster_id,node_uid,vdie_id</code></td>
+<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>窗内变化 · 核实活跃负载后查持续下降；未证明可比性时只保留观察值 · 至少 23 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 有登记基线时采用双侧判据 · 支持按登记范围自动查询历史与同组比较</p>同阶段利用率稳定；持续偏离同角色时先查等待、供数和负载</td>
+<td>查 CANN、设备错误码和 Pod 事件，失败 Pod 才可按需调用 FaultDiag</td></tr>
+<tr data-group="NPU" data-status="接口映射">
+<td><b>NPU · vector_util · AI Vector</b><br><small>接口映射 / MindCluster NPU Exporter</small>
+<code>npu_chip_info_vector_utilization{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,vdie_id=&quot;${vdie_id}&quot;}</code></td>
+<td><b>芯片</b><br>物理卡与逻辑 Die 分配表，按实际暴露粒度去重<code>cluster_id,node_uid,vdie_id</code></td>
+<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>窗内变化 · 核实活跃负载后查持续下降；未证明可比性时只保留观察值 · 至少 23 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 有登记基线时采用双侧判据 · 支持按登记范围自动查询历史与同组比较</p>同阶段利用率稳定；持续偏离同角色时先查等待、供数和负载</td>
+<td>查 CANN、设备错误码和 Pod 事件，失败 Pod 才可按需调用 FaultDiag</td></tr>
+<tr data-group="NPU" data-status="接口映射">
+<td><b>NPU · overall_util · 整体</b><br><small>接口映射 / MindCluster NPU Exporter</small>
+<code>npu_chip_info_overall_utilization{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,vdie_id=&quot;${vdie_id}&quot;}</code></td>
+<td><b>芯片</b><br>物理卡与逻辑 Die 分配表，按实际暴露粒度去重<code>cluster_id,node_uid,vdie_id</code></td>
+<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>窗内变化 · 核实活跃负载后查持续下降；未证明可比性时只保留观察值 · 至少 23 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 有登记基线时采用双侧判据 · 支持按登记范围自动查询历史与同组比较</p>同阶段利用率稳定；持续偏离同角色时先查等待、供数和负载</td>
+<td>查 CANN、设备错误码和 Pod 事件，失败 Pod 才可按需调用 FaultDiag</td></tr>
+<tr data-group="NPU" data-status="接口映射">
+<td><b>NPU · temperature · 芯片</b><br><small>接口映射 / MindCluster NPU Exporter</small>
+<code>npu_chip_info_temperature{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,vdie_id=&quot;${vdie_id}&quot;}</code></td>
+<td><b>芯片</b><br>物理卡与逻辑 Die 分配表，按实际暴露粒度去重<code>cluster_id,node_uid,vdie_id</code></td>
+<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>窗内变化 · 检查持续升高并核实负载及热环境 · 至少 23 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 有登记基线时采用双侧判据 · 支持按登记范围自动查询历史与同组比较</p>在机型允许区间；升温伴随降频或超告警线需复核</td>
+<td>查 CANN、设备错误码和 Pod 事件，失败 Pod 才可按需调用 FaultDiag</td></tr>
+<tr data-group="NPU" data-status="接口映射">
+<td><b>NPU · power · 芯片</b><br><small>接口映射 / MindCluster NPU Exporter</small>
+<code>npu_chip_info_power{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,vdie_id=&quot;${vdie_id}&quot;}</code></td>
+<td><b>芯片</b><br>物理卡与逻辑 Die 分配表，按实际暴露粒度去重<code>cluster_id,node_uid,vdie_id</code></td>
+<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>窗内变化 · 核实活跃负载后查持续下降；未证明可比性时只保留观察值 · 至少 23 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 有登记基线时采用双侧判据 · 支持按登记范围自动查询历史与同组比较</p>同负载功耗稳定；骤降或触及配置功耗上限需复核</td>
+<td>查 CANN、设备错误码和 Pod 事件，失败 Pod 才可按需调用 FaultDiag</td></tr>
+<tr data-group="NPU" data-status="接口映射">
+<td><b>NPU · voltage · 芯片</b><br><small>接口映射 / MindCluster NPU Exporter</small>
+<code>npu_chip_info_voltage{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,vdie_id=&quot;${vdie_id}&quot;}</code></td>
+<td><b>芯片</b><br>物理卡与逻辑 Die 分配表，按实际暴露粒度去重<code>cluster_id,node_uid,vdie_id</code></td>
+<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>窗内变化 · 电压持续高于或低于窗内参考带。光模块还需同刻在位 · 至少 23 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 支持按登记范围自动查询历史与同组比较</p>在硬件额定区间；越界或突变时核实供电</td>
+<td>查 CANN、设备错误码和 Pod 事件，失败 Pod 才可按需调用 FaultDiag</td></tr>
+<tr data-group="NPU" data-status="接口映射">
+<td><b>NPU · hbm_total_mb · 总量</b><br><small>接口映射 / MindCluster NPU Exporter</small>
+<code>npu_chip_info_hbm_total_memory{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,vdie_id=&quot;${vdie_id}&quot;}</code></td>
+<td><b>HBM</b><br>支持 HBM 的 Die，ECC 项还须核实能力与开关<code>cluster_id,node_uid,vdie_id</code></td>
+<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>状态与变化 · 进程数或可用总量下降，复核重启、弹性伸缩及资源重分配</p>与卡型和分配容量相符；容量突变查重分配</td>
+<td>查 CANN、设备错误码和 Pod 事件，失败 Pod 才可按需调用 FaultDiag</td></tr>
+<tr data-group="NPU" data-status="接口映射">
+<td><b>NPU · hbm_used_mb · 已用</b><br><small>接口映射 / MindCluster NPU Exporter</small>
+<code>npu_chip_info_hbm_used_memory{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,vdie_id=&quot;${vdie_id}&quot;}</code></td>
+<td><b>HBM</b><br>支持 HBM 的 Die，ECC 项还须核实能力与开关<code>cluster_id,node_uid,vdie_id</code></td>
+<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>内置候选 · 末尾读数 · 已用占比 (%) ≥ 100</p>不超分配总量；持续增长逼近容量时查内存事件</td>
+<td>查 CANN、设备错误码和 Pod 事件，失败 Pod 才可按需调用 FaultDiag</td></tr>
+<tr data-group="NPU" data-status="接口映射">
+<td><b>NPU · hbm_util · 容量利用率</b><br><small>接口映射 / MindCluster NPU Exporter</small>
+<code>npu_chip_info_hbm_utilization{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,vdie_id=&quot;${vdie_id}&quot;}</code></td>
+<td><b>HBM</b><br>支持 HBM 的 Die，ECC 项还须核实能力与开关<code>cluster_id,node_uid,vdie_id</code></td>
+<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>窗内变化 · 温度或占用率持续升高。光模块还需同刻在位 · 至少 23 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 支持按登记范围自动查询历史与同组比较</p>同批次占用稳定；持续接近容量上限时查分配失败</td>
+<td>查 CANN、设备错误码和 Pod 事件，失败 Pod 才可按需调用 FaultDiag</td></tr>
+<tr data-group="NPU" data-status="接口映射">
+<td><b>NPU · hbm_bandwidth_util · 带宽利用率</b><br><small>接口映射 / MindCluster NPU Exporter</small>
+<code>npu_chip_info_hbm_bandwidth_utilization{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,vdie_id=&quot;${vdie_id}&quot;}</code></td>
+<td><b>HBM</b><br>支持 HBM 的 Die，ECC 项还须核实能力与开关<code>cluster_id,node_uid,vdie_id</code></td>
+<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>窗内变化 · 检查持续升高并核实负载及热环境 · 至少 23 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 有登记基线时采用双侧判据 · 支持按登记范围自动查询历史与同组比较</p>同负载带宽利用率稳定；持续饱和或突降查负载变化</td>
+<td>查 CANN、设备错误码和 Pod 事件，失败 Pod 才可按需调用 FaultDiag</td></tr>
+<tr data-group="NPU" data-status="接口映射">
+<td><b>NPU · hbm_temperature · HBM</b><br><small>接口映射 / MindCluster NPU Exporter</small>
+<code>npu_chip_info_hbm_temperature{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,vdie_id=&quot;${vdie_id}&quot;}</code></td>
+<td><b>HBM</b><br>支持 HBM 的 Die，ECC 项还须核实能力与开关<code>cluster_id,node_uid,vdie_id</code></td>
+<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>窗内变化 · 检查持续升高并核实负载及热环境 · 至少 23 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 有登记基线时采用双侧判据 · 支持按登记范围自动查询历史与同组比较</p>在机型温度范围；超限或升温伴随 ECC 增量需复核</td>
+<td>查 CANN、设备错误码和 Pod 事件，失败 Pod 才可按需调用 FaultDiag</td></tr>
+<tr data-group="NPU" data-status="接口映射">
+<td><b>NPU · ecc_single_total · 单比特</b><br><small>接口映射 / MindCluster NPU Exporter</small>
+<code>npu_chip_info_hbm_ecc_total_single_bit_error_cnt{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,vdie_id=&quot;${vdie_id}&quot;}</code></td>
+<td><b>HBM</b><br>支持 HBM 的 Die，ECC 项还须核实能力与开关<code>cluster_id,node_uid,vdie_id</code></td>
+<td><b>累计</b> · 增量至少两点，按相邻速率或比值检查窗内偏移需 24 点<p>内置信号 · 有效计数增量 &gt; 0，排除回退与断采</p>单比特错误无新增；增加时查纠错趋势，当前计数须核实重置语义</td>
+<td>查 CANN、设备错误码和 Pod 事件，失败 Pod 才可按需调用 FaultDiag</td></tr>
+<tr data-group="NPU" data-status="接口映射">
+<td><b>NPU · ecc_double_total · 多比特</b><br><small>接口映射 / MindCluster NPU Exporter</small>
+<code>npu_chip_info_hbm_ecc_total_double_bit_error_cnt{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,vdie_id=&quot;${vdie_id}&quot;}</code></td>
+<td><b>HBM</b><br>支持 HBM 的 Die，ECC 项还须核实能力与开关<code>cluster_id,node_uid,vdie_id</code></td>
+<td><b>累计</b> · 增量至少两点，按相邻速率或比值检查窗内偏移需 24 点<p>内置信号 · 有效计数增量 &gt; 0，排除回退与断采</p>多比特错误无新增；新增优先核实内存错误事件</td>
+<td>查 CANN、设备错误码和 Pod 事件，失败 Pod 才可按需调用 FaultDiag</td></tr>
+<tr data-group="NPU" data-status="接口映射">
+<td><b>NPU · ecc_single_current · 单比特</b><br><small>接口映射 / MindCluster NPU Exporter</small>
+<code>npu_chip_info_hbm_ecc_single_bit_error_cnt{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,vdie_id=&quot;${vdie_id}&quot;}</code></td>
+<td><b>HBM</b><br>支持 HBM 的 Die，ECC 项还须核实能力与开关<code>cluster_id,node_uid,vdie_id</code></td>
+<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>内置候选 · 窗口增量 &gt; 0</p>单比特错误无新增；增加时查纠错趋势，当前计数须核实重置语义</td>
+<td>查 CANN、设备错误码和 Pod 事件，失败 Pod 才可按需调用 FaultDiag</td></tr>
+<tr data-group="NPU" data-status="接口映射">
+<td><b>NPU · ecc_double_current · 多比特</b><br><small>接口映射 / MindCluster NPU Exporter</small>
+<code>npu_chip_info_hbm_ecc_double_bit_error_cnt{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,vdie_id=&quot;${vdie_id}&quot;}</code></td>
+<td><b>HBM</b><br>支持 HBM 的 Die，ECC 项还须核实能力与开关<code>cluster_id,node_uid,vdie_id</code></td>
+<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>内置候选 · 窗口增量 &gt; 0</p>多比特错误无新增；新增优先核实内存错误事件</td>
+<td>查 CANN、设备错误码和 Pod 事件，失败 Pod 才可按需调用 FaultDiag</td></tr>
+<tr data-group="NPU" data-status="接口映射">
+<td><b>NPU · ecc_single_pages · 单比特</b><br><small>接口映射 / MindCluster NPU Exporter</small>
+<code>npu_chip_info_hbm_ecc_single_bit_isolated_pages_cnt{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,vdie_id=&quot;${vdie_id}&quot;}</code></td>
+<td><b>HBM</b><br>支持 HBM 的 Die，ECC 项还须核实能力与开关<code>cluster_id,node_uid,vdie_id</code></td>
+<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>内置候选 · 窗口增量 &gt; 0</p>隔离页数稳定；新隔离页与容量下降需复核</td>
+<td>查 CANN、设备错误码和 Pod 事件，失败 Pod 才可按需调用 FaultDiag</td></tr>
+<tr data-group="NPU" data-status="接口映射">
+<td><b>NPU · ecc_double_pages · 多比特</b><br><small>接口映射 / MindCluster NPU Exporter</small>
+<code>npu_chip_info_hbm_ecc_double_bit_isolated_pages_cnt{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,vdie_id=&quot;${vdie_id}&quot;}</code></td>
+<td><b>HBM</b><br>支持 HBM 的 Die，ECC 项还须核实能力与开关<code>cluster_id,node_uid,vdie_id</code></td>
+<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>内置候选 · 窗口增量 &gt; 0</p>隔离页数稳定；新隔离页与容量下降需复核</td>
+<td>查 CANN、设备错误码和 Pod 事件，失败 Pod 才可按需调用 FaultDiag</td></tr>
+<tr data-group="NPU" data-status="接口映射">
+<td><b>NPU · hccs_rx · 接收</b><br><small>接口映射 / MindCluster NPU Exporter</small>
+<code>npu_chip_info_hccs_bandwidth_info_total_rx{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,vdie_id=&quot;${vdie_id}&quot;}</code> −1 视为采集失败。</td>
+<td><b>HCCS</b><br>支持 HCCS 的芯片，按芯片汇总<code>cluster_id,node_uid,vdie_id</code></td>
+<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>窗内变化 · 核实活跃负载后查持续下降；未证明可比性时只保留观察值 · 至少 23 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 有登记基线时采用双侧判据 · 支持按登记范围自动查询历史与同组比较</p>同流量下带宽稳定；下降或双向失衡时核对对端；−1 无效</td>
+<td>查 HCCL / VRP 同窗事件、端口对端和实际路径</td></tr>
+<tr data-group="NPU" data-status="接口映射">
+<td><b>NPU · hccs_tx · 发送</b><br><small>接口映射 / MindCluster NPU Exporter</small>
+<code>npu_chip_info_hccs_bandwidth_info_total_tx{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,vdie_id=&quot;${vdie_id}&quot;}</code> −1 视为采集失败。</td>
+<td><b>HCCS</b><br>支持 HCCS 的芯片，按芯片汇总<code>cluster_id,node_uid,vdie_id</code></td>
+<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>窗内变化 · 核实活跃负载后查持续下降；未证明可比性时只保留观察值 · 至少 23 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 有登记基线时采用双侧判据 · 支持按登记范围自动查询历史与同组比较</p>同流量下带宽稳定；下降或双向失衡时核对对端；−1 无效</td>
+<td>查 HCCL / VRP 同窗事件、端口对端和实际路径</td></tr>
+<tr data-group="NPU" data-status="接口映射">
+<td><b>NPU · hccs_crc_total · 链路 CRC</b><br><small>接口映射 / MindCluster NPU Exporter</small>
+<code>npu_chip_info_hccs_statistic_info_crc_err_cnt_X{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,vdie_id=&quot;${vdie_id}&quot;}</code>按实际编号替换 X，编号从名称解析。 −1 视为采集失败。</td>
+<td><b>HCCS链路</b><br>机型链路表中实际可用的 HDLC 链路，逐编号展开<code>cluster_id,node_uid,vdie_id,link</code></td>
+<td><b>累计</b> · 增量至少两点，按相邻速率或比值检查窗内偏移需 24 点<p>状态与变化 · 同链路计数无回退且本窗增量大于零，按方向核对误码、断链或丢弃</p>错误计数无新增；增加时核实双端、复位和介质状态</td>
+<td>查 HCCL / VRP 同窗事件、端口对端和实际路径</td></tr>
+<tr data-group="NPU" data-status="接口映射">
+<td><b>NPU · roce_rx_total · 接收</b><br><small>接口映射 / MindCluster NPU Exporter</small>
+<code>npu_chip_roce_rx_all_pkt_num{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,vdie_id=&quot;${vdie_id}&quot;}</code></td>
+<td><b>RoCE</b><br>启用 RoCE 的 NPU 端点，核实实际 MAC 绑定<code>cluster_id,node_uid,vdie_id</code></td>
+<td><b>累计</b> · 增量至少两点，按相邻速率或比值检查窗内偏移需 24 点<p>窗内变化 · 比较同一端点的相邻包速率，持续偏移时联查负载和对端 · 至少 24 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 支持按登记范围自动查询历史与同组比较</p>有业务时包速率匹配负载；骤降或收发失衡查路径</td>
+<td>查 HCCL / VRP 同窗事件、端口对端和实际路径</td></tr>
+<tr data-group="NPU" data-status="接口映射">
+<td><b>NPU · roce_tx_total · 发送</b><br><small>接口映射 / MindCluster NPU Exporter</small>
+<code>npu_chip_roce_tx_all_pkt_num{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,vdie_id=&quot;${vdie_id}&quot;}</code></td>
+<td><b>RoCE</b><br>启用 RoCE 的 NPU 端点，核实实际 MAC 绑定<code>cluster_id,node_uid,vdie_id</code></td>
+<td><b>累计</b> · 增量至少两点，按相邻速率或比值检查窗内偏移需 24 点<p>窗内变化 · 比较同一端点的相邻包速率，持续偏移时联查负载和对端 · 至少 24 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 支持按登记范围自动查询历史与同组比较</p>有业务时包速率匹配负载；骤降或收发失衡查路径</td>
+<td>查 HCCL / VRP 同窗事件、端口对端和实际路径</td></tr>
+<tr data-group="NPU" data-status="接口映射">
+<td><b>NPU · roce_rx_error_total · 接收错误</b><br><small>接口映射 / MindCluster NPU Exporter</small>
+<code>npu_chip_roce_rx_err_pkt_num{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,vdie_id=&quot;${vdie_id}&quot;}</code></td>
+<td><b>RoCE</b><br>启用 RoCE 的 NPU 端点，核实实际 MAC 绑定<code>cluster_id,node_uid,vdie_id</code></td>
+<td><b>累计</b> · 增量至少两点，按相邻速率或比值检查窗内偏移需 24 点<p>内置信号 · 有效计数增量 &gt; 0，排除回退与断采</p>错误计数无新增；增加时核实双端、复位和介质状态</td>
+<td>查 HCCL / VRP 同窗事件、端口对端和实际路径</td></tr>
+<tr data-group="NPU" data-status="接口映射">
+<td><b>NPU · roce_tx_error_total · 发送错误</b><br><small>接口映射 / MindCluster NPU Exporter</small>
+<code>npu_chip_roce_tx_err_pkt_num{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,vdie_id=&quot;${vdie_id}&quot;}</code></td>
+<td><b>RoCE</b><br>启用 RoCE 的 NPU 端点，核实实际 MAC 绑定<code>cluster_id,node_uid,vdie_id</code></td>
+<td><b>累计</b> · 增量至少两点，按相邻速率或比值检查窗内偏移需 24 点<p>内置信号 · 有效计数增量 &gt; 0，排除回退与断采</p>错误计数无新增；增加时核实双端、复位和介质状态</td>
+<td>查 HCCL / VRP 同窗事件、端口对端和实际路径</td></tr>
+<tr data-group="NPU" data-status="接口映射">
+<td><b>NPU · roce_retransmit_total · 重传</b><br><small>接口映射 / MindCluster NPU Exporter</small>
+<code>npu_chip_roce_new_pkt_rty_num{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,vdie_id=&quot;${vdie_id}&quot;}</code></td>
+<td><b>RoCE</b><br>启用 RoCE 的 NPU 端点，核实实际 MAC 绑定<code>cluster_id,node_uid,vdie_id</code></td>
+<td><b>累计</b> · 增量至少两点，按相邻速率或比值检查窗内偏移需 24 点<p>窗内变化 · 同对象相邻增量相除，重传比例或每次读写耗时持续偏高。分母必须为正 · 至少 24 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 支持按登记范围自动查询历史与同组比较</p>重传占发送包比例处于同载基线；明显上升查丢包</td>
+<td>查 HCCL / VRP 同窗事件、端口对端和实际路径</td></tr>
+<tr data-group="NPU" data-status="接口映射">
+<td><b>NPU · roce_cnp_rx_total · 接收 CNP</b><br><small>接口映射 / MindCluster NPU Exporter</small>
+<code>npu_chip_roce_rx_cnp_pkt_num{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,vdie_id=&quot;${vdie_id}&quot;}</code></td>
+<td><b>RoCE</b><br>启用 RoCE 的 NPU 端点，核实实际 MAC 绑定<code>cluster_id,node_uid,vdie_id</code></td>
+<td><b>累计</b> · 增量至少两点，按相邻速率或比值检查窗内偏移需 24 点<p>窗内变化 · 按时间归一后持续增加时复核同方向流量、队列与拥塞，不能单独定责 · 至少 24 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 支持按登记范围自动查询历史与同组比较</p>按同流量事件率对照；持续增多且吞吐降低才提示拥塞</td>
+<td>查 HCCL / VRP 同窗事件、端口对端和实际路径</td></tr>
+<tr data-group="NPU" data-status="接口映射">
+<td><b>NPU · roce_cnp_tx_total · 发送 CNP</b><br><small>接口映射 / MindCluster NPU Exporter</small>
+<code>npu_chip_roce_tx_cnp_pkt_num{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,vdie_id=&quot;${vdie_id}&quot;}</code></td>
+<td><b>RoCE</b><br>启用 RoCE 的 NPU 端点，核实实际 MAC 绑定<code>cluster_id,node_uid,vdie_id</code></td>
+<td><b>累计</b> · 增量至少两点，按相邻速率或比值检查窗内偏移需 24 点<p>窗内变化 · 按时间归一后持续增加时复核同方向流量、队列与拥塞，不能单独定责 · 至少 24 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 支持按登记范围自动查询历史与同组比较</p>按同流量事件率对照；持续增多且吞吐降低才提示拥塞</td>
+<td>查 HCCL / VRP 同窗事件、端口对端和实际路径</td></tr>
+<tr data-group="NPU" data-status="接口映射">
+<td><b>NPU · roce_pfc_rx_total · 接收 PFC</b><br><small>接口映射 / MindCluster NPU Exporter</small>
+<code>npu_chip_mac_rx_pfc_pkt_num{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,vdie_id=&quot;${vdie_id}&quot;}</code></td>
+<td><b>RoCE</b><br>启用 RoCE 的 NPU 端点，核实实际 MAC 绑定<code>cluster_id,node_uid,vdie_id</code></td>
+<td><b>累计</b> · 增量至少两点，按相邻速率或比值检查窗内偏移需 24 点<p>窗内变化 · 按时间归一后持续增加时复核同方向流量、队列与拥塞，不能单独定责 · 至少 24 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 支持按登记范围自动查询历史与同组比较</p>按同流量事件率对照；持续增多且吞吐降低才提示拥塞</td>
+<td>查 HCCL / VRP 同窗事件、端口对端和实际路径</td></tr>
+<tr data-group="NPU" data-status="接口映射">
+<td><b>NPU · roce_ecn_total · 接收 ECN</b><br><small>接口映射 / MindCluster NPU Exporter</small>
+<code>npu_chip_info_rx_ecn_num{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,vdie_id=&quot;${vdie_id}&quot;}</code></td>
+<td><b>RoCE</b><br>启用 RoCE 的 NPU 端点，核实实际 MAC 绑定<code>cluster_id,node_uid,vdie_id</code></td>
+<td><b>累计</b> · 增量至少两点，按相邻速率或比值检查窗内偏移需 24 点<p>窗内变化 · 按时间归一后持续增加时复核同方向流量、队列与拥塞，不能单独定责 · 至少 24 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 支持按登记范围自动查询历史与同组比较</p>按同流量事件率对照；持续增多且吞吐降低才提示拥塞</td>
+<td>查 HCCL / VRP 同窗事件、端口对端和实际路径</td></tr>
+<tr data-group="NPU" data-status="接口映射">
+<td><b>NPU · roce_fcs_total · 接收 FCS</b><br><small>接口映射 / MindCluster NPU Exporter</small>
+<code>npu_chip_info_rx_fcs_num{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,vdie_id=&quot;${vdie_id}&quot;}</code></td>
+<td><b>RoCE</b><br>启用 RoCE 的 NPU 端点，核实实际 MAC 绑定<code>cluster_id,node_uid,vdie_id</code></td>
+<td><b>累计</b> · 增量至少两点，按相邻速率或比值检查窗内偏移需 24 点<p>内置信号 · 有效计数增量 &gt; 0，排除回退与断采</p>错误计数无新增；增加时核实双端、复位和介质状态</td>
+<td>查 HCCL / VRP 同窗事件、端口对端和实际路径</td></tr>
+<tr data-group="NPU" data-status="接口映射">
+<td><b>NPU · sio_rx_total · 接收</b><br><small>接口映射 / MindCluster NPU Exporter</small>
+<code>npu_chip_info_sio_crc_rx_err_cnt{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,vdie_id=&quot;${vdie_id}&quot;}</code></td>
+<td><b>SIO</b><br>硬件支持且已启用 SIO 的芯片对<code>cluster_id,node_uid,vdie_id</code></td>
+<td><b>累计</b> · 增量至少两点，按相邻速率或比值检查窗内偏移需 24 点<p>内置信号 · 有效计数增量 &gt; 0，排除回退与断采</p>错误计数无新增；增加时核实双端、复位和介质状态</td>
+<td>查 HCCL / VRP 同窗事件、端口对端和实际路径</td></tr>
+<tr data-group="NPU" data-status="接口映射">
+<td><b>NPU · sio_tx_total · 发送</b><br><small>接口映射 / MindCluster NPU Exporter</small>
+<code>npu_chip_info_sio_crc_tx_err_cnt{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,vdie_id=&quot;${vdie_id}&quot;}</code></td>
+<td><b>SIO</b><br>硬件支持且已启用 SIO 的芯片对<code>cluster_id,node_uid,vdie_id</code></td>
+<td><b>累计</b> · 增量至少两点，按相邻速率或比值检查窗内偏移需 24 点<p>内置信号 · 有效计数增量 &gt; 0，排除回退与断采</p>错误计数无新增；增加时核实双端、复位和介质状态</td>
+<td>查 HCCL / VRP 同窗事件、端口对端和实际路径</td></tr>
+<tr data-group="NPU" data-status="接口映射">
+<td><b>NPU · optical_present · 光模块在位</b><br><small>接口映射 / MindCluster NPU Exporter</small>
+<code>npu_chip_optical_state{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,vdie_id=&quot;${vdie_id}&quot;}</code></td>
+<td><b>卡侧光口</b><br>卡侧光口清单，在位以外的读数仅对实装模块检查<code>cluster_id,node_uid,vdie_id</code></td>
+<td><b>状态</b> · 查最近 3 个抓取周期，核实最新时刻及状态变化<p>状态与变化 · 启用或在位状态 1→0，复核预期配置与维护窗口</p>预期实装为 1；应在位却为 0 时核实拔插</td>
+<td>查 HCCL / VRP 同窗事件、端口对端和实际路径</td></tr>
+<tr data-group="NPU" data-status="接口映射">
+<td><b>NPU · optical_rx_mw · 接收</b><br><small>接口映射 / MindCluster NPU Exporter</small>
+<code>npu_chip_optical_rx_power_X{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,vdie_id=&quot;${vdie_id}&quot;}</code>按实际编号替换 X，编号从名称解析。</td>
+<td><b>卡侧光道</b><br>实装光模块已启用的 Lane，按机型展开 X<code>cluster_id,node_uid,vdie_id,lane</code></td>
+<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>窗内变化 · 比较同 Lane 收发光功率的持续偏移，原始单位 mW。按模块规格复核 · 至少 23 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 支持按登记范围自动查询历史与同组比较</p>对照模块接收功率范围；偏弱查对端发光和衰减</td>
+<td>查 HCCL / VRP 同窗事件、端口对端和实际路径</td></tr>
+<tr data-group="NPU" data-status="接口映射">
+<td><b>NPU · optical_tx_mw · 发送</b><br><small>接口映射 / MindCluster NPU Exporter</small>
+<code>npu_chip_optical_tx_power_X{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,vdie_id=&quot;${vdie_id}&quot;}</code>按实际编号替换 X，编号从名称解析。</td>
+<td><b>卡侧光道</b><br>实装光模块已启用的 Lane，按机型展开 X<code>cluster_id,node_uid,vdie_id,lane</code></td>
+<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>窗内变化 · 比较同 Lane 收发光功率的持续偏移，原始单位 mW。按模块规格复核 · 至少 23 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 支持按登记范围自动查询历史与同组比较</p>对照模块发射功率范围；越界联查对端接收</td>
+<td>查 HCCL / VRP 同窗事件、端口对端和实际路径</td></tr>
+<tr data-group="NPU" data-status="接口映射">
+<td><b>NPU · optical_temp · 光模块</b><br><small>接口映射 / MindCluster NPU Exporter</small>
+<code>npu_chip_optical_temp{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,vdie_id=&quot;${vdie_id}&quot;}</code></td>
+<td><b>卡侧光口</b><br>卡侧光口清单，在位以外的读数仅对实装模块检查<code>cluster_id,node_uid,vdie_id</code></td>
+<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>窗内变化 · 温度或占用率持续升高。光模块还需同刻在位 · 至少 23 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 支持按登记范围自动查询历史与同组比较</p>按模块温度规格；越界查散热</td>
+<td>查 HCCL / VRP 同窗事件、端口对端和实际路径</td></tr>
+<tr data-group="NPU" data-status="接口映射">
+<td><b>NPU · optical_vcc_mv · 光模块</b><br><small>接口映射 / MindCluster NPU Exporter</small>
+<code>npu_chip_optical_vcc{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,vdie_id=&quot;${vdie_id}&quot;}</code></td>
+<td><b>卡侧光口</b><br>卡侧光口清单，在位以外的读数仅对实装模块检查<code>cluster_id,node_uid,vdie_id</code></td>
+<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>窗内变化 · 电压持续高于或低于窗内参考带。光模块还需同刻在位 · 至少 23 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 支持按登记范围自动查询历史与同组比较</p>按模块电压规格；越界查供电</td>
+<td>查 HCCL / VRP 同窗事件、端口对端和实际路径</td></tr>
+<tr data-group="NPU" data-status="接口映射">
+<td><b>NPU · roce_pfc_tx_total · 发送 PFC</b><br><small>接口映射 / MindCluster NPU Exporter</small>
+<code>npu_chip_mac_tx_pfc_pkt_num{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,vdie_id=&quot;${vdie_id}&quot;}</code></td>
+<td><b>RoCE</b><br>启用 RoCE 的 NPU 端点，核实实际 MAC 绑定<code>cluster_id,node_uid,vdie_id</code></td>
+<td><b>累计</b> · 增量至少两点，按相邻速率或比值检查窗内偏移需 24 点<p>窗内变化 · 按时间归一后持续增加时复核同方向流量、队列与拥塞，不能单独定责 · 至少 24 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 支持按登记范围自动查询历史与同组比较</p>按同流量事件率对照；持续增多且吞吐降低才提示拥塞</td>
+<td>查 HCCL / VRP 同窗事件、端口对端和实际路径</td></tr>
+<tr data-group="网络" data-status="仅模拟">
+<td><b>网络 · CNP 报文</b><br><small>仅模拟 / A3 趋势回放</small>
+<code>sre_sim_a3_trend_cnp_total{superpod=&quot;${superpod}&quot;,device=&quot;${device}&quot;,port=&quot;${port}&quot;,scenario=&quot;${scenario}&quot;}</code></td>
+<td><b>RoCE端口</b><br>已纳管且选中采样的 RoCE 接入或上联端口<code>cluster_id,switch_uid,port</code></td>
+<td><b>累计</b> · 增量至少两点，按相邻速率或比值检查窗内偏移需 24 点<p>窗内变化 · 按相邻采样间隔算每秒新增量，持续升高时联查同向流量。不能单凭增加判拥塞 · 至少 24 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 支持按登记范围自动查询历史与同组比较</p>事件率接近同载基线；持续升高查拥塞</td>
+<td>查 HCCL / VRP 同窗事件、端口对端和实际路径</td></tr>
+<tr data-group="网络" data-status="仅模拟">
+<td><b>网络 · CRC 错误</b><br><small>仅模拟 / A3 趋势回放</small>
+<code>sre_sim_a3_trend_crc_errors_total{superpod=&quot;${superpod}&quot;,device=&quot;${device}&quot;,port=&quot;${port}&quot;,scenario=&quot;${scenario}&quot;}</code></td>
+<td><b>采样端口</b><br>双端库存 ∩ 计数器能力 ∩ 本窗采样计划；演示取 selected-links 的交换侧<code>cluster_id,switch_uid,port</code></td>
+<td><b>累计</b> · 增量至少两点，按相邻速率或比值检查窗内偏移需 24 点<p>状态与变化 · 同链路计数无回退且本窗增量大于零，按方向核对误码、断链或丢弃</p>无新增；增加查介质、光功率和对端</td>
+<td>查 HCCL / VRP 同窗事件、端口对端和实际路径</td></tr>
+<tr data-group="网络" data-status="仅模拟">
+<td><b>网络 · RoCE 丢弃</b><br><small>仅模拟 / A3 趋势回放</small>
+<code>sre_sim_a3_trend_discards_total{superpod=&quot;${superpod}&quot;,device=&quot;${device}&quot;,port=&quot;${port}&quot;,scenario=&quot;${scenario}&quot;}</code></td>
+<td><b>RoCE端口</b><br>已纳管且选中采样的 RoCE 接入或上联端口<code>cluster_id,switch_uid,port</code></td>
+<td><b>累计</b> · 增量至少两点，按相邻速率或比值检查窗内偏移需 24 点<p>状态与变化 · 同链路计数无回退且本窗增量大于零，按方向核对误码、断链或丢弃</p>无异常增长；按方向、队列和流量复核</td>
+<td>查 HCCL / VRP 同窗事件、端口对端和实际路径</td></tr>
+<tr data-group="网络" data-status="仅模拟">
+<td><b>网络 · ECN 标记</b><br><small>仅模拟 / A3 趋势回放</small>
+<code>sre_sim_a3_trend_ecn_marks_total{superpod=&quot;${superpod}&quot;,device=&quot;${device}&quot;,port=&quot;${port}&quot;,scenario=&quot;${scenario}&quot;}</code></td>
+<td><b>RoCE端口</b><br>已纳管且选中采样的 RoCE 接入或上联端口<code>cluster_id,switch_uid,port</code></td>
+<td><b>累计</b> · 增量至少两点，按相邻速率或比值检查窗内偏移需 24 点<p>窗内变化 · 按相邻采样间隔算每秒新增量，持续升高时联查同向流量。不能单凭增加判拥塞 · 至少 24 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 支持按登记范围自动查询历史与同组比较</p>标记率接近同载基线；升高时联查队列</td>
+<td>查 HCCL / VRP 同窗事件、端口对端和实际路径</td></tr>
+<tr data-group="网络" data-status="仅模拟">
+<td><b>网络 · 已纠正 FEC</b><br><small>仅模拟 / A3 趋势回放</small>
+<code>sre_sim_a3_trend_fec_corrected_total{superpod=&quot;${superpod}&quot;,device=&quot;${device}&quot;,port=&quot;${port}&quot;,scenario=&quot;${scenario}&quot;}</code></td>
+<td><b>采样端口</b><br>双端库存 ∩ 计数器能力 ∩ 本窗采样计划；演示取 selected-links 的交换侧<code>cluster_id,switch_uid,port</code></td>
+<td><b>累计</b> · 增量至少两点，按相邻速率或比值检查窗内偏移需 24 点<p>窗内变化 · 按相邻采样间隔算每秒新增量，持续升高时联查同向流量。不能单凭增加判拥塞 · 至少 24 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 支持按登记范围自动查询历史与同组比较</p>按流量归一后稳定；持续增加查信号质量</td>
+<td>查 HCCL / VRP 同窗事件、端口对端和实际路径</td></tr>
+<tr data-group="网络" data-status="仅模拟">
+<td><b>网络 · 不可纠正 FEC</b><br><small>仅模拟 / A3 趋势回放</small>
+<code>sre_sim_a3_trend_fec_uncorrectable_total{superpod=&quot;${superpod}&quot;,device=&quot;${device}&quot;,port=&quot;${port}&quot;,scenario=&quot;${scenario}&quot;}</code></td>
+<td><b>采样端口</b><br>双端库存 ∩ 计数器能力 ∩ 本窗采样计划；演示取 selected-links 的交换侧<code>cluster_id,switch_uid,port</code></td>
+<td><b>累计</b> · 增量至少两点，按相邻速率或比值检查窗内偏移需 24 点<p>状态与变化 · 同链路计数无回退且本窗增量大于零，按方向核对误码、断链或丢弃</p>无新增；增加优先查物理层</td>
+<td>查 HCCL / VRP 同窗事件、端口对端和实际路径</td></tr>
+<tr data-group="网络" data-status="仅模拟">
+<td><b>网络 · 链路断开</b><br><small>仅模拟 / A3 趋势回放</small>
+<code>sre_sim_a3_trend_link_down_total{superpod=&quot;${superpod}&quot;,device=&quot;${device}&quot;,port=&quot;${port}&quot;,scenario=&quot;${scenario}&quot;}</code></td>
+<td><b>采样端口</b><br>双端库存 ∩ 计数器能力 ∩ 本窗采样计划；演示取 selected-links 的交换侧<code>cluster_id,switch_uid,port</code></td>
+<td><b>累计</b> · 增量至少两点，按相邻速率或比值检查窗内偏移需 24 点<p>状态与变化 · 同链路计数无回退且本窗增量大于零，按方向核对误码、断链或丢弃</p>无计划外新增；排除维护和端口重配置</td>
+<td>查 HCCL / VRP 同窗事件、端口对端和实际路径</td></tr>
+<tr data-group="网络" data-status="仅模拟">
+<td><b>网络 · PFC 暂停</b><br><small>仅模拟 / A3 趋势回放</small>
+<code>sre_sim_a3_trend_pfc_pause_total{superpod=&quot;${superpod}&quot;,device=&quot;${device}&quot;,port=&quot;${port}&quot;,scenario=&quot;${scenario}&quot;}</code></td>
+<td><b>RoCE端口</b><br>已纳管且选中采样的 RoCE 接入或上联端口<code>cluster_id,switch_uid,port</code></td>
+<td><b>累计</b> · 增量至少两点，按相邻速率或比值检查窗内偏移需 24 点<p>窗内变化 · 按相邻采样间隔算每秒新增量，持续升高时联查同向流量。不能单凭增加判拥塞 · 至少 24 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 支持按登记范围自动查询历史与同组比较</p>同载暂停率稳定；持续增多查流控传播</td>
+<td>查 HCCL / VRP 同窗事件、端口对端和实际路径</td></tr>
+<tr data-group="网络" data-status="仅模拟">
+<td><b>网络 · 端口丢弃</b><br><small>仅模拟 / A3 趋势回放</small>
+<code>sre_sim_a3_trend_port_discards_total{superpod=&quot;${superpod}&quot;,device=&quot;${device}&quot;,port=&quot;${port}&quot;,scenario=&quot;${scenario}&quot;}</code></td>
+<td><b>采样端口</b><br>双端库存 ∩ 计数器能力 ∩ 本窗采样计划；演示取 selected-links 的交换侧<code>cluster_id,switch_uid,port</code></td>
+<td><b>累计</b> · 增量至少两点，按相邻速率或比值检查窗内偏移需 24 点<p>状态与变化 · 同链路计数无回退且本窗增量大于零，按方向核对误码、断链或丢弃</p>无异常增长；增量与收发流量和队列同查</td>
+<td>查 HCCL / VRP 同窗事件、端口对端和实际路径</td></tr>
+<tr data-group="网络" data-status="仅模拟">
+<td><b>网络 · 收包</b><br><small>仅模拟 / A3 趋势回放</small>
+<code>sre_sim_a3_trend_port_rx_packets_total{superpod=&quot;${superpod}&quot;,device=&quot;${device}&quot;,port=&quot;${port}&quot;,scenario=&quot;${scenario}&quot;}</code></td>
+<td><b>采样端口</b><br>双端库存 ∩ 计数器能力 ∩ 本窗采样计划；演示取 selected-links 的交换侧<code>cluster_id,switch_uid,port</code></td>
+<td><b>累计</b> · 增量至少两点，按相邻速率或比值检查窗内偏移需 24 点<p>窗内变化 · 同向包速率持续下降或上升，核实业务量及端口状态 · 至少 24 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 支持按登记范围自动查询历史与同组比较</p>同流量接收速率稳定；突降查对端发送</td>
+<td>查 HCCL / VRP 同窗事件、端口对端和实际路径</td></tr>
+<tr data-group="网络" data-status="仅模拟">
+<td><b>网络 · 发包</b><br><small>仅模拟 / A3 趋势回放</small>
+<code>sre_sim_a3_trend_port_tx_packets_total{superpod=&quot;${superpod}&quot;,device=&quot;${device}&quot;,port=&quot;${port}&quot;,scenario=&quot;${scenario}&quot;}</code></td>
+<td><b>采样端口</b><br>双端库存 ∩ 计数器能力 ∩ 本窗采样计划；演示取 selected-links 的交换侧<code>cluster_id,switch_uid,port</code></td>
+<td><b>累计</b> · 增量至少两点，按相邻速率或比值检查窗内偏移需 24 点<p>窗内变化 · 同向包速率持续下降或上升，核实业务量及端口状态 · 至少 24 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 支持按登记范围自动查询历史与同组比较</p>同流量发送速率稳定；突降查上游供数</td>
+<td>查 HCCL / VRP 同窗事件、端口对端和实际路径</td></tr>
+<tr data-group="网络" data-status="仅模拟">
+<td><b>网络 · 重传</b><br><small>仅模拟 / A3 趋势回放</small>
+<code>sre_sim_a3_trend_retransmits_total{superpod=&quot;${superpod}&quot;,device=&quot;${device}&quot;,port=&quot;${port}&quot;,scenario=&quot;${scenario}&quot;}</code></td>
+<td><b>RoCE端口</b><br>已纳管且选中采样的 RoCE 接入或上联端口<code>cluster_id,switch_uid,port</code></td>
+<td><b>累计</b> · 增量至少两点，按相邻速率或比值检查窗内偏移需 24 点<p>窗内变化 · 按相邻采样间隔算每秒新增量，持续升高时联查同向流量。不能单凭增加判拥塞 · 至少 24 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 支持按登记范围自动查询历史与同组比较</p>重传比例稳定；升高查丢包和拥塞</td>
+<td>查 HCCL / VRP 同窗事件、端口对端和实际路径</td></tr>
+<tr data-group="网络" data-status="仅模拟">
+<td><b>网络 · 在线状态</b><br><small>仅模拟 / A3 端口回放</small>
+<code>sre_sim_a3_live_port_link_up{superpod=&quot;${superpod}&quot;,device=&quot;${device}&quot;,port=&quot;${port}&quot;}</code></td>
+<td><b>交换端口</b><br>双端链路库存中纳管的交换侧端口，区分管理关闭和应在线<code>cluster_id,switch_uid,port</code></td>
+<td><b>状态</b> · 查最近 3 个抓取周期，核实最新时刻及状态变化<p>状态与变化 · 同一端口从 1 变为 0，复核维护、拔插与管理状态</p>应在线为 1；计划外为 0 查端口事件</td>
+<td>查 HCCL / VRP 同窗事件、端口对端和实际路径</td></tr>
+<tr data-group="网络" data-status="仅模拟">
+<td><b>网络 · 协商速率</b><br><small>仅模拟 / A3 端口回放</small>
+<code>sre_sim_a3_live_port_link_speed_bytes_per_second{superpod=&quot;${superpod}&quot;,device=&quot;${device}&quot;,port=&quot;${port}&quot;}</code></td>
+<td><b>交换端口</b><br>双端链路库存中纳管的交换侧端口，区分管理关闭和应在线<code>cluster_id,switch_uid,port</code></td>
+<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>状态与变化 · 协商速率或宽度比上次读数降低，查变更与链路降级</p>符合设计速率；降速查介质和协商</td>
+<td>查 HCCL / VRP 同窗事件、端口对端和实际路径</td></tr>
+<tr data-group="网络" data-status="仅模拟">
+<td><b>网络 · 接收流量</b><br><small>仅模拟 / A3 端口回放</small>
+<code>sre_sim_a3_live_port_rx_bytes_per_second{superpod=&quot;${superpod}&quot;,device=&quot;${device}&quot;,port=&quot;${port}&quot;}</code></td>
+<td><b>交换端口</b><br>双端链路库存中纳管的交换侧端口，区分管理关闭和应在线<code>cluster_id,switch_uid,port</code></td>
+<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>窗内变化 · 同一对象的速率或功耗持续偏移，核对负载或限功率策略 · 至少 23 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 支持按登记范围自动查询历史与同组比较</p>同载稳定；突降或接近上限查对端</td>
+<td>查 HCCL / VRP 同窗事件、端口对端和实际路径</td></tr>
+<tr data-group="网络" data-status="仅模拟">
+<td><b>网络 · 发送流量</b><br><small>仅模拟 / A3 端口回放</small>
+<code>sre_sim_a3_live_port_tx_bytes_per_second{superpod=&quot;${superpod}&quot;,device=&quot;${device}&quot;,port=&quot;${port}&quot;}</code></td>
+<td><b>交换端口</b><br>双端链路库存中纳管的交换侧端口，区分管理关闭和应在线<code>cluster_id,switch_uid,port</code></td>
+<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>窗内变化 · 同一对象的速率或功耗持续偏移，核对负载或限功率策略 · 至少 23 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 支持按登记范围自动查询历史与同组比较</p>同载稳定；突降或接近上限查对端</td>
+<td>查 HCCL / VRP 同窗事件、端口对端和实际路径</td></tr>
+<tr data-group="网络" data-status="仅模拟">
+<td><b>网络 · 电链路信噪比</b><br><small>仅模拟 / A3 端口回放</small>
+<code>sre_sim_a3_live_electrical_hilink_snr_db{superpod=&quot;${superpod}&quot;,device=&quot;${device}&quot;,port=&quot;${port}&quot;}</code></td>
+<td><b>电端口</b><br>交换侧电互联端口，核对介质和链路规格<code>cluster_id,switch_uid,port</code></td>
+<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>窗内变化 · 同端口或通道信噪比持续降低，核对介质和 FEC · 至少 23 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 支持按登记范围自动查询历史与同组比较</p>对照线路规格，持续偏低联查 FEC</td>
+<td>查 HCCL / VRP 同窗事件、端口对端和实际路径</td></tr>
+<tr data-group="网络" data-status="仅模拟">
+<td><b>网络 · 端口接收光功率</b><br><small>仅模拟 / A3 端口回放</small>
+<code>sre_sim_a3_live_optical_rx_power_dbm{superpod=&quot;${superpod}&quot;,device=&quot;${device}&quot;,port=&quot;${port}&quot;}</code></td>
+<td><b>光端口</b><br>交换侧实装光模块的端口，按模块规格核对<code>cluster_id,switch_uid,port</code></td>
+<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>窗内变化 · 同端口同方向读数持续偏移，复核模块规格、在位和对端。dBm 可为负 · 至少 23 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 支持按登记范围自动查询历史与同组比较</p>按接收规格复核低光和衰减</td>
+<td>查 HCCL / VRP 同窗事件、端口对端和实际路径</td></tr>
+<tr data-group="网络" data-status="仅模拟">
+<td><b>网络 · 端口发送光功率</b><br><small>仅模拟 / A3 端口回放</small>
+<code>sre_sim_a3_live_optical_tx_power_dbm{superpod=&quot;${superpod}&quot;,device=&quot;${device}&quot;,port=&quot;${port}&quot;}</code></td>
+<td><b>光端口</b><br>交换侧实装光模块的端口，按模块规格核对<code>cluster_id,switch_uid,port</code></td>
+<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>窗内变化 · 同端口同方向读数持续偏移，复核模块规格、在位和对端。dBm 可为负 · 至少 23 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 支持按登记范围自动查询历史与同组比较</p>按发射规格复核越界和对端接收</td>
+<td>查 HCCL / VRP 同窗事件、端口对端和实际路径</td></tr>
+<tr data-group="网络" data-status="仅模拟">
+<td><b>网络 · 机箱健康</b><br><small>仅模拟 / A3 机箱回放</small>
+<code>sre_sim_a3_switch_health{superpod=&quot;${superpod}&quot;,device=&quot;${device}&quot;}</code></td>
+<td><b>交换机</b><br>设备台账，每个机箱一次，按型号核实传感器<code>cluster_id,switch_uid</code></td>
+<td><b>状态</b> · 查最近 3 个抓取周期，核实最新时刻及状态变化<p>状态与变化 · 规范化健康位出现 0，复核机箱或部件状态</p>1 正常，其他值查状态定义和告警</td>
+<td>查 HCCL / VRP 同窗事件、端口对端和实际路径</td></tr>
+<tr data-group="网络" data-status="仅模拟">
+<td><b>网络 · 机箱温度</b><br><small>仅模拟 / A3 机箱回放</small>
+<code>sre_sim_a3_switch_temperature_celsius{superpod=&quot;${superpod}&quot;,device=&quot;${device}&quot;}</code></td>
+<td><b>交换机</b><br>设备台账，每个机箱一次，按型号核实传感器<code>cluster_id,switch_uid</code></td>
+<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>窗内变化 · 同一对象的温度、占用或排队量持续偏高，复核散热、负载或流控 · 至少 23 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 支持按登记范围自动查询历史与同组比较</p>规格内；超限查风扇与环境温度</td>
+<td>查 HCCL / VRP 同窗事件、端口对端和实际路径</td></tr>
+<tr data-group="网络" data-status="仅模拟">
+<td><b>网络 · 机箱功率</b><br><small>仅模拟 / A3 机箱回放</small>
+<code>sre_sim_a3_switch_power_watts{superpod=&quot;${superpod}&quot;,device=&quot;${device}&quot;}</code></td>
+<td><b>交换机</b><br>设备台账，每个机箱一次，按型号核实传感器<code>cluster_id,switch_uid</code></td>
+<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>窗内变化 · 同一对象的速率或功耗持续偏移，核对负载或限功率策略 · 至少 23 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 支持按登记范围自动查询历史与同组比较</p>供电预算内；突变查电源</td>
+<td>查 HCCL / VRP 同窗事件、端口对端和实际路径</td></tr>
+<tr data-group="网络" data-status="仅模拟">
+<td><b>网络 · 交换 CPU</b><br><small>仅模拟 / A3 机箱回放</small>
+<code>sre_sim_a3_switch_cpu_utilization_ratio{superpod=&quot;${superpod}&quot;,device=&quot;${device}&quot;}</code></td>
+<td><b>交换机</b><br>设备台账，每个机箱一次，按型号核实传感器<code>cluster_id,switch_uid</code></td>
+<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>窗内变化 · 同一对象的温度、占用或排队量持续偏高，复核散热、负载或流控 · 至少 23 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 支持按登记范围自动查询历史与同组比较</p>同载稳定；持续高占用查控制面</td>
+<td>查 HCCL / VRP 同窗事件、端口对端和实际路径</td></tr>
+<tr data-group="网络" data-status="仅模拟">
+<td><b>网络 · 交换内存</b><br><small>仅模拟 / A3 机箱回放</small>
+<code>sre_sim_a3_switch_memory_utilization_ratio{superpod=&quot;${superpod}&quot;,device=&quot;${device}&quot;}</code></td>
+<td><b>交换机</b><br>设备台账，每个机箱一次，按型号核实传感器<code>cluster_id,switch_uid</code></td>
+<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>窗内变化 · 同一对象的温度、占用或排队量持续偏高，复核散热、负载或流控 · 至少 23 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 支持按登记范围自动查询历史与同组比较</p>同载稳定；不断增长查资源告警</td>
+<td>查 HCCL / VRP 同窗事件、端口对端和实际路径</td></tr>
+<tr data-group="网络" data-status="仅模拟">
+<td><b>网络 · 风扇</b><br><small>仅模拟 / A3 机箱回放</small>
+<code>sre_sim_a3_switch_fan_ok{superpod=&quot;${superpod}&quot;,device=&quot;${device}&quot;}</code></td>
+<td><b>交换机</b><br>设备台账，每个机箱一次，按型号核实传感器<code>cluster_id,switch_uid</code></td>
+<td><b>状态</b> · 查最近 3 个抓取周期，核实最新时刻及状态变化<p>状态与变化 · 规范化健康位出现 0，复核机箱或部件状态</p>1 正常，0 查风扇告警</td>
+<td>查 HCCL / VRP 同窗事件、端口对端和实际路径</td></tr>
+<tr data-group="网络" data-status="仅模拟">
+<td><b>网络 · 电源</b><br><small>仅模拟 / A3 机箱回放</small>
+<code>sre_sim_a3_switch_psu_ok{superpod=&quot;${superpod}&quot;,device=&quot;${device}&quot;}</code></td>
+<td><b>交换机</b><br>设备台账，每个机箱一次，按型号核实传感器<code>cluster_id,switch_uid</code></td>
+<td><b>状态</b> · 查最近 3 个抓取周期，核实最新时刻及状态变化<p>状态与变化 · 规范化健康位出现 0，复核机箱或部件状态</p>1 正常，0 查供电冗余</td>
+<td>查 HCCL / VRP 同窗事件、端口对端和实际路径</td></tr>
+<tr data-group="网络" data-status="仅模拟">
+<td><b>网络 · 运行时间</b><br><small>仅模拟 / A3 机箱回放</small>
+<code>sre_sim_a3_switch_uptime_seconds{superpod=&quot;${superpod}&quot;,device=&quot;${device}&quot;}</code></td>
+<td><b>交换机</b><br>设备台账，每个机箱一次，按型号核实传感器<code>cluster_id,switch_uid</code></td>
+<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>状态与变化 · 运行秒数发生回退，核实重启或更换</p>连续递增；回落查重启与维护</td>
+<td>查 HCCL / VRP 同窗事件、端口对端和实际路径</td></tr>
+<tr data-group="网络" data-status="已有字段">
+<td><b>网络 · 入向丢弃</b><br><small>已有字段 / 交换机映射适配器</small>
+<code>sre_a3_switch_interface_rx_discards_total{cluster_id=&quot;${cluster_id}&quot;,switch_uid=&quot;${switch_uid}&quot;,port=&quot;${port}&quot;}</code></td>
+<td><b>采样端口</b><br>双端库存 ∩ 计数器能力 ∩ 本窗采样计划；演示取 selected-links 的交换侧<code>cluster_id,switch_uid,port</code></td>
+<td><b>累计</b> · 增量至少两点，按相邻速率或比值检查窗内偏移需 24 点<p>内置候选 · 窗口增量 &gt; 0</p>丢弃无异常增长；增量与接收流量同查</td>
+<td>查 HCCL / VRP 同窗事件、端口对端和实际路径</td></tr>
+<tr data-group="网络" data-status="已有字段">
+<td><b>网络 · 接收光功率 dBm</b><br><small>已有字段 / 交换机映射适配器</small>
+<code>sre_a3_switch_optical_rx_power_dbm{cluster_id=&quot;${cluster_id}&quot;,switch_uid=&quot;${switch_uid}&quot;,port=&quot;${port}&quot;,lane=&quot;${lane}&quot;}</code></td>
+<td><b>交换光道</b><br>双端库存中已接入光功率监测的交换侧 Lane<code>cluster_id,switch_uid,port,lane</code></td>
+<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>窗内变化 · 同端口同 Lane 收光持续偏移，核实模块与对端。dBm 可为负 · 至少 23 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 支持按登记范围自动查询历史与同组比较</p>按模块规格判越界；负 dBm 本身不表示异常</td>
+<td>查 HCCL / VRP 同窗事件、端口对端和实际路径</td></tr>
+<tr data-group="网络" data-status="仅模拟">
+<td><b>网络 · 电链路宽度</b><br><small>仅模拟 / A3 端口快照</small>
+<code>sre_sim_a3_electrical_lane_width{superpod=&quot;${superpod}&quot;,device=&quot;${device}&quot;,port=&quot;${port}&quot;,scenario=&quot;${scenario}&quot;,phase=&quot;${phase}&quot;}</code>仅取采样计划内端口，快照不能认作连续实采。</td>
+<td><b>电端口</b><br>交换侧电互联端口，核对介质和链路规格<code>cluster_id,switch_uid,port</code></td>
+<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>状态与变化 · 协商速率或宽度比上次读数降低，查变更与链路降级</p>符合设计宽度；降宽查训练与误码</td>
+<td>查 HCCL / VRP 同窗事件、端口对端和实际路径</td></tr>
+<tr data-group="网络" data-status="仅模拟">
+<td><b>网络 · 光模块温度</b><br><small>仅模拟 / A3 端口快照</small>
+<code>sre_sim_a3_optical_temperature_celsius{superpod=&quot;${superpod}&quot;,device=&quot;${device}&quot;,port=&quot;${port}&quot;,scenario=&quot;${scenario}&quot;,phase=&quot;${phase}&quot;}</code>仅取采样计划内端口，快照不能认作连续实采。</td>
+<td><b>光端口</b><br>交换侧实装光模块的端口，按模块规格核对<code>cluster_id,switch_uid,port</code></td>
+<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>窗内变化 · 同一对象的温度、占用或排队量持续偏高，复核散热、负载或流控 · 至少 23 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 支持按登记范围自动查询历史与同组比较</p>规格内；越界查散热</td>
+<td>查 HCCL / VRP 同窗事件、端口对端和实际路径</td></tr>
+<tr data-group="网络" data-status="仅模拟">
+<td><b>网络 · 光模块电压</b><br><small>仅模拟 / A3 端口快照</small>
+<code>sre_sim_a3_optical_supply_voltage_volts{superpod=&quot;${superpod}&quot;,device=&quot;${device}&quot;,port=&quot;${port}&quot;,scenario=&quot;${scenario}&quot;,phase=&quot;${phase}&quot;}</code>仅取采样计划内端口，快照不能认作连续实采。</td>
+<td><b>光端口</b><br>交换侧实装光模块的端口，按模块规格核对<code>cluster_id,switch_uid,port</code></td>
+<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>窗内变化 · 同端口同方向读数持续偏移，复核模块规格、在位和对端。dBm 可为负 · 至少 23 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 支持按登记范围自动查询历史与同组比较</p>规格内；越界查供电</td>
+<td>查 HCCL / VRP 同窗事件、端口对端和实际路径</td></tr>
+<tr data-group="网络" data-status="仅模拟">
+<td><b>网络 · 光模块在位</b><br><small>仅模拟 / A3 端口快照</small>
+<code>sre_sim_a3_optical_module_present{superpod=&quot;${superpod}&quot;,device=&quot;${device}&quot;,port=&quot;${port}&quot;,scenario=&quot;${scenario}&quot;,phase=&quot;${phase}&quot;}</code>仅取采样计划内端口，快照不能认作连续实采。</td>
+<td><b>光端口</b><br>交换侧实装光模块的端口，按模块规格核对<code>cluster_id,switch_uid,port</code></td>
+<td><b>状态</b> · 查最近 3 个抓取周期，核实最新时刻及状态变化<p>状态与变化 · 同一端口从 1 变为 0，复核维护、拔插与管理状态</p>应在位为 1；缺失查拔插</td>
+<td>查 HCCL / VRP 同窗事件、端口对端和实际路径</td></tr>
+<tr data-group="网络" data-status="仅模拟">
+<td><b>网络 · 接收告警</b><br><small>仅模拟 / A3 端口快照</small>
+<code>sre_sim_a3_optical_rx_alarm{superpod=&quot;${superpod}&quot;,device=&quot;${device}&quot;,port=&quot;${port}&quot;,scenario=&quot;${scenario}&quot;,phase=&quot;${phase}&quot;}</code>仅取采样计划内端口，快照不能认作连续实采。</td>
+<td><b>光端口</b><br>交换侧实装光模块的端口，按模块规格核对<code>cluster_id,switch_uid,port</code></td>
+<td><b>状态</b> · 查最近 3 个抓取周期，核实最新时刻及状态变化<p>状态与变化 · 接收告警位出现 1，查收光和对端</p>0 正常；1 核对接收光功率</td>
+<td>查 HCCL / VRP 同窗事件、端口对端和实际路径</td></tr>
+<tr data-group="网络" data-status="仅模拟">
+<td><b>网络 · 光路信噪比</b><br><small>仅模拟 / A3 端口快照</small>
+<code>sre_sim_a3_optical_media_snr_db{superpod=&quot;${superpod}&quot;,device=&quot;${device}&quot;,port=&quot;${port}&quot;,scenario=&quot;${scenario}&quot;,phase=&quot;${phase}&quot;}</code>仅取采样计划内端口，快照不能认作连续实采。</td>
+<td><b>光端口</b><br>交换侧实装光模块的端口，按模块规格核对<code>cluster_id,switch_uid,port</code></td>
+<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>窗内变化 · 同端口或通道信噪比持续降低，核对介质和 FEC · 至少 23 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 支持按登记范围自动查询历史与同组比较</p>规格内；降低查光路与误码</td>
+<td>查 HCCL / VRP 同窗事件、端口对端和实际路径</td></tr>
+<tr data-group="网络" data-status="仅模拟">
+<td><b>网络 · 通道接收功率</b><br><small>仅模拟 / A3 端口快照</small>
+<code>sre_sim_a3_optical_lane_rx_power_dbm{superpod=&quot;${superpod}&quot;,device=&quot;${device}&quot;,port=&quot;${port}&quot;,lane=&quot;${lane}&quot;,scenario=&quot;${scenario}&quot;,phase=&quot;${phase}&quot;}</code>仅取采样计划内端口，快照不能认作连续实采。</td>
+<td><b>交换光道</b><br>双端库存中已接入光功率监测的交换侧 Lane<code>cluster_id,switch_uid,port,lane</code></td>
+<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>窗内变化 · 同端口同方向读数持续偏移，复核模块规格、在位和对端。dBm 可为负 · 至少 23 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 支持按登记范围自动查询历史与同组比较</p>对照模块范围，低光查对端发射</td>
+<td>查 HCCL / VRP 同窗事件、端口对端和实际路径</td></tr>
+<tr data-group="网络" data-status="仅模拟">
+<td><b>网络 · 通道发送功率</b><br><small>仅模拟 / A3 端口快照</small>
+<code>sre_sim_a3_optical_lane_tx_power_dbm{superpod=&quot;${superpod}&quot;,device=&quot;${device}&quot;,port=&quot;${port}&quot;,lane=&quot;${lane}&quot;,scenario=&quot;${scenario}&quot;,phase=&quot;${phase}&quot;}</code>仅取采样计划内端口，快照不能认作连续实采。</td>
+<td><b>交换光道</b><br>双端库存中已接入光功率监测的交换侧 Lane<code>cluster_id,switch_uid,port,lane</code></td>
+<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>窗内变化 · 同端口同方向读数持续偏移，复核模块规格、在位和对端。dBm 可为负 · 至少 23 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 支持按登记范围自动查询历史与同组比较</p>对照模块范围，异常查激光器</td>
+<td>查 HCCL / VRP 同窗事件、端口对端和实际路径</td></tr>
+<tr data-group="网络" data-status="仅模拟">
+<td><b>网络 · 发射偏置电流</b><br><small>仅模拟 / A3 端口快照</small>
+<code>sre_sim_a3_optical_lane_tx_bias_amperes{superpod=&quot;${superpod}&quot;,device=&quot;${device}&quot;,port=&quot;${port}&quot;,lane=&quot;${lane}&quot;,scenario=&quot;${scenario}&quot;,phase=&quot;${phase}&quot;}</code>仅取采样计划内端口，快照不能认作连续实采。</td>
+<td><b>交换光道</b><br>双端库存中已接入光功率监测的交换侧 Lane<code>cluster_id,switch_uid,port,lane</code></td>
+<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>窗内变化 · 同端口同方向读数持续偏移，复核模块规格、在位和对端。dBm 可为负 · 至少 23 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 支持按登记范围自动查询历史与同组比较</p>对照模块范围，漂移查温度与器件</td>
+<td>查 HCCL / VRP 同窗事件、端口对端和实际路径</td></tr>
+<tr data-group="网络" data-status="仅模拟">
+<td><b>网络 · 主机侧信噪比</b><br><small>仅模拟 / A3 端口快照</small>
+<code>sre_sim_a3_optical_lane_host_snr_db{superpod=&quot;${superpod}&quot;,device=&quot;${device}&quot;,port=&quot;${port}&quot;,lane=&quot;${lane}&quot;,scenario=&quot;${scenario}&quot;,phase=&quot;${phase}&quot;}</code>仅取采样计划内端口，快照不能认作连续实采。</td>
+<td><b>交换光道</b><br>双端库存中已接入光功率监测的交换侧 Lane<code>cluster_id,switch_uid,port,lane</code></td>
+<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>窗内变化 · 同端口或通道信噪比持续降低，核对介质和 FEC · 至少 23 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 支持按登记范围自动查询历史与同组比较</p>规格内；降低查电侧接口</td>
+<td>查 HCCL / VRP 同窗事件、端口对端和实际路径</td></tr>
+<tr data-group="网络" data-status="仅模拟">
+<td><b>网络 · 介质侧信噪比</b><br><small>仅模拟 / A3 端口快照</small>
+<code>sre_sim_a3_optical_lane_media_snr_db{superpod=&quot;${superpod}&quot;,device=&quot;${device}&quot;,port=&quot;${port}&quot;,lane=&quot;${lane}&quot;,scenario=&quot;${scenario}&quot;,phase=&quot;${phase}&quot;}</code>仅取采样计划内端口，快照不能认作连续实采。</td>
+<td><b>交换光道</b><br>双端库存中已接入光功率监测的交换侧 Lane<code>cluster_id,switch_uid,port,lane</code></td>
+<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>窗内变化 · 同端口或通道信噪比持续降低，核对介质和 FEC · 至少 23 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 支持按登记范围自动查询历史与同组比较</p>规格内；降低查光纤和介质</td>
+<td>查 HCCL / VRP 同窗事件、端口对端和实际路径</td></tr>
+<tr data-group="网络" data-status="仅模拟">
+<td><b>网络 · 出口排队</b><br><small>仅模拟 / A3 端口快照</small>
+<code>sre_sim_a3_egress_queue_bytes{superpod=&quot;${superpod}&quot;,device=&quot;${device}&quot;,port=&quot;${port}&quot;,scenario=&quot;${scenario}&quot;,phase=&quot;${phase}&quot;}</code>仅取采样计划内端口，快照不能认作连续实采。</td>
+<td><b>RoCE端口</b><br>已纳管且选中采样的 RoCE 接入或上联端口<code>cluster_id,switch_uid,port</code></td>
+<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>窗内变化 · 同一对象的温度、占用或排队量持续偏高，复核散热、负载或流控 · 至少 23 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 支持按登记范围自动查询历史与同组比较</p>同流量队列稳定；积压查 ECN 与 PFC</td>
+<td>查 HCCL / VRP 同窗事件、端口对端和实际路径</td></tr>
+<tr data-group="采集" data-status="候选接入">
+<td><b>采集 · 抓取成功</b><br><small>候选接入 / Prometheus</small>
+<code>up{cluster_id=&quot;${cluster_id}&quot;,job=&quot;${job}&quot;,instance=&quot;${instance}&quot;}</code></td>
+<td><b>采集目标</b><br>服务发现或抓取配置中的预期实例<code>cluster_id,job,instance</code></td>
+<td><b>状态</b> · 查最近 3 个抓取周期，核实最新时刻及状态变化<p>状态与变化 · 本窗 up 出现 0，提示抓取失败。不能外推为被采设备故障</p>1 成功，0 抓取失败；实例消失另查服务发现</td>
+<td>查抓取目标、授权、错误和采集心跳</td></tr>
+<tr data-group="训练" data-status="仅模拟">
+<td><b>训练 · 已完成 Step 耗时</b><br><small>仅模拟 / CPU Demo</small>
+<code>sre_training_step_duration_seconds{cluster_id=&quot;${cluster_id}&quot;,namespace=&quot;${namespace}&quot;,run_id=&quot;${run_id}&quot;}</code></td>
+<td><b>作业</b><br>调度平台的作业清单，按日志核实重启轮次<code>cluster_id,namespace,run_id</code></td>
+<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>窗内变化 · 完成步或阶段耗时持续升高，核实同轮次、角色、负载和保存动作 · 至少 23 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 支持按登记范围自动查询历史与同组比较</p>同配置与负载下稳定；超过作业告警线查训练阶段</td>
+<td>查训练日志、保存与评估标记、Pod 重启和 MindCluster 作业事件</td></tr>
+<tr data-group="训练" data-status="仅模拟">
+<td><b>训练 · 最近完成时间</b><br><small>仅模拟 / CPU Demo</small>
+<code>sre_training_last_step_timestamp_seconds{cluster_id=&quot;${cluster_id}&quot;,namespace=&quot;${namespace}&quot;,run_id=&quot;${run_id}&quot;}</code></td>
+<td><b>作业</b><br>调度平台的作业清单，按日志核实重启轮次<code>cluster_id,namespace,run_id</code></td>
+<td><b>状态</b> · 查最近 3 个抓取周期，核实最新时刻及状态变化<p>状态与变化 · 窗口结束距最近完成时间超过登记的进度时限才提示。不能据此判 Hang</p>持续推进；超过作业更新周期先查日志与采集心跳</td>
+<td>查训练日志、保存与评估标记、Pod 重启和 MindCluster 作业事件</td></tr>
+<tr data-group="训练" data-status="仅模拟">
+<td><b>训练 · 阶段耗时</b><br><small>仅模拟 / CPU Demo</small>
+<code>sre_training_phase_duration_seconds{cluster_id=&quot;${cluster_id}&quot;,namespace=&quot;${namespace}&quot;,run_id=&quot;${run_id}&quot;,rank=&quot;${rank}&quot;,phase=&quot;${phase}&quot;}</code></td>
+<td><b>阶段</b><br>作业中已选定上报的 Rank 和阶段；不外推到全体<code>cluster_id,namespace,run_id,rank,phase</code></td>
+<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>窗内变化 · 完成步或阶段耗时持续升高，核实同轮次、角色、负载和保存动作 · 至少 23 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 支持按登记范围自动查询历史与同组比较</p>同角色同负载稳定；拉长时查取数、计算或通信记录</td>
+<td>查训练日志、保存与评估标记、Pod 重启和 MindCluster 作业事件</td></tr>
+<tr data-group="训练" data-status="仅模拟">
+<td><b>训练 · 阶段 CPU 时间</b><br><small>仅模拟 / CPU Demo</small>
+<code>sre_training_phase_cpu_seconds{cluster_id=&quot;${cluster_id}&quot;,namespace=&quot;${namespace}&quot;,run_id=&quot;${run_id}&quot;,rank=&quot;${rank}&quot;,phase=&quot;${phase}&quot;}</code></td>
+<td><b>阶段</b><br>作业中已选定上报的 Rank 和阶段；不外推到全体<code>cluster_id,namespace,run_id,rank,phase</code></td>
+<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>窗内变化 · 同一 Rank 和阶段 CPU 耗时持续偏移，联查阶段墙钟及等待 · 至少 23 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 支持按登记范围自动查询历史与同组比较</p>与阶段墙钟联合观察，显著偏离查调度和等待</td>
+<td>查训练日志、保存与评估标记、Pod 重启和 MindCluster 作业事件</td></tr>
+<tr data-group="主机" data-status="已有回放">
+<td><b>主机 · CPU 等待</b><br><small>已有回放 / node_exporter</small>
+<code>node_pressure_cpu_waiting_seconds_total{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;}</code></td>
+<td><b>主机</b><br>事故时服务器清单，每个物理节点一次<code>cluster_id,node_uid</code></td>
+<td><b>累计</b> · 增量至少两点，按相邻速率或比值检查窗内偏移需 24 点<p>内置候选 · 等待占比 ≥ 1 · 支持按登记范围自动查询历史与同组比较</p>等待秒数增量除以窗口秒数；持续高于同载基线查争用</td>
+<td>查节点系统日志、容器限额、Pod 事件与同机其他作业</td></tr>
+<tr data-group="主机" data-status="已有回放">
+<td><b>主机 · 调度周期</b><br><small>已有回放 / cAdvisor</small>
+<code>container_cpu_cfs_periods_total{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,id=&quot;${id}&quot;}</code></td>
+<td><b>容器</b><br>本轮训练 Pod 和有效容器 cgroup 映射<code>cluster_id,node_uid,id</code></td>
+<td><b>累计</b> · 增量至少两点，按相邻速率或比值检查窗内偏移需 24 点<p>辅助证据 · 作为分母或事件引用</p>活跃时有增量；无增量不能计算限流比例</td>
+<td>查节点系统日志、容器限额、Pod 事件与同机其他作业</td></tr>
+<tr data-group="主机" data-status="已有回放">
+<td><b>主机 · 限流周期</b><br><small>已有回放 / cAdvisor</small>
+<code>container_cpu_cfs_throttled_periods_total{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,id=&quot;${id}&quot;}</code></td>
+<td><b>容器</b><br>本轮训练 Pod 和有效容器 cgroup 映射<code>cluster_id,node_uid,id</code></td>
+<td><b>累计</b> · 增量至少两点，按相邻速率或比值检查窗内偏移需 24 点<p>内置候选 · 限流比例 ≥ 1 · 支持按登记范围自动查询历史与同组比较</p>除以同期调度周期增量，高于配额基线查限流</td>
+<td>查节点系统日志、容器限额、Pod 事件与同机其他作业</td></tr>
+<tr data-group="主机" data-status="候选接入">
+<td><b>主机 · 主机负载</b><br><small>候选接入 / node_exporter</small>
+<code>node_load1{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;}</code></td>
+<td><b>主机</b><br>事故时服务器清单，每个物理节点一次<code>cluster_id,node_uid</code></td>
+<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>窗内变化 · 一分钟负载持续偏高，联查核数、运行队列和 I/O 等待 · 至少 23 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 支持按登记范围自动查询历史与同组比较</p>按核数和工作量比较，持续偏高查运行队列和 I/O</td>
+<td>查节点系统日志、容器限额、Pod 事件与同机其他作业</td></tr>
+<tr data-group="主机" data-status="按策略接入">
+<td><b>主机 · 可用内存</b><br><small>按策略接入 / node_exporter</small>
+<code>node_memory_MemAvailable_bytes{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;}</code></td>
+<td><b>主机</b><br>事故时服务器清单，每个物理节点一次<code>cluster_id,node_uid</code></td>
+<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>窗内变化 · 可用内存持续偏低，复核回收和 OOM · 至少 23 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 支持按登记范围自动查询历史与同组比较</p>高于主机保留量；持续下降查回收与 OOM</td>
+<td>查节点系统日志、容器限额、Pod 事件与同机其他作业</td></tr>
+<tr data-group="主机" data-status="按策略接入">
+<td><b>主机 · 物理内存</b><br><small>按策略接入 / node_exporter</small>
+<code>node_memory_MemTotal_bytes{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;}</code></td>
+<td><b>主机</b><br>事故时服务器清单，每个物理节点一次<code>cluster_id,node_uid</code></td>
+<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>状态与变化 · 总内存下降，查重启和资源变更</p>与台账相符；变化时复核重启及资产</td>
+<td>查节点系统日志、容器限额、Pod 事件与同机其他作业</td></tr>
+<tr data-group="主机" data-status="按策略接入">
+<td><b>主机 · OOM 终止</b><br><small>按策略接入 / node_exporter</small>
+<code>node_vmstat_oom_kill{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;}</code></td>
+<td><b>主机</b><br>事故时服务器清单，每个物理节点一次<code>cluster_id,node_uid</code></td>
+<td><b>累计</b> · 增量至少两点，按相邻速率或比值检查窗内偏移需 24 点<p>内置候选 · 窗口增量 &gt; 0</p>无新增；新增核对被终止的进程与容器</td>
+<td>查节点系统日志、容器限额、Pod 事件与同机其他作业</td></tr>
+<tr data-group="主机" data-status="按策略接入">
+<td><b>主机 · 内存等待</b><br><small>按策略接入 / node_exporter</small>
+<code>node_pressure_memory_waiting_seconds_total{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;}</code></td>
+<td><b>主机</b><br>事故时服务器清单，每个物理节点一次<code>cluster_id,node_uid</code></td>
+<td><b>累计</b> · 增量至少两点，按相邻速率或比值检查窗内偏移需 24 点<p>内置候选 · 等待占比 ≥ 1 · 支持按登记范围自动查询历史与同组比较</p>单位时间增量稳定；持续上升查内存回收</td>
+<td>查节点系统日志、容器限额、Pod 事件与同机其他作业</td></tr>
+<tr data-group="主机" data-status="按策略接入">
+<td><b>主机 · I/O 等待</b><br><small>按策略接入 / node_exporter</small>
+<code>node_pressure_io_waiting_seconds_total{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;}</code></td>
+<td><b>主机</b><br>事故时服务器清单，每个物理节点一次<code>cluster_id,node_uid</code></td>
+<td><b>累计</b> · 增量至少两点，按相邻速率或比值检查窗内偏移需 24 点<p>内置候选 · 等待占比 ≥ 1 · 支持按登记范围自动查询历史与同组比较</p>单位时间增量稳定；上升查块设备与挂载</td>
+<td>查节点系统日志、容器限额、Pod 事件与同机其他作业</td></tr>
+<tr data-group="网络" data-status="按策略接入">
+<td><b>网络 · 主机收包错误</b><br><small>按策略接入 / node_exporter</small>
+<code>node_network_receive_errs_total{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,device=&quot;${device}&quot;}</code></td>
+<td><b>网卡</b><br>主机 NIC 清单对应的训练、存储网卡分开核对<code>cluster_id,node_uid,device</code></td>
+<td><b>累计</b> · 增量至少两点，按相邻速率或比值检查窗内偏移需 24 点<p>内置候选 · 窗口增量 &gt; 0</p>无新增；增加核对网卡和交换机对端</td>
+<td>查 HCCL / VRP 同窗事件、端口对端和实际路径</td></tr>
+<tr data-group="网络" data-status="按策略接入">
+<td><b>网络 · 主机发包错误</b><br><small>按策略接入 / node_exporter</small>
+<code>node_network_transmit_errs_total{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,device=&quot;${device}&quot;}</code></td>
+<td><b>网卡</b><br>主机 NIC 清单对应的训练、存储网卡分开核对<code>cluster_id,node_uid,device</code></td>
+<td><b>累计</b> · 增量至少两点，按相邻速率或比值检查窗内偏移需 24 点<p>内置候选 · 窗口增量 &gt; 0</p>无新增；增加查驱动复位与对端</td>
+<td>查 HCCL / VRP 同窗事件、端口对端和实际路径</td></tr>
+<tr data-group="网络" data-status="按策略接入">
+<td><b>网络 · 主机接收丢弃</b><br><small>按策略接入 / node_exporter</small>
+<code>node_network_receive_drop_total{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,device=&quot;${device}&quot;}</code></td>
+<td><b>网卡</b><br>主机 NIC 清单对应的训练、存储网卡分开核对<code>cluster_id,node_uid,device</code></td>
+<td><b>累计</b> · 增量至少两点，按相邻速率或比值检查窗内偏移需 24 点<p>内置候选 · 窗口增量 &gt; 0</p>丢弃率稳定；升高时查网卡缓冲和 CPU</td>
+<td>查 HCCL / VRP 同窗事件、端口对端和实际路径</td></tr>
+<tr data-group="网络" data-status="按策略接入">
+<td><b>网络 · 主机发送丢弃</b><br><small>按策略接入 / node_exporter</small>
+<code>node_network_transmit_drop_total{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,device=&quot;${device}&quot;}</code></td>
+<td><b>网卡</b><br>主机 NIC 清单对应的训练、存储网卡分开核对<code>cluster_id,node_uid,device</code></td>
+<td><b>累计</b> · 增量至少两点，按相邻速率或比值检查窗内偏移需 24 点<p>内置候选 · 窗口增量 &gt; 0</p>丢弃率稳定；升高查队列与限速</td>
+<td>查 HCCL / VRP 同窗事件、端口对端和实际路径</td></tr>
+<tr data-group="网络" data-status="按策略接入">
+<td><b>网络 · 主机接收字节</b><br><small>按策略接入 / node_exporter</small>
+<code>node_network_receive_bytes_total{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,device=&quot;${device}&quot;}</code></td>
+<td><b>网卡</b><br>主机 NIC 清单对应的训练、存储网卡分开核对<code>cluster_id,node_uid,device</code></td>
+<td><b>累计</b> · 增量至少两点，按相邻速率或比值检查窗内偏移需 24 点<p>窗内变化 · 同一网卡字节速率持续偏移，排除业务流量变化 · 至少 24 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 支持按登记范围自动查询历史与同组比较</p>同负载速率稳定；骤降或饱和查业务流向</td>
+<td>查 HCCL / VRP 同窗事件、端口对端和实际路径</td></tr>
+<tr data-group="网络" data-status="按策略接入">
+<td><b>网络 · 主机发送字节</b><br><small>按策略接入 / node_exporter</small>
+<code>node_network_transmit_bytes_total{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,device=&quot;${device}&quot;}</code></td>
+<td><b>网卡</b><br>主机 NIC 清单对应的训练、存储网卡分开核对<code>cluster_id,node_uid,device</code></td>
+<td><b>累计</b> · 增量至少两点，按相邻速率或比值检查窗内偏移需 24 点<p>窗内变化 · 同一网卡字节速率持续偏移，排除业务流量变化 · 至少 24 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 支持按登记范围自动查询历史与同组比较</p>同负载速率稳定；骤降或饱和查业务流向</td>
+<td>查 HCCL / VRP 同窗事件、端口对端和实际路径</td></tr>
+<tr data-group="存储" data-status="已有回放">
+<td><b>存储 · 读完成次数</b><br><small>已有回放 / node_exporter</small>
+<code>node_disk_reads_completed_total{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,device=&quot;${device}&quot;}</code></td>
+<td><b>磁盘</b><br>训练挂载到实际块设备的有效映射，去除分区与父盘重复<code>cluster_id,node_uid,device</code></td>
+<td><b>累计</b> · 增量至少两点，按相邻速率或比值检查窗内偏移需 24 点<p>辅助证据 · 作为分母或事件引用</p>有读请求时持续推进；无完成时不算平均时延</td>
+<td>查挂载、内核 I/O 错误、存储服务日志及同后端节点</td></tr>
+<tr data-group="存储" data-status="已有回放">
+<td><b>存储 · 累计读时长</b><br><small>已有回放 / node_exporter</small>
+<code>node_disk_read_time_seconds_total{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,device=&quot;${device}&quot;}</code></td>
+<td><b>磁盘</b><br>训练挂载到实际块设备的有效映射，去除分区与父盘重复<code>cluster_id,node_uid,device</code></td>
+<td><b>累计</b> · 增量至少两点，按相邻速率或比值检查窗内偏移需 24 点<p>窗内变化 · 同对象相邻增量相除，重传比例或每次读写耗时持续偏高。分母必须为正 · 至少 24 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 支持按登记范围自动查询历史与同组比较</p>时长增量除以完成次数增量；高于同负载基线查读延迟</td>
+<td>查挂载、内核 I/O 错误、存储服务日志及同后端节点</td></tr>
+<tr data-group="存储" data-status="按策略接入">
+<td><b>存储 · 写完成次数</b><br><small>按策略接入 / node_exporter</small>
+<code>node_disk_writes_completed_total{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,device=&quot;${device}&quot;}</code></td>
+<td><b>磁盘</b><br>训练挂载到实际块设备的有效映射，去除分区与父盘重复<code>cluster_id,node_uid,device</code></td>
+<td><b>累计</b> · 增量至少两点，按相邻速率或比值检查窗内偏移需 24 点<p>辅助证据 · 作为分母或事件引用</p>有写请求时持续推进；无完成时不算平均时延</td>
+<td>查挂载、内核 I/O 错误、存储服务日志及同后端节点</td></tr>
+<tr data-group="存储" data-status="按策略接入">
+<td><b>存储 · 累计写时长</b><br><small>按策略接入 / node_exporter</small>
+<code>node_disk_write_time_seconds_total{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,device=&quot;${device}&quot;}</code></td>
+<td><b>磁盘</b><br>训练挂载到实际块设备的有效映射，去除分区与父盘重复<code>cluster_id,node_uid,device</code></td>
+<td><b>累计</b> · 增量至少两点，按相邻速率或比值检查窗内偏移需 24 点<p>窗内变化 · 同对象相邻增量相除，重传比例或每次读写耗时持续偏高。分母必须为正 · 至少 24 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 支持按登记范围自动查询历史与同组比较</p>时长增量除以写完成次数增量；升高查检查点写入</td>
+<td>查挂载、内核 I/O 错误、存储服务日志及同后端节点</td></tr>
+<tr data-group="存储" data-status="按策略接入">
+<td><b>存储 · 在途 I/O</b><br><small>按策略接入 / node_exporter</small>
+<code>node_disk_io_now{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,device=&quot;${device}&quot;}</code></td>
+<td><b>磁盘</b><br>训练挂载到实际块设备的有效映射，去除分区与父盘重复<code>cluster_id,node_uid,device</code></td>
+<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>窗内变化 · 在途请求持续偏高，复核完成率与超时 · 至少 23 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 支持按登记范围自动查询历史与同组比较</p>同负载稳定；持续排队且完成率下降查阻塞</td>
+<td>查挂载、内核 I/O 错误、存储服务日志及同后端节点</td></tr>
+<tr data-group="存储" data-status="按策略接入">
+<td><b>存储 · 可用空间</b><br><small>按策略接入 / node_exporter</small>
+<code>node_filesystem_avail_bytes{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,mountpoint=&quot;${mountpoint}&quot;}</code></td>
+<td><b>挂载</b><br>各节点训练数据和检查点实际挂载点<code>cluster_id,node_uid,mountpoint</code></td>
+<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>内置候选 · 末尾读数 ≤ 0 · 支持按登记范围自动查询历史与同组比较</p>高于容量保留线；低位查写满及配额</td>
+<td>查挂载、内核 I/O 错误、存储服务日志及同后端节点</td></tr>
+<tr data-group="存储" data-status="按策略接入">
+<td><b>存储 · 只读状态</b><br><small>按策略接入 / node_exporter</small>
+<code>node_filesystem_readonly{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,mountpoint=&quot;${mountpoint}&quot;}</code></td>
+<td><b>挂载</b><br>各节点训练数据和检查点实际挂载点<code>cluster_id,node_uid,mountpoint</code></td>
+<td><b>状态</b> · 查最近 3 个抓取周期，核实最新时刻及状态变化<p>状态与变化 · 挂载由可写变为只读，排除计划变更</p>可写目标为 0；预期可写却只读时查挂载故障</td>
+<td>查挂载、内核 I/O 错误、存储服务日志及同后端节点</td></tr>
+<tr data-group="网络" data-status="仅模拟">
+<td><b>网络 · 端口回放状态</b><br><small>仅模拟 / A3 派生状态</small>
+<code>sre_sim_a3_port_state{superpod=&quot;${superpod}&quot;,device=&quot;${device}&quot;,port=&quot;${port}&quot;,scenario=&quot;${scenario}&quot;}</code></td>
+<td><b>采样端口</b><br>双端库存 ∩ 计数器能力 ∩ 本窗采样计划；演示取 selected-links 的交换侧<code>cluster_id,switch_uid,port</code></td>
+<td><b>状态</b> · 查最近 3 个抓取周期，核实最新时刻及状态变化<p>辅助证据 · 回放状态 3 标记已有异常，1 表示样本正常，0 未采样。只作辅助证据，不重复计票</p>仅用于回放。1 为样本正常，3 为有异常信号，设备 0 为未采样；不重复计为独立证据</td>
+<td>查 HCCL / VRP 同窗事件、端口对端和实际路径</td></tr>
+<tr data-group="网络" data-status="仅模拟">
+<td><b>网络 · 设备回放状态</b><br><small>仅模拟 / A3 派生状态</small>
+<code>sre_sim_a3_device_state{superpod=&quot;${superpod}&quot;,device=&quot;${device}&quot;,scenario=&quot;${scenario}&quot;}</code></td>
+<td><b>交换机</b><br>设备台账，每个机箱一次，按型号核实传感器<code>cluster_id,switch_uid</code></td>
+<td><b>状态</b> · 查最近 3 个抓取周期，核实最新时刻及状态变化<p>辅助证据 · 回放状态 3 标记已有异常，1 表示样本正常，0 未采样。只作辅助证据，不重复计票</p>仅用于回放。1 为样本正常，3 为有异常信号，设备 0 为未采样；不重复计为独立证据</td>
+<td>查 HCCL / VRP 同窗事件、端口对端和实际路径</td></tr>
+<tr data-group="NPU" data-status="接口映射">
+<td><b>NPU · NPU 网口 Link</b><br><small>接口映射 / MindCluster NPU Exporter</small>
+<code>npu_chip_info_link_status{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,vdie_id=&quot;${vdie_id}&quot;}</code></td>
+<td><b>RoCE</b><br>启用 RoCE 的 NPU 端点，核实实际 MAC 绑定<code>cluster_id,node_uid,vdie_id</code></td>
+<td><b>状态</b> · 查最近 3 个抓取周期，核实最新时刻及状态变化<p>状态与变化 · 已纳管业务口出现 DOWN（0）</p>已纳管业务口出现 DOWN（0）</td>
+<td>−1 是读取失败。核实网口启用状态和维护记录</td></tr>
+<tr data-group="NPU" data-status="接口映射">
+<td><b>NPU · 网口默认速率 MB/s</b><br><small>接口映射 / MindCluster NPU Exporter</small>
+<code>npu_chip_link_speed{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,vdie_id=&quot;${vdie_id}&quot;}</code></td>
+<td><b>RoCE</b><br>启用 RoCE 的 NPU 端点，核实实际 MAC 绑定<code>cluster_id,node_uid,vdie_id</code></td>
+<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>状态与变化 · 速率较上一点降低</p>速率较上一点降低</td>
+<td>默认速率不能代替实时吞吐或协商带宽</td></tr>
+<tr data-group="NPU" data-status="接口映射">
+<td><b>NPU · 网口 UP 次数</b><br><small>接口映射 / MindCluster NPU Exporter</small>
+<code>npu_chip_link_up_num{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,vdie_id=&quot;${vdie_id}&quot;}</code></td>
+<td><b>RoCE</b><br>启用 RoCE 的 NPU 端点，核实实际 MAC 绑定<code>cluster_id,node_uid,vdie_id</code></td>
+<td><b>累计</b> · 增量至少两点，按相邻速率或比值检查窗内偏移需 24 点<p>状态与变化 · 同一端口 UP 次数增加，核实链路波动</p>同一端口 UP 次数增加，核实链路波动</td>
+<td>恢复事件不能单独证明断链原因</td></tr>
+<tr data-group="NPU" data-status="接口映射">
+<td><b>NPU · 接收速率 MB/s</b><br><small>接口映射 / MindCluster NPU Exporter</small>
+<code>npu_chip_info_bandwidth_rx{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,vdie_id=&quot;${vdie_id}&quot;}</code></td>
+<td><b>RoCE</b><br>启用 RoCE 的 NPU 端点，核实实际 MAC 绑定<code>cluster_id,node_uid,vdie_id</code></td>
+<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>窗内变化 · 实时速率持续偏移 · 至少 23 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 支持按登记范围自动查询历史与同组比较</p>实时速率持续偏移</td>
+<td>无需对速率再次求导，核对通信量</td></tr>
+<tr data-group="NPU" data-status="接口映射">
+<td><b>NPU · 接收带宽 GB/s</b><br><small>接口映射 / MindCluster NPU Exporter</small>
+<code>npu_chip_info_hccs_bandwidth_info_rx_X{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,vdie_id=&quot;${vdie_id}&quot;}</code>按实际编号替换 X，编号从名称解析。 −1 视为采集失败。</td>
+<td><b>HCCS链路</b><br>机型链路表中实际可用的 HDLC 链路，逐编号展开<code>cluster_id,node_uid,vdie_id,link</code></td>
+<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>窗内变化 · 同编号链路带宽持续降低 · 至少 23 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 支持按登记范围自动查询历史与同组比较</p>同编号链路带宽持续降低</td>
+<td>−1 采集失败。核对并行组、采样周期和对端</td></tr>
+<tr data-group="NPU" data-status="接口映射">
+<td><b>NPU · 接收 flit 计数</b><br><small>接口映射 / MindCluster NPU Exporter</small>
+<code>npu_chip_info_hccs_statistic_info_rx_cnt_X{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,vdie_id=&quot;${vdie_id}&quot;}</code>按实际编号替换 X，编号从名称解析。 −1 视为采集失败。</td>
+<td><b>HCCS链路</b><br>机型链路表中实际可用的 HDLC 链路，逐编号展开<code>cluster_id,node_uid,vdie_id,link</code></td>
+<td><b>累计</b> · 增量至少两点，按相邻速率或比值检查窗内偏移需 24 点<p>窗内变化 · 相邻增量换算 flit/s 后持续偏移 · 至少 24 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 支持按登记范围自动查询历史与同组比较</p>相邻增量换算 flit/s 后持续偏移</td>
+<td>仅在确认累计语义后启用，不直接换算字节</td></tr>
+<tr data-group="NPU" data-status="接口映射">
+<td><b>NPU · 接收 PAUSE 帧</b><br><small>接口映射 / MindCluster NPU Exporter</small>
+<code>npu_chip_mac_rx_pause_num{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,vdie_id=&quot;${vdie_id}&quot;}</code></td>
+<td><b>RoCE</b><br>启用 RoCE 的 NPU 端点，核实实际 MAC 绑定<code>cluster_id,node_uid,vdie_id</code></td>
+<td><b>累计</b> · 增量至少两点，按相邻速率或比值检查窗内偏移需 24 点<p>窗内变化 · PAUSE 帧增速持续偏高 · 至少 24 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 支持按登记范围自动查询历史与同组比较</p>PAUSE 帧增速持续偏高</td>
+<td>区分普通 PAUSE 和 PFC，联查双端速率</td></tr>
+<tr data-group="NPU" data-status="接口映射">
+<td><b>NPU · 接收坏包</b><br><small>接口映射 / MindCluster NPU Exporter</small>
+<code>npu_chip_mac_rx_bad_pkt_num{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,vdie_id=&quot;${vdie_id}&quot;}</code></td>
+<td><b>RoCE</b><br>启用 RoCE 的 NPU 端点，核实实际 MAC 绑定<code>cluster_id,node_uid,vdie_id</code></td>
+<td><b>累计</b> · 增量至少两点，按相邻速率或比值检查窗内偏移需 24 点<p>状态与变化 · 同方向坏包数新增</p>同方向坏包数新增</td>
+<td>与 FCS 和字节计数可能同源，不重复归因</td></tr>
+<tr data-group="NPU" data-status="接口映射">
+<td><b>NPU · 接收坏包字节</b><br><small>接口映射 / MindCluster NPU Exporter</small>
+<code>npu_chip_mac_rx_bad_oct_num{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,vdie_id=&quot;${vdie_id}&quot;}</code></td>
+<td><b>RoCE</b><br>启用 RoCE 的 NPU 端点，核实实际 MAC 绑定<code>cluster_id,node_uid,vdie_id</code></td>
+<td><b>累计</b> · 增量至少两点，按相邻速率或比值检查窗内偏移需 24 点<p>状态与变化 · 坏包字节计数新增</p>坏包字节计数新增</td>
+<td>不得把字节当成包数，与坏包数量同查</td></tr>
+<tr data-group="NPU" data-status="接口映射">
+<td><b>NPU · 发送速率 MB/s</b><br><small>接口映射 / MindCluster NPU Exporter</small>
+<code>npu_chip_info_bandwidth_tx{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,vdie_id=&quot;${vdie_id}&quot;}</code></td>
+<td><b>RoCE</b><br>启用 RoCE 的 NPU 端点，核实实际 MAC 绑定<code>cluster_id,node_uid,vdie_id</code></td>
+<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>窗内变化 · 实时速率持续偏移 · 至少 23 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 支持按登记范围自动查询历史与同组比较</p>实时速率持续偏移</td>
+<td>无需对速率再次求导，核对通信量</td></tr>
+<tr data-group="NPU" data-status="接口映射">
+<td><b>NPU · 发送带宽 GB/s</b><br><small>接口映射 / MindCluster NPU Exporter</small>
+<code>npu_chip_info_hccs_bandwidth_info_tx_X{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,vdie_id=&quot;${vdie_id}&quot;}</code>按实际编号替换 X，编号从名称解析。 −1 视为采集失败。</td>
+<td><b>HCCS链路</b><br>机型链路表中实际可用的 HDLC 链路，逐编号展开<code>cluster_id,node_uid,vdie_id,link</code></td>
+<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>窗内变化 · 同编号链路带宽持续降低 · 至少 23 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 支持按登记范围自动查询历史与同组比较</p>同编号链路带宽持续降低</td>
+<td>−1 采集失败。核对并行组、采样周期和对端</td></tr>
+<tr data-group="NPU" data-status="接口映射">
+<td><b>NPU · 发送 flit 计数</b><br><small>接口映射 / MindCluster NPU Exporter</small>
+<code>npu_chip_info_hccs_statistic_info_tx_cnt_X{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,vdie_id=&quot;${vdie_id}&quot;}</code>按实际编号替换 X，编号从名称解析。 −1 视为采集失败。</td>
+<td><b>HCCS链路</b><br>机型链路表中实际可用的 HDLC 链路，逐编号展开<code>cluster_id,node_uid,vdie_id,link</code></td>
+<td><b>累计</b> · 增量至少两点，按相邻速率或比值检查窗内偏移需 24 点<p>窗内变化 · 相邻增量换算 flit/s 后持续偏移 · 至少 24 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 支持按登记范围自动查询历史与同组比较</p>相邻增量换算 flit/s 后持续偏移</td>
+<td>仅在确认累计语义后启用，不直接换算字节</td></tr>
+<tr data-group="NPU" data-status="接口映射">
+<td><b>NPU · 发送 PAUSE 帧</b><br><small>接口映射 / MindCluster NPU Exporter</small>
+<code>npu_chip_mac_tx_pause_num{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,vdie_id=&quot;${vdie_id}&quot;}</code></td>
+<td><b>RoCE</b><br>启用 RoCE 的 NPU 端点，核实实际 MAC 绑定<code>cluster_id,node_uid,vdie_id</code></td>
+<td><b>累计</b> · 增量至少两点，按相邻速率或比值检查窗内偏移需 24 点<p>窗内变化 · PAUSE 帧增速持续偏高 · 至少 24 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 支持按登记范围自动查询历史与同组比较</p>PAUSE 帧增速持续偏高</td>
+<td>区分普通 PAUSE 和 PFC，联查双端速率</td></tr>
+<tr data-group="NPU" data-status="接口映射">
+<td><b>NPU · 发送坏包</b><br><small>接口映射 / MindCluster NPU Exporter</small>
+<code>npu_chip_mac_tx_bad_pkt_num{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,vdie_id=&quot;${vdie_id}&quot;}</code></td>
+<td><b>RoCE</b><br>启用 RoCE 的 NPU 端点，核实实际 MAC 绑定<code>cluster_id,node_uid,vdie_id</code></td>
+<td><b>累计</b> · 增量至少两点，按相邻速率或比值检查窗内偏移需 24 点<p>状态与变化 · 同方向坏包数新增</p>同方向坏包数新增</td>
+<td>与 FCS 和字节计数可能同源，不重复归因</td></tr>
+<tr data-group="NPU" data-status="接口映射">
+<td><b>NPU · 发送坏包字节</b><br><small>接口映射 / MindCluster NPU Exporter</small>
+<code>npu_chip_mac_tx_bad_oct_num{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,vdie_id=&quot;${vdie_id}&quot;}</code></td>
+<td><b>RoCE</b><br>启用 RoCE 的 NPU 端点，核实实际 MAC 绑定<code>cluster_id,node_uid,vdie_id</code></td>
+<td><b>累计</b> · 增量至少两点，按相邻速率或比值检查窗内偏移需 24 点<p>状态与变化 · 坏包字节计数新增</p>坏包字节计数新增</td>
+<td>不得把字节当成包数，与坏包数量同查</td></tr>
+<tr data-group="NPU" data-status="接口映射">
+<td><b>NPU · 乱序或重复报文</b><br><small>接口映射 / MindCluster NPU Exporter</small>
+<code>npu_chip_roce_out_of_order_num{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,vdie_id=&quot;${vdie_id}&quot;}</code></td>
+<td><b>RoCE</b><br>启用 RoCE 的 NPU 端点，核实实际 MAC 绑定<code>cluster_id,node_uid,vdie_id</code></td>
+<td><b>累计</b> · 增量至少两点，按相邻速率或比值检查窗内偏移需 24 点<p>状态与变化 · 计数新增时复核 QP 与对应网络路径</p>计数新增时复核 QP 与对应网络路径</td>
+<td>需结合实际业务端点、重传及对端事件</td></tr>
+<tr data-group="NPU" data-status="接口映射">
+<td><b>NPU · 域段校验失败</b><br><small>接口映射 / MindCluster NPU Exporter</small>
+<code>npu_chip_roce_verification_err_num{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,vdie_id=&quot;${vdie_id}&quot;}</code></td>
+<td><b>RoCE</b><br>启用 RoCE 的 NPU 端点，核实实际 MAC 绑定<code>cluster_id,node_uid,vdie_id</code></td>
+<td><b>累计</b> · 增量至少两点，按相邻速率或比值检查窗内偏移需 24 点<p>状态与变化 · 计数新增时复核 QP 与对应网络路径</p>计数新增时复核 QP 与对应网络路径</td>
+<td>需结合实际业务端点、重传及对端事件</td></tr>
+<tr data-group="NPU" data-status="接口映射">
+<td><b>NPU · QP 状态错误</b><br><small>接口映射 / MindCluster NPU Exporter</small>
+<code>npu_chip_roce_qp_status_err_num{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,vdie_id=&quot;${vdie_id}&quot;}</code></td>
+<td><b>RoCE</b><br>启用 RoCE 的 NPU 端点，核实实际 MAC 绑定<code>cluster_id,node_uid,vdie_id</code></td>
+<td><b>累计</b> · 增量至少两点，按相邻速率或比值检查窗内偏移需 24 点<p>状态与变化 · 计数新增时复核 QP 与对应网络路径</p>计数新增时复核 QP 与对应网络路径</td>
+<td>需结合实际业务端点、重传及对端事件</td></tr>
+<tr data-group="NPU" data-status="接口映射">
+<td><b>NPU · 可见 NPU 数</b><br><small>接口映射 / MindCluster NPU Exporter</small>
+<code>machine_npu_nums{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;}</code></td>
+<td><b>节点资源</b><br>各物理节点，检查板卡可见性与采集完整性<code>cluster_id,node_uid</code></td>
+<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>状态与变化 · 同一主机可见数量下降</p>同一主机可见数量下降</td>
+<td>核实维护、重启、采集和设备分配。模组、NPU、Die 数不可互换</td></tr>
+<tr data-group="NPU" data-status="接口映射">
+<td><b>NPU · 健康 NPU 数</b><br><small>接口映射 / MindCluster NPU Exporter</small>
+<code>machine_healthy_npu_nums{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;}</code></td>
+<td><b>节点资源</b><br>各物理节点，检查板卡可见性与采集完整性<code>cluster_id,node_uid</code></td>
+<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>状态与变化 · 同一主机可见数量下降</p>同一主机可见数量下降</td>
+<td>核实维护、重启、采集和设备分配。模组、NPU、Die 数不可互换</td></tr>
+<tr data-group="NPU" data-status="接口映射">
+<td><b>NPU · 模组数</b><br><small>接口映射 / MindCluster NPU Exporter</small>
+<code>machine_card_nums{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;}</code></td>
+<td><b>节点资源</b><br>各物理节点，检查板卡可见性与采集完整性<code>cluster_id,node_uid</code></td>
+<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>状态与变化 · 同一主机可见数量下降</p>同一主机可见数量下降</td>
+<td>核实维护、重启、采集和设备分配。模组、NPU、Die 数不可互换</td></tr>
+<tr data-group="NPU" data-status="接口映射">
+<td><b>NPU · 不健康 NPU 数</b><br><small>接口映射 / MindCluster NPU Exporter</small>
+<code>machine_unhealthy_npu_nums{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;}</code></td>
+<td><b>节点资源</b><br>各物理节点，检查板卡可见性与采集完整性<code>cluster_id,node_uid</code></td>
+<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>状态与变化 · 大于零时回查芯片健康位</p>大于零时回查芯片健康位</td>
+<td>主机汇总不能定位具体卡，不和同卡信号重复计票</td></tr>
+<tr data-group="NPU" data-status="接口映射">
+<td><b>NPU · 未知健康状态数</b><br><small>接口映射 / MindCluster NPU Exporter</small>
+<code>machine_unknown_npu_nums{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;}</code></td>
+<td><b>节点资源</b><br>各物理节点，检查板卡可见性与采集完整性<code>cluster_id,node_uid</code></td>
+<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>状态与变化 · 大于零提示采集异常</p>大于零提示采集异常</td>
+<td>优先核对 DCMI 与 Exporter，不判断设备损坏</td></tr>
+<tr data-group="Kubernetes" data-status="接口映射">
+<td><b>Kubernetes · 节点条件</b><br><small>接口映射 / kube-state-metrics</small>
+<code>kube_node_status_condition{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,condition=&quot;${condition}&quot;,status=&quot;${status}&quot;}</code></td>
+<td><b>K8s 节点条件</b><br>按节点 UID 与 condition、status 分开查询<code>cluster_id,node_uid,condition,status</code></td>
+<td><b>状态</b> · 查最近 3 个抓取周期，核实最新时刻及状态变化<p>状态与变化 · Ready=false 或内存、磁盘、PID 压力、网络不可用条件为 true，连续 3 点激活</p>Ready=false 或内存、磁盘、PID 压力、网络不可用条件为 true，连续 3 点激活</td>
+<td>需按条件标签选取对应的 0/1 序列，Unknown 不等于 False</td></tr>
+<tr data-group="Kubernetes" data-status="接口映射">
+<td><b>Kubernetes · 禁止调度</b><br><small>接口映射 / kube-state-metrics</small>
+<code>kube_node_spec_unschedulable{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;}</code></td>
+<td><b>节点资源</b><br>各物理节点，检查板卡可见性与采集完整性<code>cluster_id,node_uid</code></td>
+<td><b>状态</b> · 查最近 3 个抓取周期，核实最新时刻及状态变化<p>状态与变化 · 禁止调度位由 0 变为 1</p>禁止调度位由 0 变为 1</td>
+<td>可能是计划维护。禁止调度本身不表示已运行作业受损</td></tr>
+<tr data-group="Kubernetes" data-status="接口映射">
+<td><b>Kubernetes · Pod 未就绪</b><br><small>接口映射 / kube-state-metrics</small>
+<code>kube_pod_status_ready{cluster_id=&quot;${cluster_id}&quot;,namespace=&quot;${namespace}&quot;,pod_uid=&quot;${pod_uid}&quot;,condition=&quot;${condition}&quot;}</code></td>
+<td><b>Pod 就绪</b><br>当前命名空间、Pod UID 和 condition<code>cluster_id,namespace,pod_uid,condition</code></td>
+<td><b>状态</b> · 查最近 3 个抓取周期，核实最新时刻及状态变化<p>状态与变化 · condition=false 序列连续 3 点为 1</p>condition=false 序列连续 3 点为 1</td>
+<td>核对启动、终止、弹性伸缩阶段，按 UID 过滤</td></tr>
+<tr data-group="Kubernetes" data-status="接口映射">
+<td><b>Kubernetes · Pod 未调度</b><br><small>接口映射 / kube-state-metrics</small>
+<code>kube_pod_status_scheduled{cluster_id=&quot;${cluster_id}&quot;,namespace=&quot;${namespace}&quot;,pod_uid=&quot;${pod_uid}&quot;,condition=&quot;${condition}&quot;}</code></td>
+<td><b>Pod 就绪</b><br>当前命名空间、Pod UID 和 condition<code>cluster_id,namespace,pod_uid,condition</code></td>
+<td><b>状态</b> · 查最近 3 个抓取周期，核实最新时刻及状态变化<p>状态与变化 · condition=false 序列连续 3 点为 1</p>condition=false 序列连续 3 点为 1</td>
+<td>核对启动、终止、弹性伸缩阶段，按 UID 过滤</td></tr>
+<tr data-group="Kubernetes" data-status="接口映射">
+<td><b>Kubernetes · 容器就绪</b><br><small>接口映射 / kube-state-metrics</small>
+<code>kube_pod_container_status_ready{cluster_id=&quot;${cluster_id}&quot;,namespace=&quot;${namespace}&quot;,pod_uid=&quot;${pod_uid}&quot;,container=&quot;${container}&quot;}</code></td>
+<td><b>Pod 容器</b><br>事故时的 Pod UID 与容器名，不跨重建累加<code>cluster_id,namespace,pod_uid,container</code></td>
+<td><b>状态</b> · 查最近 3 个抓取周期，核实最新时刻及状态变化<p>状态与变化 · 容器就绪由 1 变为 0</p>容器就绪由 1 变为 0</td>
+<td>初始未就绪时先核对生命周期</td></tr>
+<tr data-group="Kubernetes" data-status="接口映射">
+<td><b>Kubernetes · 容器重启次数</b><br><small>接口映射 / kube-state-metrics</small>
+<code>kube_pod_container_status_restarts_total{cluster_id=&quot;${cluster_id}&quot;,namespace=&quot;${namespace}&quot;,pod_uid=&quot;${pod_uid}&quot;,container=&quot;${container}&quot;}</code></td>
+<td><b>Pod 容器</b><br>事故时的 Pod UID 与容器名，不跨重建累加<code>cluster_id,namespace,pod_uid,container</code></td>
+<td><b>累计</b> · 增量至少两点，按相邻速率或比值检查窗内偏移需 24 点<p>状态与变化 · 相同 Pod UID 和容器的重启计数有新增</p>相同 Pod UID 和容器的重启计数有新增</td>
+<td>与 K8s 事件和退出原因核对，排除主动重启</td></tr>
+<tr data-group="Kubernetes" data-status="接口映射">
+<td><b>Kubernetes · 容器等待原因</b><br><small>接口映射 / kube-state-metrics</small>
+<code>kube_pod_container_status_waiting_reason{cluster_id=&quot;${cluster_id}&quot;,namespace=&quot;${namespace}&quot;,pod_uid=&quot;${pod_uid}&quot;,container=&quot;${container}&quot;,reason=&quot;${reason}&quot;}</code></td>
+<td><b>容器等待</b><br>逐个 Pod、容器与等待原因，不把缺序列当作零<code>cluster_id,namespace,pod_uid,container,reason</code></td>
+<td><b>状态</b> · 查最近 3 个抓取周期，核实最新时刻及状态变化<p>状态与变化 · 选定的异常等待原因位为 1 时记录</p>选定的异常等待原因位为 1 时记录</td>
+<td>排除 ContainerCreating 等正常过渡，序列缺失不等于无异常</td></tr>
+<tr data-group="主机" data-status="接口映射">
+<td><b>主机 · 容器 OOM 事件</b><br><small>接口映射 / cAdvisor</small>
+<code>container_oom_events_total{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,id=&quot;${id}&quot;}</code></td>
+<td><b>容器</b><br>本轮训练 Pod 和有效容器 cgroup 映射<code>cluster_id,node_uid,id</code></td>
+<td><b>累计</b> · 增量至少两点，按相邻速率或比值检查窗内偏移需 24 点<p>状态与变化 · 容器 OOM 次数出现新增</p>容器 OOM 次数出现新增</td>
+<td>核对 cgroup ID、重建和 CPU 聚合口径，不能由 OOM 事件推断已杀进程</td></tr>
+<tr data-group="主机" data-status="接口映射">
+<td><b>主机 · 容器内存工作集 B</b><br><small>接口映射 / cAdvisor</small>
+<code>container_memory_working_set_bytes{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,id=&quot;${id}&quot;}</code></td>
+<td><b>容器</b><br>本轮训练 Pod 和有效容器 cgroup 映射<code>cluster_id,node_uid,id</code></td>
+<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>窗内变化 · 工作集持续偏高，核对限制与回收 · 至少 23 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 支持按登记范围自动查询历史与同组比较</p>工作集持续偏高，核对限制与回收</td>
+<td>核对 cgroup ID、重建和 CPU 聚合口径，不能由 OOM 事件推断已杀进程</td></tr>
+<tr data-group="主机" data-status="接口映射">
+<td><b>主机 · 容器 CPU 累计秒</b><br><small>接口映射 / cAdvisor</small>
+<code>container_cpu_usage_seconds_total{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,id=&quot;${id}&quot;}</code></td>
+<td><b>容器</b><br>本轮训练 Pod 和有效容器 cgroup 映射<code>cluster_id,node_uid,id</code></td>
+<td><b>累计</b> · 增量至少两点，按相邻速率或比值检查窗内偏移需 24 点<p>窗内变化 · 相邻增量 / 秒得到使用核数，持续变化时复核限流和负载 · 至少 24 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 支持按登记范围自动查询历史与同组比较</p>相邻增量 / 秒得到使用核数，持续变化时复核限流和负载</td>
+<td>核对 cgroup ID、重建和 CPU 聚合口径，不能由 OOM 事件推断已杀进程</td></tr>
+<tr data-group="主机" data-status="接口映射">
+<td><b>主机 · CPU 分模式累计秒</b><br><small>接口映射 / node_exporter</small>
+<code>node_cpu_seconds_total{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,cpu=&quot;${cpu}&quot;,mode=&quot;${mode}&quot;}</code></td>
+<td><b>CPU 核</b><br>逐核逐模式核对 CPU 累计秒数<code>cluster_id,node_uid,cpu,mode</code></td>
+<td><b>累计</b> · 增量至少两点，按相邻速率或比值检查窗内偏移需 24 点<p>窗内变化 · 按核计算相邻增量占时，idle 降低或 iowait、steal 持续升高 · 至少 24 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 支持按登记范围自动查询历史与同组比较</p>按核计算相邻增量占时，idle 降低或 iowait、steal 持续升高</td>
+<td>不同模式不可混合，iowait 会回退，回退时不判定</td></tr>
+<tr data-group="存储" data-status="接口映射">
+<td><b>存储 · PVC 可用字节</b><br><small>接口映射 / kubelet</small>
+<code>kubelet_volume_stats_available_bytes{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,namespace=&quot;${namespace}&quot;,persistentvolumeclaim=&quot;${persistentvolumeclaim}&quot;}</code></td>
+<td><b>PVC</b><br>按挂载节点、命名空间和卷声明区分，同名重建须拆窗<code>cluster_id,node_uid,namespace,persistentvolumeclaim</code></td>
+<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>窗内变化 · 可用空间持续下降或最新为零 · 至少 23 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 支持按登记范围自动查询历史与同组比较</p>可用空间持续下降或最新为零</td>
+<td>依赖卷驱动提供统计。同一共享卷在多机出现不能重复计为独立故障</td></tr>
+<tr data-group="存储" data-status="接口映射">
+<td><b>存储 · PVC 可用 inode</b><br><small>接口映射 / kubelet</small>
+<code>kubelet_volume_stats_inodes_free{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,namespace=&quot;${namespace}&quot;,persistentvolumeclaim=&quot;${persistentvolumeclaim}&quot;}</code></td>
+<td><b>PVC</b><br>按挂载节点、命名空间和卷声明区分，同名重建须拆窗<code>cluster_id,node_uid,namespace,persistentvolumeclaim</code></td>
+<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>窗内变化 · 可用 inode 持续下降或最新为零 · 至少 23 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 支持按登记范围自动查询历史与同组比较</p>可用 inode 持续下降或最新为零</td>
+<td>依赖卷驱动提供统计。同一共享卷在多机出现不能重复计为独立故障</td></tr>
+<tr data-group="存储" data-status="接口映射">
+<td><b>存储 · PVC 已用字节</b><br><small>接口映射 / kubelet</small>
+<code>kubelet_volume_stats_used_bytes{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,namespace=&quot;${namespace}&quot;,persistentvolumeclaim=&quot;${persistentvolumeclaim}&quot;}</code></td>
+<td><b>PVC</b><br>按挂载节点、命名空间和卷声明区分，同名重建须拆窗<code>cluster_id,node_uid,namespace,persistentvolumeclaim</code></td>
+<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>窗内变化 · 已用字节持续升高，核对容量与配额 · 至少 23 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 支持按登记范围自动查询历史与同组比较</p>已用字节持续升高，核对容量与配额</td>
+<td>依赖卷驱动提供统计。同一共享卷在多机出现不能重复计为独立故障</td></tr>
+<tr data-group="存储" data-status="接口映射">
+<td><b>存储 · 磁盘读取字节</b><br><small>接口映射 / node_exporter</small>
+<code>node_disk_read_bytes_total{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,device=&quot;${device}&quot;}</code></td>
+<td><b>磁盘</b><br>训练挂载到实际块设备的有效映射，去除分区与父盘重复<code>cluster_id,node_uid,device</code></td>
+<td><b>累计</b> · 增量至少两点，按相邻速率或比值检查窗内偏移需 24 点<p>窗内变化 · 读取 B/s 持续偏移，联查读时延和吞吐 · 至少 24 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 支持按登记范围自动查询历史与同组比较</p>读取 B/s 持续偏移，联查读时延和吞吐</td>
+<td>按真实挂载与底层设备去重。主机 NFS 统计不能直接指向单个共享卷</td></tr>
+<tr data-group="存储" data-status="接口映射">
+<td><b>存储 · 磁盘写入字节</b><br><small>接口映射 / node_exporter</small>
+<code>node_disk_written_bytes_total{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,device=&quot;${device}&quot;}</code></td>
+<td><b>磁盘</b><br>训练挂载到实际块设备的有效映射，去除分区与父盘重复<code>cluster_id,node_uid,device</code></td>
+<td><b>累计</b> · 增量至少两点，按相邻速率或比值检查窗内偏移需 24 点<p>窗内变化 · 写入 B/s 持续偏移，联查检查点 · 至少 24 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 支持按登记范围自动查询历史与同组比较</p>写入 B/s 持续偏移，联查检查点</td>
+<td>按真实挂载与底层设备去重。主机 NFS 统计不能直接指向单个共享卷</td></tr>
+<tr data-group="存储" data-status="接口映射">
+<td><b>存储 · 块设备忙碌秒数</b><br><small>接口映射 / node_exporter</small>
+<code>node_disk_io_time_seconds_total{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,device=&quot;${device}&quot;}</code></td>
+<td><b>磁盘</b><br>训练挂载到实际块设备的有效映射，去除分区与父盘重复<code>cluster_id,node_uid,device</code></td>
+<td><b>累计</b> · 增量至少两点，按相邻速率或比值检查窗内偏移需 24 点<p>窗内变化 · 相邻忙碌秒数增量除以区间秒数后持续偏高 · 至少 24 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 支持按登记范围自动查询历史与同组比较</p>相邻忙碌秒数增量除以区间秒数后持续偏高</td>
+<td>按真实挂载与底层设备去重。主机 NFS 统计不能直接指向单个共享卷</td></tr>
+<tr data-group="存储" data-status="接口映射">
+<td><b>存储 · 文件系统剩余 inode</b><br><small>接口映射 / node_exporter</small>
+<code>node_filesystem_files_free{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,mountpoint=&quot;${mountpoint}&quot;}</code></td>
+<td><b>挂载</b><br>各节点训练数据和检查点实际挂载点<code>cluster_id,node_uid,mountpoint</code></td>
+<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>窗内变化 · 剩余 inode 持续降低或最新为零 · 至少 23 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 支持按登记范围自动查询历史与同组比较</p>剩余 inode 持续降低或最新为零</td>
+<td>按真实挂载与底层设备去重。主机 NFS 统计不能直接指向单个共享卷</td></tr>
+<tr data-group="存储" data-status="接口映射">
+<td><b>存储 · 文件系统统计错误</b><br><small>接口映射 / node_exporter</small>
+<code>node_filesystem_device_error{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;,mountpoint=&quot;${mountpoint}&quot;}</code></td>
+<td><b>挂载</b><br>各节点训练数据和检查点实际挂载点<code>cluster_id,node_uid,mountpoint</code></td>
+<td><b>状态</b> · 查最近 3 个抓取周期，核实最新时刻及状态变化<p>状态与变化 · 统计采集错误位为 1 时提示数据缺口</p>统计采集错误位为 1 时提示数据缺口</td>
+<td>按真实挂载与底层设备去重。主机 NFS 统计不能直接指向单个共享卷</td></tr>
+<tr data-group="存储" data-status="接口映射">
+<td><b>存储 · NFS RPC 重传</b><br><small>接口映射 / node_exporter</small>
+<code>node_nfs_rpc_retransmissions_total{cluster_id=&quot;${cluster_id}&quot;,node_uid=&quot;${node_uid}&quot;}</code></td>
+<td><b>主机</b><br>事故时服务器清单，每个物理节点一次<code>cluster_id,node_uid</code></td>
+<td><b>累计</b> · 增量至少两点，按相邻速率或比值检查窗内偏移需 24 点<p>状态与变化 · 客户端 RPC 重传计数新增，核对服务端与网络</p>客户端 RPC 重传计数新增，核对服务端与网络</td>
+<td>按真实挂载与底层设备去重。主机 NFS 统计不能直接指向单个共享卷</td></tr>
+<tr data-group="训练" data-status="需现场映射">
+<td><b>训练 · 训练有效吞吐 tokens/s</b><br><small>需现场映射 / 训练日志适配</small>
+<code>sre_training_tokens_per_second{cluster_id=&quot;${cluster_id}&quot;,namespace=&quot;${namespace}&quot;,run_id=&quot;${run_id}&quot;,attempt_id=&quot;${attempt_id}&quot;}</code></td>
+<td><b>训练尝试</b><br>同一 run 和 attempt 的已完成步骤，区分阶段与工作量<code>cluster_id,namespace,run_id,attempt_id</code></td>
+<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>窗内变化 · 相同批量和阶段下有效吞吐持续降低 · 至少 23 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 支持按登记范围自动查询历史与同组比较</p>相同批量和阶段下有效吞吐持续降低</td>
+<td>项目归一化名称，需框架日志显式映射。不可把同一训练事件重复抓取当作多个独立样本</td></tr>
+<tr data-group="训练" data-status="需现场映射">
+<td><b>训练 · 取数等待秒数</b><br><small>需现场映射 / 训练日志适配</small>
+<code>sre_training_data_wait_seconds{cluster_id=&quot;${cluster_id}&quot;,namespace=&quot;${namespace}&quot;,run_id=&quot;${run_id}&quot;,attempt_id=&quot;${attempt_id}&quot;}</code></td>
+<td><b>训练尝试</b><br>同一 run 和 attempt 的已完成步骤，区分阶段与工作量<code>cluster_id,namespace,run_id,attempt_id</code></td>
+<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>窗内变化 · 每步取数等待持续增加，核对输入重试和存储时延 · 至少 23 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 支持按登记范围自动查询历史与同组比较</p>每步取数等待持续增加，核对输入重试和存储时延</td>
+<td>项目归一化名称，需框架日志显式映射。不可把同一训练事件重复抓取当作多个独立样本</td></tr>
+<tr data-group="训练" data-status="需现场映射">
+<td><b>训练 · 保存耗时秒数</b><br><small>需现场映射 / 训练日志适配</small>
+<code>sre_training_checkpoint_seconds{cluster_id=&quot;${cluster_id}&quot;,namespace=&quot;${namespace}&quot;,run_id=&quot;${run_id}&quot;,attempt_id=&quot;${attempt_id}&quot;}</code></td>
+<td><b>训练尝试</b><br>同一 run 和 attempt 的已完成步骤，区分阶段与工作量<code>cluster_id,namespace,run_id,attempt_id</code></td>
+<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>窗内变化 · 仅比较已完成的保存操作，耗时持续升高 · 至少 23 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 支持按登记范围自动查询历史与同组比较</p>仅比较已完成的保存操作，耗时持续升高</td>
+<td>项目归一化名称，需框架日志显式映射。不可把同一训练事件重复抓取当作多个独立样本</td></tr>
+<tr data-group="训练" data-status="需现场映射">
+<td><b>训练 · 跳过更新次数</b><br><small>需现场映射 / 训练日志适配</small>
+<code>sre_training_skipped_steps_total{cluster_id=&quot;${cluster_id}&quot;,namespace=&quot;${namespace}&quot;,run_id=&quot;${run_id}&quot;,attempt_id=&quot;${attempt_id}&quot;}</code></td>
+<td><b>训练尝试</b><br>同一 run 和 attempt 的已完成步骤，区分阶段与工作量<code>cluster_id,namespace,run_id,attempt_id</code></td>
+<td><b>累计</b> · 增量至少两点，按相邻速率或比值检查窗内偏移需 24 点<p>状态与变化 · 本次尝试跳过更新的累计数新增，核查溢出或跳步策略</p>本次尝试跳过更新的累计数新增，核查溢出或跳步策略</td>
+<td>项目归一化名称，需框架日志显式映射。不可把同一训练事件重复抓取当作多个独立样本</td></tr></tbody></table></section>
+<p>依据为仓库内 <a href="../../../docs/references/ascend/计算与设备/npu-exporter-Prometheus-接口-v26.2.0.md">NPU 接口快照</a>、<a href="../src/inspection_catalog.py">规则源</a>及<a href="existing-capabilities.html">既有实现</a>。从仓库根目录运行 python3 -m modules.cluster_inspection.src.render_catalog 重新生成。</p>
+<script>
+const get=id=>document.getElementById(id), rows=Array.from(document.querySelectorAll('#checks tbody tr'));
+function refresh(){
+  let n=0;
+  for(const row of rows){
+    row.hidden=!!((get('g').value && get('g').value!==row.dataset.group) ||
+      (get('s').value && get('s').value!==row.dataset.status) ||
+      !row.textContent.toLowerCase().includes(get('q').value.toLowerCase().trim()));
+    if(!row.hidden)n++;
+  }
+  get('count').textContent=n+' 项';
+}
+for(const id of ['g','s','q'])get(id).addEventListener('input',refresh);
+get('clear').onclick=()=>{for(const id of ['g','s','q'])get(id).value='';refresh()};
+</script></html>

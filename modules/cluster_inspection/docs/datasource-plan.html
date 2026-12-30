@@ -1,0 +1,117 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>夜莺统一数据源接入 · 项目跟踪计划</title>
+<style>body{margin:auto;max-width:1050px;padding:3vw;color:#143349;font:16px/1.8 system-ui}a{color:#006980}table{width:100%;border-collapse:collapse}td,th{padding:10px;border:1px solid #cadee7;text-align:left}th,aside{background:#e6f4f5}aside{padding:16px}code{overflow-wrap:anywhere}</style>
+<nav><a href="research-status.html">巡检进展</a> · <a href="../../../deploy/docs/site-integration.html">现场手册</a></nav>
+<h1>夜莺统一数据源接入 · 项目跟踪计划</h1>
+<aside>2026-12-28　范围为模块一的 Prometheus 和 Elasticsearch 批量查询。目标是只在夜莺维护后端连接，巡检登记引用数据源 ID。保留已有直连计划，失败时禁止自动降级为直连。</aside>
+<section id="panels"><h2>六张大盘内部整改 · 夜莺 9.4.0</h2><p>依据<a href="../../topology/docs/panel-review.html">逐面板评审</a>。保留原 ID，限本机演示。原配置逐张备份，回退时不恢复已归档入口。测试覆盖正常、缺证、同设备不同端口、空分母和回放作用域。原始训练采集不变。<a href="../../topology/docs/scale.html#review">实测与当前查询清单</a>。660 项测试和 1,029 个子测试通过。备份 .sre-demo/pre-panel-review-1798546040082.json。</p><ol><li>筛选与缺测｜核实选中端口同时限定节点、交换机和端口。按实际对象账本区分未决，异常优先。 <b id="d1">已发布。异常降序、无命中与未决分色。</b></li><li>总览与服务器｜先看训练和异常对象，再看域与八卡；布线明细下钻，补主机趋势、重启和等待原因。 <b id="d2">已发布。四域极值与对象、八卡曲线和单节点日志。</b></li><li>单卡｜健康及主频前置，去重 HBM，对照其他七卡，零分母不计算重传比例。 <b id="d3">已发布。其余七卡齐全才画参考，重传分母大于零。</b></li><li>灵衢与 RoCE｜指定口与节点对照分区，双端方向、介质、共享上联分别标注。 <b id="d4">已验证。四类端点双端回查；电口无光功率，L1 无独立机箱。</b></li><li>后端证据｜复用已有账本，补节点覆盖及必要的收发计数，不用模拟场景倒推故障。 <b id="d5">已启用节点级指标与日志缺口；补充 TX、速率仅用于展示。</b></li><li>专项与验收｜保持独立回放，先看身份、覆盖率与偏差，再看候选和固定对照。先备份再发布，逐页验证。 <b id="d6">已发布。专项独立数据源和轮次，8 张图均已查询。</b></li></ol></section><section id="scale"><h2>2026-12-29　4 × 256 卡整合</h2><p><a href="../../topology/docs/dashboard-consolidation.html">决策与依据</a>。顺序与退出条件如下。</p><ol><li>参数化拓扑，校验四域各 256 卡及端口唯一。</li><li>复用同一库存、注入控制与日志，保留小规模测试。</li><li>预检指标和日志预算，验证实际抓取。</li><li>整合总览、节点、卡及两类互联详情。</li><li>检查跨页身份、故障和恢复。</li><li>备份后隐藏旧入口，保留历史回放。</li></ol><p id="scale-status">六阶段本机演示已执行。<a href="../../topology/docs/scale.html">四域结构、现用查询、三窗报告及回退</a>。每域 32 台八卡主机，四域合计 1,024 张模拟卡。基础遥测全量、详细遥测分域采样。62,836 对均已读取。前三窗有 160 项日志未决，预热后 1,960 项全部可判。原 11 张大盘收敛至 5 张常用和 1 张专项。旧记录保留在同库归档表，演示 384 卡模型默认暂停。原生代理共 352 次查询。临时库验证还原，658 个测试、1,029 个子测试通过。客户布线、实际 Rank 及 SLA 待实测。</p></section><section id="a3-fabric"><h2>2026-12-29　按组网图校准 A3 巡检</h2>
+<p>复用<a href="../../../docs/references/a3/昇腾 A3 组网与故障诊断.html">项目组网图</a>及既有双端清单。核实 NPU 至板载灵衢 L1、电口与光口差异、同平面 L1 至 L2，以及跨超节点的 RoCE 接入和共享上联。管理和存储网独立。按设备 UID 与端口关联，禁止用共享交换机名称推断整机受损。</p>
+<p id="fabric-status">已完成本机开发及模拟验收。<a href="../../simulation/docs/inspection-live.html#wiring">组网图与三窗报告</a> · <a href="../../topology/docs/inspection-dashboard.html#queries">更新后的查询</a>。全模块 655 个测试、1,029 个子测试通过。原生代理核查 415 次查询。实查 9,538 个对象指标对、390 个日志对象规则对。当前计划每次预计 1,039 个 Prometheus 和 33 个 ES 请求，仅用于六节点演示。保留既有大盘编号。登录后视觉验收和生产预算未测。模拟端口与客户实际布线仍须区分。</p></section>
+<section id="dashboard"><p>2026-12-29　分离集群和节点范围。5 张统计卡显式使用 value 模式，浏览器中单独验证夜莺 9.4 数值渲染函数，浅色背景由白字变为黑字。变更前备份 .sre-demo/before-split-board-1798533789641.json。原三窗数据保留，仅代表当时的巡检结果。</p><h2>2026-12-29　夜莺智能巡检综合大盘</h2>
+<p>依据<a href="../../simulation/docs/dashboard-review.html">原 9 张大盘核查</a>。六节点巡检组和 192 台服务器拓扑分开查询。仅更新本机演示，保留原大盘 UID、变量、历史配置及其他业务组。</p>
+<table><tr><th>阶段</th><th>技术方案与验收条件</th><th>当前状态</th></tr>
+<tr><td>一　观测大盘</td><td>新增夜莺原生大盘，绑定演示 Prometheus，限定合成集群。比较六节点，支持选节点查看训练、NPU、网络、存储、容器及 K8s。与原拓扑导航互通。逐条执行 PromQL 并核对数据源。</td><td id="board-p1">现拆分为 #11 总览与 #12 单节点详情。总览无变量，执行 34 次查询。详情页全部图表按当前节点过滤，六台合计 270 次查询。保留原全景的全部面板和既有链接。</td></tr>
+<tr><td>二　巡检结果</td><td>通过夜莺取数，复用巡检服务的指标审计、ES 日志判定和联合证据。展示核查时点、关联节点、缺口、告警匹配和报告。保留未知状态。用健康、双节点故障、恢复实测对账。</td><td id="board-p2">已接通并通过三窗实测。关联节点 0 → 2 → 0。异常窗口 17 项指标候选、2 项日志信号、2 项频率候选、8 组交叉复核。</td></tr></table>
+<p><a href="../../topology/docs/inspection-dashboard.html">安装、查询清单和报告验收</a> · <a href="http://127.0.0.1:17086/dashboards/11">夜莺大盘</a>。健康、故障和恢复三时段原版分别执行 274 次代理查询。三份报告与对应任务及抓取值对账，覆盖 942 个对象指标对和 330 个日志检查。首次演练发现同名证据与字段冲突，已修正并回归。全模块 653 个测试、1,027 个子测试通过。当前本机未登录的浏览器跳至夜莺登录页，登录后布局仍待目视确认。原配置备份于 .sre-demo/before-inspection-board-1798532659.json。异常时只回退本轮改动。不得按故障注入名称填充诊断结论。真实客户字段和生产预算另验。</p></section>
+<section id="site-assist"><h2>2026-12-29　现场接入与离线交付</h2>
+<p><a href="../../../deploy/docs/site-integration.html#assist">现场手册与命令</a> · <a href="../../../output/releases/sreagent-9.4.0-sre.9.tar.gz">9.4.0-sre.9 离线包</a> · <a href="../../../output/releases/sreagent-9.4.0-sre.9.tar.gz.sha256">校验值</a></p>
+<table><tr><th>现场操作</th><th>交付和验证</th><th>仍需客户确认</th></tr>
+<tr><td>发现与映射</td><td>通过夜莺原生代理查询指标名称和最多 16 个指定指标的标签，读取单索引映射。离线导入已在新镜像执行。<a href="../../../output/acceptance/field-mapping.html">162 项对照</a> · <a href="../../../output/acceptance/field-es.html">ES 样例字段</a></td><td>代理元数据及单节点探针使用模拟响应验证。实际权限、标签极性、单位与采集完整性须现场确认。</td></tr>
+<tr><td>库存绑定</td><td>复用已有 RankTable 观测、K8s NodeList、PodList 和 CMDB。样例验证主机名及 IP 转 UID、冲突和过期拒绝。<a href="../../../output/acceptance/field-inventory.html">合成清单</a></td><td>需要有效期内独立库存。由客户核对资产总量及跨时段重建情况。</td></tr>
+<tr><td>日志转换</td><td>真实隔离 Elasticsearch 8.15.5 中导入模拟转换结果，核对 9 条心跳与 1 条 OOM，启用示例来源核验后 uid-a 命中，其余两台零命中。缺事件 ID、维护位或心跳时暴露缺口。</td><td>现场输入与新索引由日志平台确认，工具不改 ES 和采集链路。未知模板留待核实。</td></tr>
+<tr><td>分批发布</td><td>新压缩包内外校验通过。独立断网 Compose tools 执行 match、logs 和三阶段 build，实际计划对数 6、12、18，另用 preflight 复核首批。<a href="../../../output/acceptance/field-coverage.html">全量样例中 3 项未映射</a>。</td><td>仅生成候选文件。逐批确认实际异常、查询预算与报告，按原发布和回退流程启用。</td></tr></table>
+<p>全模块 642 个测试、1,003 个子测试通过。新增 <a href="../tests/test_site_assist.py">接入测试</a>，本次没有新增 Agent 调用或对话输出。运行中服务未替换。</p></section>
+<section id="comparison-plan"><h2>2026-12-29　巡检补充开发计划</h2>
+<p>依据<a href="design.html#comparison-design">技术方案</a>，按实际调用链划分增量。保留原计划、既有规则与本地演示，新增查询显式启用。</p>
+<table><tr><th>次序</th><th>已有实现</th><th>本次缺口与退出条件</th></tr>
+<tr><td>P0　比较与历史</td><td>11 项 NPU 手工历史双基线，82 项窗内变化</td><td>复用 MAD，支持按完整身份比较原值、速率及比值。验证全窗持续异常、负载不符、维护、重置、缺测、时间和预算边界，打通预检、报告与回查。</td></tr>
+<tr><td>P1　厂商及日志</td><td>124 条参考记录、26 条日志示例、频率引擎和 4 项专项判据</td><td>按来源分类，复用登记机制增加可执行的版本化事件及重试频率规则。用错码族、错版本、恢复、无分母作反例。</td></tr>
+<tr><td>P2　有限关联</td><td>健康与 ECC、同告警、共享域、作业归属</td><td>补充可验证组合，保留单项，验证跨对象、方向相反、无交集和缺证时不关联。以报告能回查原证据为准。</td></tr></table>
+<h3>9.4.0-sre.8　开发与本地验证完成</h3>
+<ul><li><b>P0</b>　<a href="../src/references.py">按对象查历史</a>复用 <a href="../src/baseline.py">MAD 计算</a>。87 项支持可选查询，含原 11 项。87 项逐项同值对照通过，另以六台主机的负载、读时延、读吞吐验证持续偏移。4 次当前指标查询和 4 次历史查询得到同一节点的 3 条双基线候选。覆盖维护、重置、错位、预算和标签映射，夜莺路径使用模拟响应。<a href="../examples/reference-groups.json">示例</a> · <a href="../../../output/acceptance/automatic-reference.html">任务报告</a> · <a href="../tests/test_references.py">测试</a>。</li>
+<li><b>P1</b>　<a href="../src/log_library.py">扩展库</a>复用 21 个 BMC SEL、1 个当前事件和 3 个交换机告警码。124 条参考中的其他 99 条继续用于解释或人工复核。4 类重试规则使用项目归一模板，需现场校准。独立 ES 8.15.5 实测 5,533 条合成记录，107 个对象规则对，25 信号、4 频率候选、66 零命中、8 未过线、4 缺分母未决。故意保留部分覆盖，29 条命中的告警对应关系均未知。<a href="../examples/extended-logs.json">示例</a> · <a href="../../../output/acceptance/extended-logs.html">任务报告</a>。</li>
+<li><b>P2</b>　<a href="../src/related_checks.py">13 组复核条件</a>按对象和时间交集检查，原始命中不依赖组合。每对每个对象取一个交集，每组最多附一条提示。已有联合案例仍是 4 组，读时延及 I/O 重试附加交叉引用。验证错方向、错对象、无交集、未决归属、日志首末之间无可确认事件。<a href="joint-example.html">联合报告</a> · <a href="../tests/test_inspection_extensions.py">回放与反例</a>。</li></ul>
+<p>全模块 635 个测试、1,003 个子测试通过。工具镜像断网复跑 12 个新增测试通过。六节点样例以 o200k_base 对启动、状态、摘要和一次证据查询估算，含技能读取、固定提示和回复，共约 27,482 token，峰值约 6,016。未调用真实模型计费。</p>
+<p><a href="../../../output/releases/sreagent-9.4.0-sre.8.tar.gz">Linux/amd64 离线包</a> · <a href="../../../output/releases/sreagent-9.4.0-sre.8.tar.gz.sha256">SHA-256</a> · <a href="../../../deploy/docs/site-integration.html#reference-groups">启用与回退</a>。内部文件及外部包校验通过，未替换运行服务。</p>
+<p>现场验收另列。真实口径、历史负载、集群规模和 SLA 不能用合成回放代替。完成上述验证后停止扩充模拟功能。</p></section>
+<h2 id="a3-review">2026-12-28　A3 巡检核心评审</h2><p>较上一版增加 47 个指标、15 条日志规则。已修正长偏移漏判、状态插值、端口流量与计数不一致、恢复事件误计和 Pod 事故时归属。<a href="../../../docs/system/a3-inspection-review.html">按域评审与现场条件</a> · <a href="../../../output/acceptance/metric-catalog-162.html">批量回放</a> · <a href="../examples/a3-log-incident.json">日志登记示例</a>。下一步按现场真实采集间隔与库存验证可判比例及 SLA。历史版本的覆盖数只适用于对应交付。</p>
+<p>本地回归通过 623 个测试和 898 个子测试。工具镜像离线回放三组 162 项与源码一致。ES 8.15.5 隔离实例核对 2,937 条输入，98 个对象规则对。<a href="../../../output/releases/sreagent-9.4.0-sre.7.tar.gz">9.4.0-sre.7 离线包</a> · <a href="../../../output/releases/sreagent-9.4.0-sre.7.tar.gz.sha256">SHA-256</a>。包已校验，未升级现有运行服务。</p>
+<table><tr><th>阶段与责任方</th><th>完成条件</th><th>状态与证据</th></tr>
+<tr><td>P0 · 架构</td><td>核实 9.4.0 的代理、授权、请求与响应边界</td><td>已核查。按用户要求直接沿用原生匿名访问或夜莺账号认证。</td></tr>
+<tr><td>P1 · 开发</td><td>固定与工作流计划复用同一只读通道，按 ID 选源，保留超时和响应限制</td><td>已实现。<a href="../src/nightingale.py">巡检连接</a> · <a href="../../assistant/src/nightingale/install_overlay.py">认证头处理</a> · <a href="../src/service.py">任务接入</a></td></tr>
+<tr><td>P2 · 测试</td><td>验证转发一致性、错误、越权、直连兼容与并发</td><td>本地通过。Python 回环、9.4.0 路由、同窗结果与并发测试均通过。见下方测试记录。</td></tr>
+<tr><td>P3 · 交付</td><td>同步配置、部署说明、样例、回退及离线包</td><td>已更新<a href="../../../deploy/docs/site-integration.html#p06">手册</a>、<a href="../../../deploy/site-pilot.example.json">模板</a>及<a href="../../../deploy/package.sh">打包清单</a>。<a href="#release">发行包已断网试装通过</a>。</td></tr>
+<tr><td>P4 · 客户与实施组</td><td>实机查询对账、自动任务权限和规模压测通过再切换生产</td><td>待现场</td></tr></table>
+<h2>2026-12-28 · 按用户要求简化权限</h2>
+<p>移除巡检专用查询路由、额外授权组、执行人复核和独立查询密钥。沿用夜莺 9.4.0 的 <a href="https://github.com/ccfos/nightingale/blob/v9.4.0/center/router/router.go">原生路由</a>与 <a href="https://github.com/ccfos/nightingale/blob/v9.4.0/center/router/router_proxy.go">dsProxy</a>。连接和后端凭据留在夜莺。原有计划可见性、任务和报告归属保持不变。</p>
+<pre style="white-space:pre-wrap">人工 / 告警 / 定时 → tools 按计划生成查询
+  → POST /api/n9e/proxy/:id/*url → 夜莺原生访问策略
+  → 夜莺 HTTP、认证、TLS → Prometheus / ES
+  ← 原始响应 → 完整性检查 → 规则、关联、报告 → 有界摘要</pre>
+<p>新计划直接登记 <code>"nightingale":{"prom":7,"es":9}</code>，替换为现场 ID。工作流删除原直连字段 datasource。由夜莺的 PromQuerier 配置决定是否需要认证。受保护的代理可用夜莺原生 X-User-Token，工具实例共用该账号，令牌不会随本版代理传给监控后端。旧计划无 nightingale 字段时维持直连。代理请求失败保留未决状态，不回退到直连。</p>
+<p>此前试点若使用组名，请替换为 ID 对象，删除旧版查询组与专用令牌设置，使用同版镜像。更换 URL 或数据源 ID 会改变计划指纹。在原 ID 下换后端时手动更新计划版本。请按<a href="../../../deploy/docs/site-integration.html#p06">现场手册</a>确认匿名访问范围与上游只读账号。客户端只构造两类查询，夜莺原生通用代理本身不保证只读。其他插件、K8s、告警读取、ClusterOps 和模块二仍按各自接口接入。</p>
+<h2>2026-12-28 验证记录</h2>
+<p><a href="../tests/test_nightingale.py">Python 新增 6 项测试</a>覆盖四类任务、匿名和令牌请求、ID 变更、HTTP 失败和 4 并发 16 次 70,000 字节级回包。同一窗口的直连与代理对照中，完整响应与部分响应各自的摘要和逐条证据一致。全模块 589 项测试和 659 个子测试通过。均使用本机合成数据，未测客户吞吐和 SLA。</p>
+<p><a href="../../assistant/tests/nightingale/sre_query_test.go">原生代理测试</a>使用完整 9.4.0 源码、Go 1.25、真实 Gin 路由处理函数与回环模拟后端。早期试验使用零值连接池与复用连接的测试客户端，曾出现响应中断。切换为夜莺实际默认连接参数与 Python 单请求连接方式后，9 项 Go 测试连续 30 轮通过。每种数据源每轮 8 并发、32 次读取，每次 512 KiB，共 1,920 次返回内容核验通过。未单独证明中断根因，也未验证真实账号登录、客户网络或生产时延。</p>
+<h2 id="all-metrics">2026-12-28 · 115 项指标逐项执行</h2>
+<p>9.4.0-sre.6　<a href="../../../output/releases/sreagent-9.4.0-sre.6.tar.gz">Linux/amd64 离线包</a> · <a href="../../../output/releases/sreagent-9.4.0-sre.6.tar.gz.sha256">校验值</a> · <a href="../../../docs/system/inspection-rule-sources.html#metrics">来源及逐项结果</a> · <a href="../../../output/acceptance/metric-catalog-115.html">合成触发报告</a>。归档及包内 56 项校验通过，后台已核实展示 115 项。现有模板仍按明确授权的范围查数。</p>
+<table><tr><th>范围</th><th>已验证结果</th></tr>
+<tr><td>规则与优先级</td><td>9 项直接信号、16 项内置候选、23 项状态和变化、61 项窗内偏移、6 项辅助。已有厂商复核、现场阈值及双基线优先。缺少必需输入或历史时保留缺口，不做错误的健康承诺。</td></tr>
+<tr><td>回放与预期</td><td>每项独立测试对照、触发、缺测，再按整批登记验证。正常对照为 109 项未命中、6 项辅助。触发输入为 9 项信号、100 项候选、3 项分母不增长未决、3 项辅助。缺测 115 项均未判定。报告统计包括 8 个额外依赖对象指标对，共 123 项。合成样本不代表现网异常率。</td></tr>
+<tr><td>实现及复验</td><td><a href="../src/catalog_checks.py">判据</a> · <a href="../tests/test_catalog_checks.py">边界测试</a> · <a href="../lab/catalog_replay.py">完整回放</a>。在仓库根目录运行 <code>python3 -B -m modules.cluster_inspection.lab.catalog_replay</code>。新版工具镜像断网挂载回放程序，三组结果一致。全模块 617 项测试和 804 个子测试通过。</td></tr>
+<tr><td>成本与不足</td><td>合成触发计划，o200k_base 估算，启动、状态、摘要、一次点查为 120、132、917、223 token。按初始 2,000、每轮指令 60、最终回答 400 估计，总计约 28,553，峰值约 6,496，不含外部工具定义和额外追问。尚未用客户全量数据和真实模型验证。</td></tr></table>
+<p>窗内筛查由项目定义，不能替代硬件规格或独立健康历史。持续整个窗口的同幅异常可能无法检出。不同训练阶段、采样粒度、混合角色和自然负载变化需要现场对照。下一步按实际设备和作业逐项核对来源及漏采范围。</p>
+<h2 id="vendor-checks">2026-12-28 · 厂商证据与可执行判据</h2>
+<p>9.4.0-sre.5　<a href="../../../output/releases/sreagent-9.4.0-sre.5.tar.gz">Linux/amd64 离线包</a> · <a href="../../../output/releases/sreagent-9.4.0-sre.5.tar.gz.sha256">校验值</a> · <a href="../../../docs/system/inspection-rule-sources.html">完整来源台账</a> · <a href="../../../output/acceptance/vendor-a3-synthetic.html">合成输入联调报告</a>。原调用链、原生代理与本机后台访问方式保持不变。归档与包内 56 个文件校验通过。</p>
+<table><tr><th>任务</th><th>证据及状态</th></tr>
+<tr><td>出处核对</td><td>已逐文件核对 <a href="../lab/vendor_sources.json">23 份 MindCluster v26.2.0 代码和配置指纹</a>。交叉核对 45 项导出器字段与 HDK 调用。使用 <code>python3 -B -m modules.cluster_inspection.lab.source_register</code> 可重建台账。</td></tr>
+<tr><td>NPU 在线适配</td><td>来源为 NPUChecker。保留双基线和现场阈值，按<a href="../examples/vendor-a3.json">显式版本登记</a>另行复核同卡活跃低频及同段温度。单计划只用一种经核验的额定值，混合硬件分开登记。真实现场需确认字段语义与可信来源。</td></tr>
+<tr><td>网络离线复核</td><td>在工具镜像实际运行 <a href="../src/vendor_rules.py">判据</a>。合成 BER 为 1.2×10⁻⁵，在诊断模式下为候选。3 次 HCCN 断链为亚健康。基础模块 RX −8 dBm 为低预警。缺同口径输入前不启用线上轮询。</td></tr>
+<tr><td>回归</td><td><a href="../tests/test_vendor_rules.py">来源、故障边界和反例</a>及全模块测试通过，共 610 项测试、686 个子测试。对下述独立项目使用 verify.py --vendor。7 个同卡活跃点、低频 1,500 MHz、参考 1,600 MHz、同段峰值 105 ℃，命中一项候选，采样首尾相隔 6 秒。没有用点数宣称持续一分钟。</td></tr>
+<tr><td>模型观测量</td><td>用 <a href="../lab/vendor_demo.py">vendor_demo</a> 的单卡合成证据，按 o200k_base、初始 2,000、每次指令 60、回答 400 估计。启动、状态、摘要、点查分别 104、116、326、278 tokens，累计约 27,314，单轮峰值约 5,928。任务 ID 分词有波动，未计额外工具描述及自主补查费用。</td></tr>
+<tr><td>停止条件与下一步</td><td>下一步仅用客户版本、真实作业时窗、设备绑定、采样策略及故障记录校准。不以当前模拟测试宣称实际诊断准确性或时效。若客户版本或机型不同，先核验适用性。</td></tr></table>
+<h2 id="defaults">2026-12-28 · 规则库自动匹配与后台简化</h2>
+<p>历史版本 <a href="../../../output/releases/sreagent-9.4.0-sre.4.tar.gz">9.4.0-sre.4 离线包</a> · <a href="../../../output/releases/sreagent-9.4.0-sre.4.tar.gz.sha256">校验值</a>。已核对包内 51 项和 Compose 配置，实际工具镜像验证了免令牌读取和预检，未进行客户生产部署。</p>
+<p>后台定位为查阅规则、了解计划覆盖、维护现场共用标准和例外。规则在工具服务加载登记时自动匹配，无需先打开后台。<a href="../examples/builtin-registry.json">builtin-demo</a> 不含任何手写阈值，匹配 9 项直接信号、16 项内置候选、2 项辅助证据。自动规则只作用于原有指标，不额外访问新资产。缺少采样间隔上限时不套用候选阈值。</p>
+<p>不同机型的温度、频率和时延需要现场实证。内置规则、现场通用值及计划例外均可在后台查看。现有日志规则仍按已登记的来源与模板执行。<a href="../tests/test_library_defaults.py">继承与判定测试</a> · <a href="../../admin/tests/test_open_admin.py">后台接口测试</a>。全模块 600 项测试和 686 个子测试、11 个跨进程场景通过。原生夜莺和数据源认证保持不变。</p>
+<h2 id="rules-v8">2026-12-28 · 规则库升级与扩展试装</h2>
+<p>上一版为 9.4.0-sre.3（Linux/amd64）。<a href="../../../output/releases/sreagent-9.4.0-sre.3.tar.gz">离线包</a> · <a href="../../../output/releases/sreagent-9.4.0-sre.3.tar.gz.sha256">SHA-256</a> · <a href="../../../docs/system/ascend-sre-brief.html#appendix">逐项判定方法</a> · <a href="../../../output/acceptance/rules-v8-synthetic.html">试装报告</a>。已核验外部归档及内部 50 项，包含完整系统介绍和规则附录。</p>
+<table><tr><th>步骤</th><th>交付与证据</th></tr>
+<tr><td>核对依据</td><td>按 MindCluster 字段定义、Linux 和采集器语义、设备接口、项目对照算法及客户需提供的参数分层。附录由<a href="../lab/rule_appendix.py">生成程序</a>对照运行代码和既有调研矩阵输出。工具码义不自动转为异常判定。</td></tr>
+<tr><td>判定改动</td><td><a href="../src/rule_library.py">16 个新增字段</a>支持显式纳入计划。写耗时与完成数对齐，压力按实际秒数归一，网卡按方向核对。未经确认的负载和非正频率不进入频率阈值候选。日志频率支持可选 min_requests，按不同窗口分别核实 Pod 的完整绑定。</td></tr>
+<tr><td>回归与复现</td><td><a href="../tests/test_rule_library.py">规则与附录测试</a>检查缺证、边界和附录一致性。当前全模块 596 项测试和 686 个子测试通过。在下述隔离试装流程的 verify.py 后加 --extended，使用<a href="../lab/acceptance/nightingale/extra_metrics.py">扩展模拟输入</a>。18 项全有读数，1 项辅助分母。直接信号为芯片健康异常，写时延约 50 ms 超过模拟线 25 ms，列为候选。未保留测试卷。</td></tr>
+<tr><td>升级限制</td><td>规则版本变化会生成新任务，升级前导出旧报告。附录包含未接入项，不代表客户现网覆盖。本次扩展试装只验证固定计划和设备事件，日志规则以回放测试核实，真实负载与客户告警的匹配仍需现场对照。</td></tr></table>
+<h2 id="release">P3　2026-12-28 离线交付与原生 Agent 联调</h2>
+<p>版本 9.4.0-sre.2，Linux/amd64，kubectl v1.36.3。<a href="../../../output/releases/sreagent-9.4.0-sre.2.tar.gz">离线包</a> · <a href="../../../output/releases/sreagent-9.4.0-sre.2.tar.gz.sha256">外层校验值</a>。3 个镜像及解包后 49 项校验通过。包内手册与试点配置见 deploy/docs/site-integration.html 和 deploy/site-pilot.example.json。</p>
+<p>早期试装发现 Ibex 在无出口网络中调用 IP 自动探测后退出，导致夜莺重启。本版单机部署以 127.0.0.1 为心跳地址，关闭 Ibex，构建时采用 --offline 跳过 GitHub 版本轮询。夜莺原生工具调用和 tools 的后台巡检不依赖 Ibex。</p>
+<pre style="white-space:pre-wrap">Nightingale AI 会话 → 原生 Agent → load_skill(training-inspection)
+  → start_cluster_inspection → get_inspection_status
+  → get_inspection_summary → get_inspection_evidence
+  → 登录用户从夜莺 report_path 下载 HTML</pre>
+<table><tr><th>验证内容</th><th>结果和证据</th></tr>
+<tr><td>服务与网络</td><td>独立 Compose 项目，未对宿主机发布端口。运行本版夜莺、tools、Redis 7.4.2、Prometheus 3.2.1、Elasticsearch 8.15.5。tools 无监控后端地址和模型端点，无法解析两个后端服务名。夜莺原生代理审计确认访问数据源 2 和 3。</td></tr>
+<tr><td>首次启动</td><td>全新卷断网启动，夜莺原生代理沿用上游匿名查询配置。<a href="../../../output/acceptance/nightingale-agent-anonymous.html">匿名查询模式报告</a>。报告下载仍需登录。</td></tr>
+<tr><td>原生认证</td><td>同一实验实例将 PromQuerier 设为 false，签发夜莺用户令牌，重建两个服务。无令牌与无效令牌请求均返回 401。有效令牌完成查询和<a href="../../../output/acceptance/nightingale-agent-authenticated.html">报告下载</a>。本次使用隔离实验管理员，客户普通用户权限待验。</td></tr>
+<tr><td>诊断结果</td><td>两次均实际读取和判定 2 项指标，识别 1 项直接信号和 1 组设备日志，报告命中合成节点 node-a。未连接客户 K8s、现网告警或 ClusterOps。</td></tr>
+<tr><td>能力边界</td><td>模型由本地脚本生成确定的工具调用，校验了 Skill 内容与工具回包。模型选工具、解释因果和自主停止的质量需用客户批准的实际模型检验。测试覆盖手工固定计划。定时、告警、作业工作流另有回环测试，未在本次试装中验证真实回调。</td></tr></table>
+<h3>复现条件</h3>
+<p>仅用于隔离试装。从新解包的独立目录和新卷开始，预置 Python 3.12.9-slim、Prometheus 3.2.1 与 Elasticsearch 8.15.5 镜像，使用支持 !reset 的 Docker Compose。模拟模型、合成样本和实验写入脚本仅留在源码的 lab 目录，未打入交付镜像。脚本按上游初装账号操作，不得对已运行的客户系统执行。</p>
+<p><a href="../lab/acceptance/nightingale/lab.yaml">实验网络</a> · <a href="../lab/acceptance/nightingale/model.py">模型与指标样本</a> · <a href="../lab/acceptance/nightingale/verify.py">真实会话驱动与断言</a></p>
+<ol><li>在源码根目录记录 SRE_LAB 为 modules/cluster_inspection/lab/acceptance/nightingale 的绝对路径并导出。在独立临时目录校验解包并加载镜像，保留 env.example 发行号。创建受保护的 .env，填入随机 SRE_TOOLS_TOKEN、SRE_TOOLS_USERS=root、SRE_DIAGNOSIS_MODULES=cluster_inspection、SRE_INSPECTION_REGISTRY=/input/registry.json。</li>
+<li>仅在这个新目录建立空文件 input/.disposable 和内容为 <code>{"namespace":"training","plans":[]}</code> 的 input/registry.json。用唯一实验项目名运行以下命令，确认没有端口发布。验证程序会写入该临时登记并保存 input/lab-report.html。</li></ol>
+<pre style="white-space:pre-wrap">lab=(docker compose -p "sre-lab-$(date +%s)" -f compose.yaml -f "$SRE_LAB/lab.yaml")
+"${lab[@]}" config -q
+"${lab[@]}" up -d --pull never
+"${lab[@]}" exec -T fixture python -Bu /lab/verify.py
+"${lab[@]}" logs fixture</pre>
+<p>复验令牌路径时，在此实验夜莺签发临时用户令牌，按手册第 6 节配置，挂载修改后的夜莺配置并重建服务。重新运行 verify.py，保存报告后只回收本次临时项目与实验卷。</p>
+<h2>复验方法</h2>
+<p>先在仓库根目录运行 Python 测试并将适配层安装到独立的 v9.4.0 源码树。将 N9E_SOURCE 指向该目录，具备 Go 1.25 依赖后执行路由测试。</p>
+<pre style="white-space:pre-wrap">python3 -B -m pytest -q -p no:cacheprovider modules
+python3 -B modules/assistant/src/nightingale/install_overlay.py "$N9E_SOURCE"
+(cd "$N9E_SOURCE" &amp;&amp; go test -count=30 -v -run '^(TestSRE|TestInspection|TestDsProxy)' ./center/router)</pre>
+<h2>现场切换与退出条件</h2>
+<ol><li>先验证交互查询和小范围试点。禁用 tools 到 Prom、ES 的网络访问后复查，核对实际数据源 ID 与代理访问范围。若启用原生认证，验证无效令牌被拒绝，确认不会转为直连。</li>
+<li>使用同一真实窗口对比直连与代理。核实原始时间、数值、缺测、日志计数、跨页证据、分片状态、告警匹配和报告。验证自动任务与人工查询使用同一原生认证路径。</li>
+<li>分批扩到客户库存，记录请求总量、并发、p95 延迟、错误率、夜莺 CPU、内存、数据库查询负载和整轮耗时。以双方约定的 SLA 作为切换条件。时限、权限或证据完整性未过关，暂停扩大范围，依据<a href="../../../deploy/docs/site-integration.html#p14">回退步骤</a>恢复旧登记。旧直连代码在迁移验收前保留。</li></ol>
+</html>

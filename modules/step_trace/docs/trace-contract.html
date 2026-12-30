@@ -1,0 +1,28 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>慢 Step 定界 · 训练 Trace 的证据要求</title><link rel="stylesheet" href="style.css">
+<nav><a href="requirements.html#scope">R19</a>　<a href="metric-review.html">原指标复核</a>　<a href="node-review.html">混合等待</a>　<a href="stage-sites.html">阶段补证</a></nav>
+<h1>沿同一步的训练依赖寻找异常节点</h1>
+<p><a href="incident-review.html">2026-12-26 · P0 / P1 修复与当前定界边界</a></p><p><a href="requirements.html#r20">R20 · 适用范围</a>　聚焦仍能推进的慢 Step，含极慢后完成的步。超时保留未决，完全 Hang、进程退出和节点离线由独立路线诊断。</p><p><b><a href="research-status.html">调研进展表 · 当前任务与已定结论</a></b></p><p><a href="trace-granularity.html">算法输入 · Trace 阶段与粒度清单</a></p>
+<aside>已确定单点计算不足。专家计算、梯度范数、Muon 批次即使全部正常，取数、反向、通信和未采样区间仍可异常。单点也无法识别是谁让其他节点等待。后续优化采集成本时必须保留跨 Rank 的关联能力。</aside>
+<h2>已核实的外部依据</h2>
+<p><a href="https://arxiv.org/html/2505.05713v2#S3">字节论文 §3 表 1</a> 将微批前后向、流水收发、参数与梯度同步放在同一采样步。<a href="https://arxiv.org/html/2505.05713v2#S7">§7</a> 指出 TP、CP 内部同步会掩盖组内慢源。论文的默认采样比例与收益模拟不能直接用作本项目的时限或验收条件。</p>
+<p><a href="https://pytorch.org/blog/flight-recorder-a-new-lens-for-understanding-nccl-watchdog-timeouts/">PyTorch Flight Recorder</a> 用有界缓存保留近期通信记录，按进程组、序号与操作元数据跨 Rank 对齐。可借鉴关联方式，超时排查工具不能直接证明慢步中的异常节点。<a href="https://docs.nvidia.com/nemo-framework/user-guide/25.07/resiliency.html">NVIDIA NeMo</a> 区分自身历史与横向性能比较。本项目按角色及工作量做双重对照，不引入其打分阈值。</p>
+<h2>需要一起保留的证据</h2>
+<pre>作业、重启轮次、组世代、Step、微批、方向、桶、同次操作序号
+    │
+    ├─ 生产者 Rank ─ 上游释放 ─ 本地执行 ─ 输入就绪 R ─ 通信开始 S ─ 完成 E
+    │                                              │
+    ├─ 同组对照 ─── 相同角色与工作量 ─────────────── 同次对齐
+    │                                              │
+    └─ 消费者 Rank ─────────── 需要输入 N ─── 依赖释放 L ─ 后续进度
+                          ↓
+           同一慢步窗口反复核对 → 事故时 Rank 至节点 UID 映射</pre>
+<p>N、L 是消费者的依赖边界，与阶段补证中的本地范数代号无关。只有依赖唯一、时间轴可信且无其他阻塞，才能解释等待跨度。输入就绪、通信开始和完成必须分开。时间误差足以改变先后时不判最晚者。不能将跨步轮换采到的局部窗口拼成同一次因果链。</p>
+<table><tr><th>待判场景</th><th>必须同时核对</th><th>证据不足时</th></tr>
+<tr><td>自身退化与纯等待</td><td>同角色阶段进度、上游释放、本地独立跨度、下游同组到达。最晚者也要排除上游等待。</td><td>只报迟到 Rank 或组，等待者不入确认集合。</td></tr>
+<tr><td>同一节点既慢又等待</td><td>分别保留自身退化和本次操作的等待角色。跨机分别验证，同机按 UID 合并。</td><td>本地证据独立时保留，不因另一段等待而删除。</td></tr>
+<tr><td>组内同步掩盖慢源</td><td>比较同构组，再对齐异常组同次通信的到达和完成。沿生产者回查上一段依赖。</td><td>仅有组共同变慢时不能任挑一台。</td></tr>
+<tr><td>共同传输变慢</td><td>排除输入迟到，核实同次开始、完成、参与成员和字节量。节点级结论另需独立可归属证据。</td><td>保留共享域，不能按最长等待点名。</td></tr></table>
+<h2>下一步验收以同窗关联为单位</h2>
+<p>先选 Xing4.1 的一个真实分片组、一个参数聚合桶与其消费者，核实能否关联同一次就绪、开始、完成、需要与释放。以取数、前后向、更新边界标出进度。CP 组内依赖单独核对，PP 未开启时无流水收发。先用已有摘要，新增事件默认关闭。只在隔离验证中按组同一步选一个桶，记录覆盖、误差、时延、丢失、内存与字节量。无法取得的字段必须降级，禁止启动全量跟踪。</p>
+<p>当前缺口位于 node_scope.py。已有资源旁证是进入合格集合的必要条件，且只对已标为等待或共享传输的 Rank 强制要求显式排除等待。保留 Metric 的证据作用，各场景所需的旁证交由算法设计验证。验收需包含资源信号缺失、最晚者继承上游等待、单节点、多节点、混合等待和缺成员。这里只记录缺口，尚未变更生产判定。</p></html>

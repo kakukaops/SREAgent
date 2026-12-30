@@ -1,0 +1,66 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>单批次巡检与上下文预算</title><style>body{font:17px/1.7 system-ui;max-width:1050px;margin:auto;padding:4vw;background:#f6f9fc;color:#18344a}h1,h2{line-height:1.35}h1{font-size:clamp(25px,4vw,42px)}a{color:#005e84;text-decoration-thickness:1px;text-underline-offset:.18em}nav a{margin-right:16px}aside,pre{background:#13374e;color:white;padding:20px;border-radius:12px;overflow:auto}section{margin:1em 0;background:white;border:1px solid #d2e0eb;border-radius:10px;padding:1em;overflow:auto}li{margin-bottom:.42em}small{color:#4f6978}code{overflow-wrap:anywhere}th,td{text-align:left;vertical-align:top;padding:10px;border-bottom:1px solid #d2e0eb}th{background:#e1eef2}table{border-collapse:collapse;width:100%}p,li,td{overflow-wrap:anywhere}</style>
+<nav><a href="datasource-plan.html">夜莺统一数据源接入计划</a><a href="index.html">模块首页</a><a href="../../../docs/system/modules.html">双模块导航</a></nav><h1>夜莺 v9.4.0 · 单批次巡检与上下文预算</h1><p><a href="tools.html">夜莺 9.4 授权巡检工具与全流程成本</a></p>
+<aside>2026-12-26　已实现独立只读命令，程序负责查询、校验与汇总。原始日志正文不进入报告。授权入口见工具说明，未启用生产调度。直接运行命令不调用模型，消耗 0 个模型 token。</aside>
+<p><a href="#tokens">实测分词与预算</a> · <a href="#calc">调整估算</a> · <a href="#run">运行与授权</a> · <a href="#checks">结果解释</a> · <a href="research-status.html">进展表</a></p>
+<h2 id="tokens">一次巡检需要多少 token？</h2>
+<p>使用 <a href="../lab/token_budget.py">本地测算脚本</a>执行真实的批次解析和报告汇总，每个目标取 8 项 NPU 指标、每项两个合成点，日志为空。用 tiktoken 0.14.0 的 o200k_base 对紧凑 JSON 和本仓库巡检 Skill 计数。异常列是本窗芯片健康值为 0 的目标数。实际模型、工具定义、聊天包装、推理输出和缓存均可能改变用量。</p>
+<section><table><tr><th>目标 / 异常</th><th>本地明细 token</th><th>摘要字节 / token</th><th>摘要展示异常数</th><th>基础累计 / 峰值</th><th>追查两次累计 / 峰值</th></tr><tr><td>8 / 0</td><td>6,720</td><td>377 / 98</td><td>0</td><td>9,774 / 4,106</td><td>19,886 / 5,826</td></tr><tr><td>128 / 0</td><td>98,880</td><td>381 / 99</td><td>0</td><td>9,775 / 4,107</td><td>19,889 / 5,827</td></tr><tr><td>128 / 2</td><td>99,111</td><td>1,054 / 312</td><td>2</td><td>9,988 / 4,320</td><td>20,528 / 6,040</td></tr><tr><td>128 / 128</td><td>113,601</td><td>3,080 / 948</td><td>8</td><td>10,624 / 4,956</td><td>22,436 / 6,676</td></tr></table></section>
+<p><b>估计口径</b>　新会话初始输入暂按 2,000 token，含系统提示、用户消息、工具定义和已有历史。本次 Skill 文件分词为 1,488。假设模型先请求加载 Skill，再请求一次批次摘要，最后输出 400 token 的报告。每次工具调用指令按 60 个输出 token，额外追查每次返回 800 个输入 token。未扣缓存。单批有两个信号时基础输入 9,468、输出 520，合计 9,988。额外追查两次时输入 19,888、输出 640，合计 20,528。</p>
+<p>累计用量是各次模型调用输入加输出之和。峰值是单次调用的输入加本轮输出最大值。上述轮数模拟未来接入，尚无在线账单。若实际初始输入比假设多 1,000，三轮累计多 3,000，峰值多 1,000。字节上限和模型 token 上限必须分别核对。</p>
+<h2 id="calc">预算计算器</h2>
+<style>label{display:inline-block;margin:8px 14px 8px 0}input{display:block;font:inherit;padding:6px;width:9em}output{display:block;background:#e2f1ee;padding:12px;font-weight:bold}button{padding:8px;margin:4px}</style>
+<section><form id="budget" onsubmit="return false">
+<label>基础输入<input id="fixed" type="number" value="2000" min="0" max="2000000"></label>
+<label>Skill token<input id="skill" type="number" value="1488" min="0" max="200000"></label>
+<label>摘要返回次数<input id="batches" type="number" value="1" min="1" max="4096"></label>
+<label>每份摘要 token<input id="size" type="number" value="312" min="0" max="100000"></label>
+<label>额外追查次数<input id="extra" type="number" value="0" min="0" max="100"></label>
+<label>每次追查返回<input id="detail" type="number" value="800" min="0" max="200000"></label>
+<label>最终回答<input id="answer" type="number" value="400" min="0" max="100000"></label>
+<label>模型上下文容量<input id="window" type="number" value="16384" min="1" max="2000000"></label>
+<p>选择演算情景。以下按钮只改变计算器，均不发起查询。</p>
+<button type="button" data-n="1">一次摘要</button><button type="button" data-n="8">逐批 8 次</button><button type="button" data-n="64">逐批 64 次</button>
+<output id="out">基础情景为 3 轮，累计 9,988，峰值 4,320。</output></form></section>
+<script>
+const byId=id=>document.getElementById(id);
+function estimate(){
+ if(!byId('budget').checkValidity()){byId('out').textContent='请填写范围内的整数';return;}
+ const [base,skill,n,size,extra,detail,answer,capacity]=['fixed','skill','batches','size','extra','detail','answer','window'].map(id=>byId(id).valueAsNumber);
+ if(![base,skill,n,size,extra,detail,answer,capacity].every(Number.isInteger)){byId('out').textContent='请输入整数';return;}
+ let ctx=base, total=0;
+ for (let i=0;i<1+n+extra;i++){total+=ctx+60;ctx+=60+(i===0?skill:i<=n?size:detail);}
+ total+=ctx+answer;
+ const peak=ctx+answer;
+ byId('out').textContent=[(2+n+extra)+' 轮调用','累计 '+total.toLocaleString('en-US')+' token','峰值 '+peak.toLocaleString('en-US')+' token','窗口占用 '+(100*peak/capacity).toFixed(1)+'%',peak>capacity?'超出示例窗口':'',1+n+extra>20?'超过 Skill 配置的 20 次迭代，限作成本推演':''].filter(Boolean).join(' · ');
+}
+byId('budget').oninput=estimate;
+for(const btn of document.querySelectorAll('[data-n]'))btn.onclick=()=>{byId('batches').value=btn.dataset.n;estimate()};
+estimate();
+</script>
+<p>假设每台主机有 8 个可比较的逻辑目标，按固定 vdie_id 跨 128 台主机查询。1,024 个目标为 8 批，8,192 个目标为 64 批，仅计同一组 8 项指标。若每批都让模型接一份 312 token 摘要且串行重传全历史，两者累计分别约 48,264 和 1,010,680，峰值约 6,924 和 27,756。64 批会突破当前 Skill 迭代配置，数字只作理论对照，不能当作实测消耗。<a href="fleet.html#tokens">多批汇总</a>已通过合成验证。</p>
+<p>夜莺 v9.4.0 的<a href="https://github.com/ccfos/nightingale/blob/v9.4.0/aiagent/defaults.go#L23-L48">默认配置</a>中，外部工具结果为 4,000 字节，内置工具当轮投影为 64 KiB、历史单条为 16 KiB、默认历史投影预算为 96 KiB。历史预算可配，不能等同于模型上下文。程序的紧凑摘要上限取 3,200 字节，预留外层包装空间。部署时需按最终序列化格式复测。</p>
+<h2 id="run">如何运行一个批次</h2>
+<pre>受控库存快照和授权数据源
+   ├─ Prometheus　固定结束时间，逐指标读取原始点
+   └─ Elasticsearch　同窗一次检索设备事件
+               ↓
+逐对象校验身份、时间、查询状态和样本
+   ├─ 本地报告　设备明细、信号、日志引用
+   └─ 标准输出　计数、少量例子、未展示数量、批次 ID</pre>
+<p>从仓库根目录运行。先将 <a href="../examples/batch.json">示例计划</a>复制为受控输入，替换库存、集群、来源、批次号与 UTC 毫秒窗。示例时间和设备固定，只用于演示。不要将模型生成的地址、身份或查询表达式直接作为授权。数据源只读账号应由平台限制到该集群及对应索引。</p>
+<pre>export SRE_INSPECTION_PROM_URL=https://prom.example.invalid
+export SRE_INSPECTION_ES_URL=https://es.example.invalid
+python3 -m modules.cluster_inspection.src.batch plan.json report.json</pre>
+<p>地址由运维环境提供。可通过 SRE_INSPECTION_PROM_TOKEN、SRE_INSPECTION_ES_TOKEN 分别注入只读 Bearer 凭据。仅允许 HTTPS 和本地回环 HTTP，禁止重定向。报告文件须为新路径，权限 0600，批次号与文件位置由调用方关联。不可将本地明细作为模型输入。</p>
+<ul><li>单批 1–128 个目标，1–8 项同身份指标，窗口大于零且不超过一小时。一次只允许一个身份维度变化，避免标签集合产生未授权交叉组合。库存由操作方预先按事故生效时间、能力和采样计划筛选，不从查询结果倒推。</li>
+<li>当前接受 49 个主字段名及错误码的 9 个可选后缀，来自接口映射、适配字段和有回放的指标。排除 45 个仅模拟字段、18 个候选字段和 3 个含 X 的动态指标名。并非 115 项均已接入。需核实实际标签、命名空间与来源隔离。若原序列不含 source，来源依赖已授权的数据源配置。</li>
+<li>逐指标调用 <a href="https://prometheus.io/docs/prometheus/latest/querying/api/">Prometheus 即时查询接口</a>，用毫秒区间选择器取原始矩阵。两个边界均包含。只有独立验证后端不会静默裁剪或部分返回时，才可使用 --verified-prom-completeness。默认未返回对象为 unknown。警告、身份冲突、无效值和错窗会阻止完整判定。</li>
+<li>日志只读 sre-a3-device-evidence-v1 的 a3_resource_event，按集群、来源和 node_uid 或 switch_uid 检索，要求 .keyword 映射。属于主机或交换机级关联，不能直接归到某张卡或某条链路。首批最多 100 条，检查实际总数、超时与分片成功情况，超限保留未决。未自动翻页。更大范围需单独设计<a href="https://www.elastic.co/docs/reference/elasticsearch/rest-apis/paginate-search-results">快照和稳定游标</a>。</li>
+<li>默认 30 秒调度预算，单次套接字超时最多 5 秒，每个响应体最多 4 MiB。预算耗尽不再发新请求，迟到响应不用于确认。同步 I/O 的超时不是进程硬时限。尚无自动重试，跨批处理见<a href="fleet.html">多批调度</a>。</li></ul>
+<h2 id="checks">结果如何解读</h2>
+<p>coverage 仅描述采样与查询覆盖，不代表健康。每项保留有效点数、首末值、最小值、最大值与时间。health_status 或 network_status 出现 0 时按目标和指标保留最后异常点；−1 未知。错误码序列缺失单列 no_event_series。另有 7 个错误计数器可报告增量，判据和限制见<a href="rule-engine.html">首批规则</a>。log_refs 是已通过校验的事件引用数。omitted 是摘要省略的信号对数，报告中仍可追查。不得用部分结果确认全集群正常。</p>
+<p>本地验证包含真实回环 HTTP 客户端与模拟后端、查询失败、超时、截断、错窗、重复序列、库存越界、稀疏错误码、健康值恢复和摘要大小。没有读取客户数据或变更生产服务。未启用夜莺在线触发。</p>
+<pre>python3 -m pytest -q modules/cluster_inspection/tests/test_batch.py
+python3 -m modules.cluster_inspection.lab.token_budget --fixed 2000 --detail 800 --answer 400</pre>
+<p>第二条命令仅供离线测算，使用 tiktoken 0.14.0 和已缓存词表，可指定 --encoding。运行巡检程序本身不需要分词库。<a href="../src/batch.py">执行源码</a> · <a href="research-status.html">项目进展</a></p></html>

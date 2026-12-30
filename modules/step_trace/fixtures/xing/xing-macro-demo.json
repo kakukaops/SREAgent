@@ -1,0 +1,244 @@
+{
+  "version": "xing-table7-hsdp-example-v1",
+  "screening": {
+    "min_groups": 4,
+    "min_ms": 5,
+    "mad_factor": 6
+  },
+  "compared_windows": 16,
+  "skipped": [],
+  "common_shift": [],
+  "groups": [
+    {
+      "axis": "tp",
+      "scope": {
+        "cluster_id": "demo",
+        "namespace": "train",
+        "run_id": "xing",
+        "attempt_id": "a1",
+        "group_id": "2",
+        "generation": 1,
+        "role": "tp",
+        "operation": "AllReduce",
+        "config": "fixture",
+        "microbatch": 2,
+        "layer": 9,
+        "bucket": 3,
+        "op_seq": 15,
+        "dtype": "bf16",
+        "message_bytes": 4096,
+        "anchor": "device_step_begin"
+      },
+      "source": "candidate",
+      "compared_groups": 4,
+      "peaks_ms": {
+        "6": 20,
+        "7": 20
+      },
+      "limits_ms": {
+        "6": 5,
+        "7": 5
+      }
+    },
+    {
+      "axis": "shard",
+      "scope": {
+        "cluster_id": "demo",
+        "namespace": "train",
+        "run_id": "xing",
+        "attempt_id": "a1",
+        "group_id": "10",
+        "generation": 1,
+        "role": "shard",
+        "operation": "AllGather",
+        "config": "fixture",
+        "microbatch": 2,
+        "layer": 9,
+        "bucket": 3,
+        "op_seq": 15,
+        "dtype": "bf16",
+        "message_bytes": 4096,
+        "anchor": "device_step_begin"
+      },
+      "source": "candidate",
+      "compared_groups": 4,
+      "peaks_ms": {
+        "6": 20,
+        "7": 20
+      },
+      "limits_ms": {
+        "6": 5,
+        "7": 5
+      }
+    },
+    {
+      "axis": "replica",
+      "scope": {
+        "cluster_id": "demo",
+        "namespace": "train",
+        "run_id": "xing",
+        "attempt_id": "a1",
+        "group_id": "10",
+        "generation": 1,
+        "role": "replica",
+        "operation": "AllReduce",
+        "config": "fixture",
+        "microbatch": 2,
+        "layer": 9,
+        "bucket": 3,
+        "op_seq": 15,
+        "dtype": "bf16",
+        "message_bytes": 4096,
+        "anchor": "device_step_begin"
+      },
+      "source": "candidate",
+      "compared_groups": 4,
+      "peaks_ms": {
+        "6": 20,
+        "7": 20
+      },
+      "limits_ms": {
+        "6": 5,
+        "7": 5
+      }
+    },
+    {
+      "axis": "cp",
+      "scope": {
+        "cluster_id": "demo",
+        "namespace": "train",
+        "run_id": "xing",
+        "attempt_id": "a1",
+        "group_id": "2",
+        "generation": 1,
+        "role": "cp",
+        "operation": "AllToAll",
+        "config": "fixture",
+        "microbatch": 2,
+        "layer": 9,
+        "bucket": 3,
+        "op_seq": 15,
+        "dtype": "bf16",
+        "message_bytes": 4096,
+        "anchor": "device_step_begin"
+      },
+      "source": "candidate",
+      "compared_groups": 4,
+      "peaks_ms": {
+        "6": 20,
+        "7": 20
+      },
+      "limits_ms": {
+        "6": 5,
+        "7": 5
+      }
+    }
+  ],
+  "candidates": [
+    {
+      "rank": 10,
+      "node": "demo-1",
+      "overlap_steps": 2,
+      "repeated_axes": [
+        "cp",
+        "replica",
+        "shard",
+        "tp"
+      ],
+      "evidence": {
+        "6": {
+          "tp": [
+            {
+              "group_index": 0,
+              "delta_ms": 20,
+              "phases": {
+                "compute_ms": 20,
+                "upstream_wait_ms": 0
+              },
+              "hint": "review_compute"
+            }
+          ],
+          "shard": [
+            {
+              "group_index": 1,
+              "delta_ms": 20,
+              "phases": {
+                "compute_ms": 20,
+                "upstream_wait_ms": 0
+              },
+              "hint": "review_compute"
+            }
+          ],
+          "replica": [
+            {
+              "group_index": 2,
+              "delta_ms": 20,
+              "phases": {
+                "compute_ms": 20,
+                "upstream_wait_ms": 0
+              },
+              "hint": "review_compute"
+            }
+          ],
+          "cp": [
+            {
+              "group_index": 3,
+              "delta_ms": 20,
+              "phases": {
+                "compute_ms": 20,
+                "upstream_wait_ms": 0
+              },
+              "hint": "review_compute"
+            }
+          ]
+        },
+        "7": {
+          "tp": [
+            {
+              "group_index": 0,
+              "delta_ms": 20,
+              "phases": {
+                "compute_ms": 20,
+                "upstream_wait_ms": 0
+              },
+              "hint": "review_compute"
+            }
+          ],
+          "shard": [
+            {
+              "group_index": 1,
+              "delta_ms": 20,
+              "phases": {
+                "compute_ms": 20,
+                "upstream_wait_ms": 0
+              },
+              "hint": "review_compute"
+            }
+          ],
+          "replica": [
+            {
+              "group_index": 2,
+              "delta_ms": 20,
+              "phases": {
+                "compute_ms": 20,
+                "upstream_wait_ms": 0
+              },
+              "hint": "review_compute"
+            }
+          ],
+          "cp": [
+            {
+              "group_index": 3,
+              "delta_ms": 20,
+              "phases": {
+                "compute_ms": 20,
+                "upstream_wait_ms": 0
+              },
+              "hint": "review_compute"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

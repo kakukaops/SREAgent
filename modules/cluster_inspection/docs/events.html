@@ -1,0 +1,31 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>巡检事件与共享域</title><style>body{font:17px/1.7 system-ui;max-width:1050px;margin:auto;padding:4vw;background:#f6f9fc;color:#18344a}h1,h2{line-height:1.35}h1{font-size:clamp(25px,4vw,42px)}a{color:#005e84;text-decoration-thickness:1px;text-underline-offset:.18em}nav a{margin-right:16px}aside,pre{background:#13374e;color:white;padding:20px;border-radius:12px;overflow:auto}section{margin:1em 0;background:white;border:1px solid #d2e0eb;border-radius:10px;padding:1em;overflow:auto}li{margin-bottom:.42em}small{color:#4f6978}code{overflow-wrap:anywhere}th,td{text-align:left;vertical-align:top;padding:10px;border-bottom:1px solid #d2e0eb}th{background:#e1eef2}table{border-collapse:collapse;width:100%}p,li,td{overflow-wrap:anywhere}</style>
+<nav><a href="index.html">模块首页</a><a href="../../../docs/system/modules.html">双模块导航</a></nav><h1>巡检信号如何合并成节点与共享网络域事件</h1><p><a href="log-engine.html">日志标准化与同源归并</a> · <a href="fault-knowledge.html">A3 故障码与 FaultDiag 知识库</a></p>
+<aside>2026-12-26　夜莺 v9.4.0。先保留各节点独立信号，再检查同一交换机的不同端口有没有共同证据。共享域是需要复核的范围，不能直接判定交换机故障。</aside>
+<p><a href="#example">合成案例</a> · <a href="#scope">库存与边界</a> · <a href="#read">工具回查</a> · <a href="baseline-research.html">子运维智能体专项研究</a></p>
+<h2 id="example">两台主机、三张卡、一个接入交换机</h2>
+<pre>同一计划，第 10 秒                                   窗口 (0, 10] 秒
+节点 A ├─ 卡 0　健康 0、网络 0 ───── p1  入向丢弃 +2 ──┐
+       └─ 卡 1　健康 0         （独立保留）          ├─ sw-1
+节点 B ── 卡 0　网络 0 ─────────── p3  入向丢弃 +4 ──┘
+
+4 条设备信号 → 2 条节点事件，其中 1 条涉及多张卡 → 1 条共享域证据</pre>
+<p>以上来自 <a href="../examples/domain.json">示例计划</a> 和 <a href="../tests/test_events.py">本地模拟后端</a>。计划只描述身份、链路和时间，异常数值由测试提供。两台主机各自的证据不会被共同域覆盖。</p>
+<section><table><tr><th>改变一个条件</th><th>预期输出</th></tr>
+<tr><td>两条网络信号都来自 A 的不同卡</td><td>一条节点事件，不产生跨主机域事件。</td></tr>
+<tr><td>p3 没有丢弃增量，或增量出现在 p4</td><td>仅记录共同接入 common_attachment。</td></tr>
+<tr><td>两个端口采样区间不同、计数回退、未给间隔预算或查询不完整</td><td>不得升级为 shared_evidence。未证实的成员单列。</td></tr>
+<tr><td>链路在事件时刻失效、没有绑定或两主机信号错开一秒</td><td>保留独立节点事件，不跨身份或时间合并。</td></tr>
+<tr><td>A 后来恢复又异常，B 仅在第 10 秒出现异常</td><td>仍能看到第 10 秒的共同信号，后一次独立记录。</td></tr></table></section>
+<h2 id="scope">库存与时间条件</h2>
+<p>network_inventory 为可选的受控计划字段，包含 cluster_id、source、revision 和 bindings。每条绑定提供主机 UID、exporter_vdie_id、physical_npu、交换机名称及 UID、端口、一个有来源引用和生效时间的直连 roce_access 链路。复用已有双端链路验证，检查方向、端口、UID 和链路标识。存在绑定冲突时查询前拒绝。未提供库存时仍可按节点聚合。</p>
+<p>按同一计划、node_uid 和观测时间毫秒分组。状态信号记录零值时刻，计数信号记录正增量的 (起点, 终点]，按终点归组。计数回退和非法点不产生增量证据。节点事件数不是独立事故数，连续零值可能有多次观测。多 Die 不能自动视为多张卡。只有在观测时刻或计数两端都满足 valid_from ≤ t &lt; valid_to 的物理卡绑定，才计入 mapped_card_count。</p>
+<p>网络域仅考虑网络健康零值及 RoCE 收发错误、FCS 增长。至少两台主机在同一观测终点指向同一接入交换机，才建立候选。升级还要求至少两台不同主机各自对应端口有同一采样区间的有效入向丢弃增长、查询完整且配置 max_gap_ms。对累计网络错误还要求本端与交换侧增量区间相同。其他卡的 ECC 或计算异常不参与网络域判断。</p>
+<p>每个序列最多保留最新 64 个异常点或增量，以控制单个窗口内的明细规模。omitted_marks 大于零表示事件历史不完整。coverage 只表示查询和采样覆盖。未生成共同证据时不能反推交换机健康。当前不推断跨交换机实际业务路径、共享存储、供电域或根因。</p>
+<h2 id="read">从摘要查回原始证据引用</h2>
+<ol><li>看 signal_nodes、node_events、multi_die_events、multi_card_events。examples 内 event_ref 指向示例信号同一时刻的节点事件。</li>
+<li>看 shared_switches、shared_events、attachment_only_events、unmapped_network_marks。摘要最多列一个 domain_example，优先列有双端证据的记录。完整记录在受控报告中。</li>
+<li>向 get_inspection_evidence 传同一 task_id 和 domain_example.ref。查看支持成员、端口、丢弃增量与 link_id，用 event_ref 查节点，用 port_ref 查端口所在批次。next_position 用于按需查看下一条。log_lookup 关联相同实体的时间线索，保留多条引用。详情见<a href="log-engine.html">日志关联</a>。</li></ol>
+<p>本地复现命令如下。测试无需生产查询或模型调用。</p>
+<pre>python3 -m pytest -q modules/cluster_inspection/tests/test_events.py</pre>
+<p><a href="../src/events.py">算法源码</a> · <a href="tools.html">授权接口与成本</a> · <a href="research-status.html">进展表</a></p></html>

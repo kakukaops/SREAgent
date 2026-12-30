@@ -47,9 +47,14 @@ def rank_rows(snapshot, identity):
                 pending.extend(owners.get(uid, []))
         return False
 
-    pods = [pod for pod in snapshot["pods"]["items"] if pod["metadata"]["namespace"] == identity["namespace"]
-            and not pod["metadata"].get("deletionTimestamp") and belongs(pod)
-            and pod.get("status", {}).get("phase") == "Running"]
+    pods_by_host = {}
+    for pod in snapshot["pods"]["items"]:
+        metadata = pod["metadata"]
+        if (metadata["namespace"] == identity["namespace"] and not metadata.get("deletionTimestamp")
+                and belongs(pod) and pod.get("status", {}).get("phase") == "Running"):
+            host = pod["status"].get("hostIP")
+            if host:
+                pods_by_host.setdefault(host, []).append(pod)
     inventory = {}
     for device in snapshot["inventory"]:
         key = device["node_uid"], str(device["device_id"])
@@ -76,14 +81,14 @@ def rank_rows(snapshot, identity):
             if rank < 0 or rank in bindings:
                 raise ValueError("duplicate or invalid RankTable rank")
             matches = []
-            for pod in pods:
+            for pod in pods_by_host.get(host, ()):
                 node = pod["spec"].get("nodeName")
-                if pod["status"].get("hostIP") != host or node not in nodes:
+                if node not in nodes:
                     continue
                 node_uid = nodes[node]
                 asset = inventory.get((node_uid, str(device["device_id"])))
                 assigned = pod["metadata"].get("annotations", {}).get("huawei.com/AscendReal", "")
-                if asset and asset["allocation_token"] in {token.strip() for token in assigned.split(",")}:
+                if asset and asset["allocation_token"] in {t.strip() for t in assigned.split(",") if t.strip()}:
                     matches.append((pod, node, node_uid, asset))
             if len(matches) != 1:
                 raise ValueError(f"cannot verify allocation for RankTable rank {rank}")

@@ -19,13 +19,8 @@
   },
   "resource_prefix": "sre_",
   "topology_root": "./input/topology",
-  "require_profile": true,
-  "profile": {
-    "mount_root": "/mnt/shared-profiles",
-    "batch": "sample-batch",
-    "registry_root": "./input/profiles",
-    "expected_ranks": [0, 1]
-  },
+  "require_profile": false,
+  "profile": null,
   "check_rank_progress": true,
   "required_step_evidence": [],
   "resource_probes": {},

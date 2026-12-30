@@ -1,0 +1,43 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>A3 上的 AllGather 能复用哪些事件？</title>
+<style>
+body{max-width:960px;margin:auto;padding:4%;font:17px/1.75 system-ui;color:#19354a}a{color:#006866}h2{margin-top:2em}aside,figure{margin:1em 0;background:#eef7f6;padding:1em;border-left:4px solid #07857f}figure{overflow:auto}pre{line-height:1.6}table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:10px;border-bottom:1px solid #cad9dd;vertical-align:top}th{background:#edf3fa}code{overflow-wrap:anywhere}li{margin:.6em 0}
+</style>
+<nav><a href="compute-feasibility.html">NPU 计算退化核查</a>　<a href="phase-sources.html">三类阶段取点核查</a>　<a href="../../../modules/step_trace/docs/minimum-evidence.html">定界最小证据</a>　<a href="../../../modules/step_trace/docs/xing.html">诊断目录</a>　<a href="source-path.html">框架调用链</a>　<a href="../../../modules/step_trace/docs/observation-points.html">观测点示例</a>　<a href="../../../modules/step_trace/docs/lightweight.html">采集可行性</a></nav>
+<h1>AllGather 的现有事件能测出等待时长吗？</h1><p><a href="bucket-link.html">AllGather 实例标识与异步下发关联核查</a></p>
+<aside><strong>在下述 PyNative 路径中不能。</strong>通信句柄创建了同步事件，未启用时间戳。消费者可以排入等待，Python 返回时设备可能还没执行到等待点。仅凭这两个动作无法算出哪台节点拖慢了更新。</aside>
+<p>适用范围为 MindSpore 公开提交 dde43509 的 Ascend 实现。上层 HyperParallel、下层 HCOMM 示例和 CANN 文档来自不同版本。现场先核对构建版本、执行模式、通信后端和实际调用分支。图模式、融合算子与其他后端需另核对。本文没有运行 A3 实验。</p>
+<h2>一次异步调用经过三个边界</h2>
+<figure><pre>主机提交    启动 AllGather ──→ 返回句柄 ──→ wait() 派发任务 ──→ 返回
+                                             │
+通信流      等待输入 ──→ HCCL 工作 ──→ 记录同步事件
+                                          │  │
+消费流      先前工作 ───────────→ [N] → 流等待 ←┘
+                                         │
+                                         ↓
+                                        [L] → 后续消费</pre>
+<figcaption>箭头表示依赖，横向位置不表示时刻。流等待同时依赖主机派发和通信事件。方括号表示拟增加的测量点，现有句柄不提供这两个值。</figcaption></figure>
+<ol>
+<li><a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/ops/kernel/ascend/hccl/pyboost/dist_comm_all_gather_into_tensor.cc#L47-L56">AllGatherIntoTensor</a> 将 HcclAllGather 封装进启动函数，平均除法参数为空。<a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/ops/kernel/ascend/hccl/pyboost/comm_common.cc#L90-L123">公共分发逻辑</a>先处理输入流依赖，调用启动函数后在通信流记录事件。源码另有同步调试分支，采集不得开启。主机调用返回时刻不能替代设备完成 E。</li>
+<li><a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/ccsrc/pynative/utils/pyboost/comm_handle.cc#L39-L78">CommHandle</a> 调用 <code>CreateRuntimeEvent(true, false)</code>。<a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/ccsrc/plugin/ascend/res_manager/ascend_res_manager.cc#L1664-L1684">Ascend 资源管理器</a>把首参解释为 enable_blocking，结果只有 ACL_EVENT_SYNC。另一个创建接口才按 enable_timing 加入 ACL_EVENT_TIME_LINE。<a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/ccsrc/plugin/ascend/res_manager/event/ascend_event.cc#L41-L56">事件构造函数</a>把标志传给运行时。</li>
+<li><a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/ccsrc/pynative/forward/pyboost/comm_handle_py.cc#L31-L48">Python 绑定</a>跳过空句柄和同一句柄同一流的重复等待。首次等待异步下发到<a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/ccsrc/pynative/utils/pyboost/comm_handle.cc#L111-L119">消费流</a>，最终调用 <a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/ccsrc/plugin/ascend/res_manager/event/ascend_event.cc#L158-L178">aclrtStreamWaitEvent</a>。按 Python 调用次数计数会重复，统计消费流时还要区分多流。</li>
+</ol>
+<h2>哪些量可复用，哪些仍然缺失</h2>
+<table><thead><tr><th>观测点</th><th>首选来源与粒度</th><th>缺失时保留的结论</th></tr></thead><tbody>
+<tr><td>B、U</td><td>已有日志每次成功更新的起止或同口径耗时。按任务、重启代次、更新号关联。</td><td>只有全局耗时可判断慢步，缺少 Rank 级证据时无法定节点。</td></tr>
+<tr><td>C、K</td><td>同工作量本地段的已有设备边界。缺失时才考虑独立同流计时对，每抽中一段两次记录。</td><td>主机提交跨度只能描述主机。混入等待的跨度不能直接归为计算退化。</td></tr>
+<tr><td>R、A</td><td>同组同次操作每个成员的输入就绪记录，A 取其他成员最晚值。缺记录时需逐成员验证生产流上的就绪标记。</td><td>缺成员或跨设备时钟误差未知时，无法确认最晚输入者。仅有时长也无法对齐。</td></tr>
+<tr><td>S、D、E</td><td>只读已有<a href="https://www.hiascend.com/doc_center/source/en/CANNCommunityEdition/850/devaids/profiling/msptipyapi_0020.html">HcclData</a> 等离线制品，逐操作核实设备开始、对端开始口径和本地完成。同步事件没有可用时间戳。</td><td>缺任一项不算 E−max(S,D)。<a href="https://github.com/hicann/hcomm/blob/b48c53a54862575d13a7156b712db3ac7a4c2843/src/legacy/ascend910/algorithm/base/alg_template/temp_all_gather/all_gather_mesh.cc#L212-L227">Mesh 示例的 Notify</a>用于主从流协调，无法证明客户算法或对端就绪时刻。</td></tr>
+<tr><td>N、L</td><td>对实际消费流等待前后各记录一次，首轮只验证这两个候选点。</td><td>即使测得 L−N，也可能含调度间隔。缺同域 E 与单一依赖证明时不拆分阻塞，等待者不能据此判故障。</td></tr>
+<tr><td>T、Q、F、P</td><td>逐次核对下游 TP 输入和更新汇合。T、F 需真实分支进度，Q、P 可由完整且可比的其他必需输入取最大值，无需另加聚合事件。</td><td>静态分组仅给出候选成员。缺竞争分支时，单独恢复某节点的收益未知。</td></tr>
+</tbody></table>
+<h2>候选实验仅限隔离环境，默认关闭</h2><aside>补充核查发现该版本 Python Event 查询、计时及部分析构路径会等待框架队列。下述实验尚未满足无阻塞读取前提。详见<a href="phase-sources.html">三类阶段取点核查</a>。</aside>
+<p><a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/ccsrc/plugin/ascend/res_manager/event/ascend_event.cc#L204-L237">查询完成状态与计算耗时</a>是两个接口。<a href="https://www.hiascend.com/en-sg/document/detail/en/CANNCommunityEdition/920/API/runtimeapi/docs/en/api_ref/07_event_management.md">CANN 9.2 事件文档</a>的计时示例含流同步，无法据此确认查到完成后读取耗时全程无阻塞。<a href="https://www.hiascend.com/doc_center/source/zh/canncommercial/850/API/appdevgapi/aclcppdevg_03_1780.html">设备时间戳说明</a>也不能作为跨卡统一时钟保证。</p>
+<ol>
+<li>先在隔离环境核实目标版本、上下文归属、事件重录规则及无强制同步的读取路径。原句柄析构会销毁事件，禁止后台保存其裸指针。任一条件未证实就停在只读模式。</li>
+<li>试验初值为固定一个组，每 100 次成功更新最多选同一操作、每成员一条消费流。按共同更新号和组内操作序号独立选样，不新增集合通信。每参与 Rank 预分配两槽，每槽两个独立计时事件，最多四个。只在真实等待两侧记录。</li>
+<li>在已有完成边界后由合法上下文延迟查询，每次选样最多检查两个旧槽一次。未完成保留，满槽丢新样。确认读取结束后才复用。每 Rank 每轮最多输出两条固定大小摘要到有界队列，队列满则丢弃并计数。禁止训练线程写盘、轮询、张量回读及新增同步。</li>
+<li>同负载交替跑关闭和开启窗口，排除预热，比较成功更新耗时中位数、P99、吞吐、CPU、设备内存、事件峰值、输出字节和缺样次数。覆盖重复 wait、多流、延迟完成、槽满与退出。预算未约定、超预算、存在阻塞或资源增长均保持关闭。单组通过后还需按实际并发复验。</li>
+</ol>
+<aside>现场交接时保留任务代次、慢步窗口、可疑组、实测成员及缺证项。只有等待证据时不得认定节点异常。1024 卡和 8192 卡沿用同一判断规则，分别核实成员映射、数据完整性和采集预算。</aside>
+</html>

@@ -1,0 +1,21 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Xing4.1 · 选择性通信事件验证</title><link rel="stylesheet" href="../../../modules/step_trace/docs/style.css">
+<main><a href="../../../modules/step_trace/docs/research-status.html">返回调研进展表</a>
+<h1>一次 AllGather 的两个测量位置</h1><p><a href="timing-contract.html">计时条件更新</a>　仅直接同步记录流进入计时候选，跨流证明只用于进度。</p>
+<p class="lead">2026-12-24　T06 ｜ 能选择具体实例并隔离迟到样本。该结论仅覆盖模拟后端。真实设备读取条件与开销待核，生产关闭。</p>
+<h2>改动放在哪里</h2>
+<p>核查 MindSpore dde43509 的普通 dist_comm_all_gather_into_tensor。<a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/ops/op_def/yaml/communication/dist_all_gather_into_tensor_op.yaml">算子定义</a>为单 Tensor 输出，启用 dispatch，标记 is_comm_op，无 view。即使 function.disable 为真，<a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/python/mindspore/ops_generate/pyboost/pyboost_functions_impl_cpp_generator.py#L359-L367">该生成器</a>在遍历时检查 dispatch.enable，模板选择跳过动态列表与 view 分支，命中 PYBOOST_CORE_BODY_COMM_TEMPLATE。结论限于该生成器，实际镜像走哪条路径仍需核验。</p>
+<pre>框架计划 → 选中桶及本地实例票号 → CommHandle → 异步任务按值携带票号
+                                      ├ 通信流  A → launch_func → B → 原有依赖记录
+                                      └ 消费流  C → 原有等待     → D → 继续执行
+各流独立读时长 → 本地票号回查 → 校验同组实际序号与全员覆盖 → 交给算法</pre>
+<table><tr><th>拟修改位置</th><th>能测的量</th><th>不能推断</th></tr>
+<tr><td><a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/ops/kernel/ascend/hccl/pyboost/comm_common.cc#L90-L120">DispatchCommLaunchTask</a> 内实际通信流，原有入流依赖之后，包围 launch_func</td><td>B−A 为这条流上两点之间的时间，可能含下发空洞及对端等待。</td><td>无法分离纯传输、对端迟到或其他流上的工作。</td></tr>
+<tr><td><a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/ccsrc/pynative/utils/pyboost/comm_handle.cc#L111-L120">WaitDeviceEvent</a> 已取得消费流且存在依赖，包围 WaitEventWithoutReset</td><td>D−C 近似消费者暴露的等待。无原有等待时缺测。</td><td>等待长不能判本节点异常。两段可能重叠，禁止相加、跨流相减或据此排序各 Rank 到达时间。</td></tr></table>
+<p>以上是框架 C++ 插入方案。框架尚未打补丁，未启动 msPTI。票号由调用侧按训练尝试、Rank、组、步、桶及出现次序唯一分配，跨 Rank 仍按<a href="bucket-link.html">实例关联规则</a>核对。缺少映射、图路径绕行、并发写者或组成员不齐时保留缺口，不按时间邻近补齐。每个位置独立分配事件，禁止借用框架依赖事件。</p>
+<h2>已验证的边界</h2>
+<p>本地 probe/event_window.h 使用单写者、固定上下文和位置。组内预先约定三个不同步号，每步一个实例。测试选第 51～53 步，打乱读取顺序，先返回第 52、53 步再返回第 51 步，时长仍分别对应 2、3、1 ms。相同步号同流的干扰票号未配对。重复起点、换流、重复句柄及持续未完成均不输出有效区间。模拟输入见 probe/test_slot.c。</p>
+<p>每 Rank 每位置每个一次性窗口最多 6 个预建事件、6 次 Record、3 条结果。每次后续下发机会最多检查一对，最多两次 Query 和一次计时，每对最多四轮查询。缺终点的槽保留到窗口结束。两位置同时测量时预算翻倍。单次实验结束后仅在任务自然静止后释放。原 3/128 演示的周期不用于这个窗口。此处没有持续采样能力，也没有测得设备内存或 SLA 开销。</p>
+<h2>为什么暂时关闭 ACL</h2>
+<p><a href="https://www.hiascend.com/document/detail/zh/CANNCommunityEdition/910beta2/API/runtimeapi/aclcppdevg_03_0083.html">CANN 9.1 beta2 Record 文档</a>说明重复记录会覆盖前次状态。窗口不重复写入。<a href="https://www.hiascend.com/document/detail/zh/CANNCommunityEdition/930beta2/API/runtimeapi/docs/zh/api_ref/07_event_management.md%23aclrtGetEventAvailNum">9.3 beta2 Event 管理</a>给出的 ElapsedTime 流程含流同步。公开示例无法证明目标版本接受仅查询完成的路径，也不能据此判定所有版本都必须额外同步。trace_slot.h 已阻止 STEP_TRACE_LAB_ACL 编译。</p>
+<p>已排除一个误判。<a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/ccsrc/pynative/utils/pyboost/comm_handle.cc#L142-L171">CommHandle::Wait</a> 可异步派发等待任务，函数返回不能证明消费流已越过 D。<a href="natural-boundary.html">12 月 25 日已核查梯度裁剪回读</a>。仍需逐条核对训练原有同步是否覆盖两个结束事件、读取线程和上下文是否正确、结果是否能在定界时限内返回。禁止为此增加同步。若条件不满足，只保留可验证的框架实例与进度，设备区间标缺失。若满足，先在隔离 A3 环境对照关闭、仅票号、单位置、双位置四组，记录 Step 分位数、下发线程尾延迟、事件资源、丢样和返回延迟。开销与覆盖通过项目验收前保持关闭。</p></main></html>

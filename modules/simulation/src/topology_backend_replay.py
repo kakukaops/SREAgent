@@ -9,7 +9,7 @@ from urllib.error import URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
-from modules.fault_isolation.src.fault_isolation import analyze_window
+from modules.step_trace.src.isolation.fault_isolation import analyze_window
 from modules.common.json_file import save_json
 from modules.simulation.src.generate_training_topology import CASES
 from modules.topology.src.presentation import devices, project, write_page

@@ -1,0 +1,29 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>T06 · msPTI 能否关联两次相同的 AllGather</title><link rel="stylesheet" href="../../../modules/step_trace/docs/style.css">
+<nav><a href="../../../modules/step_trace/docs/research-status.html">进展表</a><a href="../../../modules/step_trace/docs/trace-implementation.html">实现总表</a><a href="dispatch-route.html">下发路径</a></nav>
+<h1>msPTI 可验证本地关联，生产采集仍有约束</h1>
+<aside>核查 Ascend/mspti 源码 1ae10e3e。通信活动和外部标记可以共享一个本地关联号。该版本通信活动还会请求任务和通信跟踪，未找到只为指定桶开启底层计时的接口。生产不启用这一路径，异常期间同样适用。可读取已经存在的离线制品。</aside>
+<h2>同组、同流、同大小的两次通信</h2>
+<pre>同一作业轮次、Rank、进程代次、采集会话
+训练实例        本地下发票号       外部关联记录        通信记录及设备时间
+桶 A                 101 ──────── 101 ↔ 51 ─────── 51  [1000,1500] ns
+桶 B                 102 ──────── 102 ↔ 82 ─────── 82  [3000,3500] ns
+                                    101 ↔ 17 ─────── 仅有其他 API 记录
+同名同流无法区分 A、B。先用本地关联号连接，再按训练实例做跨 Rank 比较。</pre>
+<p>模拟中两个调用均为 HcclAllGather、shard10、设备 2、流 3、BF16、2048 个元素。先收到 82 再收到 51，仍可匹配。图中编号、时间和工作量是构造输入。外部票号应从前端固定并由 CommHandle 传递。只在主线程设置作用域不能保证异步线程可见。</p>
+<h2>源码证据与边界</h2>
+<table><tr><th>核查点</th><th>结论</th></tr>
+<tr><td><a href="https://github.com/Ascend/mspti/blob/1ae10e3e6677b690729ad78fa015f03a954c8bb8/csrc/activity/ascend/parser/cann_track_cache.cpp#L129-L150">节点下发记录</a>、<a href="https://github.com/Ascend/mspti/blob/1ae10e3e6677b690729ad78fa015f03a954c8bb8/csrc/common/context_manager.cpp#L334-L351">编号生成</a></td><td>满足通信活动和时间范围检查后，AppendNodeLunch 以源线程号生成 correlationId，同时触发外部关联上报。编号是本地生成，跨 Rank 不比较数值。</td></tr>
+<tr><td><a href="https://github.com/Ascend/mspti/blob/1ae10e3e6677b690729ad78fa015f03a954c8bb8/csrc/activity/ascend/reporter/external_correlation_reporter.cpp#L83-L148">外部关联栈</a></td><td>按源线程找到当时仍活跃的作用域，读取每类栈顶 externalId。若记录生成时已退出或进入下一次调用，可能缺失或错配。必须用独立已知真值验证时序，单纯一一对应不足以排除整体对调。</td></tr>
+<tr><td><a href="https://github.com/Ascend/mspti/blob/1ae10e3e6677b690729ad78fa015f03a954c8bb8/csrc/activity/ascend/parser/communication_calculator.cpp#L83-L104">通信描述</a>、<a href="https://github.com/Ascend/mspti/blob/1ae10e3e6677b690729ad78fa015f03a954c8bb8/csrc/activity/ascend/parser/communication_calculator.cpp#L166-L186">输出记录</a></td><td>同一个 ID 传给 Communication 记录，可直接与外部记录连接，无需额外用 API 时间猜测。输出设备执行边界不能推导生产者就绪或消费端等待。图重放若重复使用同一 ID，当前校验器拒绝一对多。</td></tr>
+<tr><td><a href="https://github.com/Ascend/mspti/blob/1ae10e3e6677b690729ad78fa015f03a954c8bb8/csrc/common/inject/profapi_inject.h#L49-L63">采集配置</a>、<a href="https://github.com/Ascend/mspti/blob/1ae10e3e6677b690729ad78fa015f03a954c8bb8/csrc/activity/ascend/dev_task_manager.cpp#L35-L45">种类映射</a>与<a href="https://github.com/Ascend/mspti/blob/1ae10e3e6677b690729ad78fa015f03a954c8bb8/csrc/activity/ascend/dev_task_manager.cpp#L324-L354">下发</a></td><td>COMMUNICATION 请求 ACL API、Runtime Trace、Task Time、HCCL Trace。无需单独勾选 KERNEL 不能证明低开销。回调只保留选中结果无法削减前面的底层采集。</td></tr>
+<tr><td><a href="https://github.com/Ascend/mspti/blob/1ae10e3e6677b690729ad78fa015f03a954c8bb8/csrc/activity/activity_manager.cpp#L507-L548">关闭路径</a></td><td>可能刷新、重试并排空设备数据。禁止在训练线程按桶频繁启停。</td></tr>
+<tr><td><a href="https://github.com/Ascend/mspti/blob/1ae10e3e6677b690729ad78fa015f03a954c8bb8/csrc/common/inject/hccl_inject.cpp#L139-L171">HCCL API 回调</a>、<a href="https://github.com/Ascend/mspti/blob/1ae10e3e6677b690729ad78fa015f03a954c8bb8/csrc/callback/callback_manager.cpp#L347-L368">回调填充</a></td><td>可按 AllGather 函数 ID 订阅。此路径仅明确写入 callbackSite 和 functionName，不读取其余未填字段。主机进入与返回无法确定组、票号、提交成功或设备完成。包装层仍有分配与组大小查询，开销未知。</td></tr></table>
+<h2>离线校验与验收</h2>
+<pre>python3 -m modules.step_trace.lab.mspti_link --example &gt; /tmp/pti-pair.json
+python3 -m modules.step_trace.lab.mspti_link /tmp/pti-pair.json
+python3 -m pytest -q modules/step_trace/tests/test_mspti_link.py</pre>
+<p>输入是已归一化的 JSON，工具不启动 msPTI，不直接解析厂商二进制。scope 包含 run_id、attempt_id、rank、process、session。complete 仅由已核实完整的采样窗口提供。launch 来自独立框架标记，external 是专用 CUSTOM0 记录，communication 来自 Communication 活动。类型、名称、设备、流、通信域和元素数需先统一口径。旧 HcclData 不具备该关联字段。</p>
+<p>matched_ids 仅表示输入中的 ID 可唯一连接。缺标记、重复 ID、跨会话、元数据冲突、无效时刻或一票多次通信均返回 unresolved。校验器不能发现两条同形调用的票号在源头已被交换。没有真实下发标识的制品不能事后补造。</p>
+<h2>实施决策</h2>
+<p>生产候选保留框架标识与选择性原生事件。下一步先查目标镜像实际生成模板、可用扩展点和现有设备边界。若能在隔离环境得到已知票号的下发与设备记录，检验同形乱序、嵌套和延迟上报。若只有主机调用，不向算法提供伪造的设备时间。客户版本与本次快照的差异、开销及同组覆盖尚未实测。</p></html>

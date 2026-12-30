@@ -1,5 +1,9 @@
 # A3 模拟环境
 
+[夜莺智能巡检大盘 · 部署与验收](../../topology/docs/scale.html)默认使用 4 × 256 卡模拟组。巡检仅手动发起。打开 [Nightingale AI](http://127.0.0.1:17086/nightingale-ai)，在新建会话首页点击 10 分钟巡检或 15 分钟巡检卡，参见[操作指南](../../cluster_inspection/docs/workflow.html)。prepare_tools.sh 和 start_a3.sh 生成独立的 manual-inspection.json，默认模拟作业 sim-training 使用夜莺数据源 2 和 4。复用管理后台的 SRE_INSPECTION_N9E_TOKEN 环境变量访问夜莺代理。
+
+模块一使用[千卡模拟组](../../topology/docs/scale.html)。统一入口为 [管理后台首页](http://127.0.0.1:18090/)。选择“故障模拟”进入巡检及 A3 拓扑回放，选择“巡检配置”查看和发布计划。此组独立暂停、恢复和下载报告。
+
 A3 演练使用独立的 kind CPU 集群验证 Kubernetes 只读取证，用 A3 四超节点合成资产、训练日志和端口遥测验证回放、故障定界及大盘。CPU 作业运行在 Kubernetes 中，A3 设备和互联由合成样本表示。
 
 ## 首次准备

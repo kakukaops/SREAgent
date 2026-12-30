@@ -1,0 +1,43 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>集群巡检 · 联合诊断与验收</title><style>body{font:17px/1.7 system-ui;max-width:1050px;margin:auto;padding:4vw;background:#f6f9fc;color:#18344a}h1,h2{line-height:1.35}h1{font-size:clamp(25px,4vw,42px)}a{color:#005e84;text-decoration-thickness:1px;text-underline-offset:.18em}nav a{margin-right:16px}aside,pre{background:#13374e;color:white;padding:20px;border-radius:12px;overflow:auto}section{margin:1em 0;background:white;border:1px solid #d2e0eb;border-radius:10px;padding:1em;overflow:auto}li{margin-bottom:.42em}small{color:#4f6978}code{overflow-wrap:anywhere}th,td{text-align:left;vertical-align:top;padding:10px;border-bottom:1px solid #d2e0eb}th{background:#e1eef2}table{border-collapse:collapse;width:100%}p,li,td{overflow-wrap:anywhere}</style>
+<style>pre{white-space:pre-wrap;overflow-wrap:anywhere}summary{cursor:pointer}section{scroll-margin:1em}h2{font-size:1.35em}aside a{color:white}details{padding:.8em}</style><nav><a href="index.html">巡检首页</a><a href="research-status.html#joint">项目进展</a><a href="business-coverage.html#accept">验收范围</a><a href="../examples/joint-incident.json">登记样例</a></nav>
+<h1>已有告警与独立异常如何同时保留</h1>
+<small>2026-12-26　夜莺 v9.4.0 · 本地合成事故 · 已完成联合回放</small>
+<aside>一次告警触发的调查同时保留了存储异常旁证、另一台节点未匹配告警的日志错误、其他作业事件和共享交换机记录。四组线索不代表四个故障。现有证据无法确认训练变慢的根因。<br><a href="joint-example.html">查看完整回放</a>　<a href="joint-partial.html">查看同一事故缺证时的报告</a></aside>
+<section><h2>1　先看目标作业及反证</h2>
+<pre>训练任务 train-a  ·  try-2  ·  五分钟窗口
+  ├─ node-b　目标 Pod 有运行时错误，已查范围未匹配告警
+  ├─ node-a　存储告警 + 磁盘读延迟 + I/O 重试，只确认同机
+  ├─ node-c　同窗出现其他 Job UID 的告警，排除直接归属
+  └─ sw-1　  窗口前已发生，窗口内恢复，需要核对访问路径</pre>
+<table><tr><th>时间线位置</th><th>证据与边界</th><th>SRE 可复核的内容</th></tr>
+<tr><td>0 · sw-1</td><td>交换端口事件发生在窗口之前，窗口开始后第 60 秒恢复。时间线仅展示与事故重合的区间。</td><td>双端口证据和实际通信路径。单条端口告警不能证明作业受影响。</td></tr>
+<tr><td>1 · node-a</td><td>同一事件重复投递，在当前与历史列表都有记录。平均读取时延为 50 ms，24 条重试记录按原事件去重后为 12 次，每百次请求 12 次。三路证据引用同一告警。</td><td>训练挂载、实际读负载及后端时延。即使作业在该节点运行，也不能确认其使用了这块磁盘。</td></tr>
+<tr><td>2 · node-b</td><td>运行时错误 EI9999 匹配组件、版本和目标 Pod UID。已核实的来源和规则中没有匹配告警。</td><td>原始记录、发生与恢复时刻、同次任务吞吐。不能从一个错误码推断性能影响。</td></tr>
+<tr><td>3 · node-c</td><td>告警明确指向另一作业。即使同机存在目标作业的 Pod，也保留该事件的原始归属。</td><td>仅检查共享资源的潜在间接影响。</td></tr></table></section>
+<section><h2>2　联合判定的边界</h2>
+<p>沿用原入口和授权。启用工作流、告警或日志扫描的注册任务，在三路证据完成后由程序整理联合线索，不追加监控查询。沿用已存指标判定、日志检查和告警记录，按事故有效期重新核实实体、Pod、物理卡及作业尝试。只有主机交集时保留同机旁证。不同尝试、跨分段或身份冲突不能提升为目标设备异常。</p>
+<ul><li>已匹配告警的指标和日志须指向同一告警位置、对象与归属，且各自与该事件有共同有效时间。告警覆盖多个时段时，仍需核对各条证据的独立时间窗。</li>
+<li>没有匹配告警时，仅当规则映射有交集、实体键完全一致、时间重叠且仅有一个可关联的指标候选，才把日志附在该指标下。同机同窗不充分。同一节点可以保留多组独立线索。</li>
+<li>无法确认来源覆盖、标签映射或归属时保留未知。共享网络和存储的多节点支持沿用原判据，分别计数。共享接入不代表实际路径。没有证据证明传播方向时，不推断传播链。</li>
+<li>摘要仅展示分组数、各类关系、缺口和代表性位置。点查每组每个来源最多返回一条代表引用，omitted 给出省略数量。报告按已授权原记录重建时间线并校验保存的索引。v7 之前的历史报告不会补造联合结果。</li></ul>
+<p>get_inspection_diagnosis 顶层 joint 返回 groups、relations、alerts、examples、gaps 和 impact。examples 给出各类代表组的绝对位置。get_inspection_evidence 使用 ref=joint 和 position，不带节点过滤。沿 evidence 的 ref 与 position 继续回查原记录。组号只在同一次任务内有效，不能跨事故复用。</p></section>
+<section><h2>3　组合验收和降级</h2>
+<table><tr><th>输入变化</th><th>本地验证结果</th></tr>
+<tr><td>重投、同源转述、组顺序反转</td><td>同一事件复用任务。告警、指标、日志保留可追溯引用，分组统计一致。</td></tr>
+<tr><td>同机但规则不同，或采样区间错开</td><td>保留独立线索，不凭时间接近合并。另测未匹配告警的指标与日志同在 B，仍可分别回查。</td></tr>
+<tr><td>告警平台失联，4 项指标无规则，2 批标准日志截断</td><td>保留 3 组现有线索，告警匹配均为未知。标题明确提示告警覆盖不足，缺口分列。无法从中排除遗漏告警。</td></tr>
+<tr><td>分配历史断档或补证额度为零</td><td>受影响的归属降级。停止额外补查，保留已有事实及报告。</td></tr>
+<tr><td>其他用户读报告，或联合明细缺失</td><td>跨用户访问被拒绝，缺失明细的报告不能按完整结果下载。</td></tr></table>
+<p><a href="../src/joint.py">归并和回查代码</a> · <a href="../tests/test_joint.py">9 项专项测试</a> · <a href="../lab/joint_incident.py">混合样例</a> · <a href="../lab/acceptance/run.py">跨进程验收</a>。登记示例的可信标记默认关闭。模拟回放仅对已知夹具声明完整。</p>
+<pre>python3 -B -m modules.cluster_inspection.lab.joint_incident
+python3 -B -m pytest -q -p no:cacheprovider modules/cluster_inspection/tests/test_joint.py
+python3 -B modules/cluster_inspection/lab/acceptance/run.py</pre>
+<p>全模块通过 583 项测试和 659 个子测试。断网容器中按交付文件清单运行管理后台、巡检服务与实际 Go 工具桥，11 组用例通过。宿主接口采用夜莺 9.4 类型和用户替身，日志使用上一阶段的合成 ES 回包，告警、指标与模型由本地模拟服务提供。两份离线报告通过浏览器时间线行数和窄屏检查，混合报告另验证节点筛选和恢复全部记录。</p></section>
+<section><h2>4　成本及交付边界</h2>
+<p>在相同规模输入上比较两种阅读路径，均有 8,192 个设备目标、2 台有指标信号的主机。以下为脚本分词估算。只读一个联合样例获得的细节少于逐路展开，不能把轮数差直接换算为生产收益。</p>
+<table><tr><th>阅读路径</th><th>轮数</th><th>累计 token</th><th>峰值 token</th></tr>
+<tr><td>摘要、诊断和一条联合点查</td><td>7</td><td>36,002</td><td>6,998</td></tr>
+<tr><td>分别展开告警、指标、日志和成员事件</td><td>10</td><td>57,597</td><td>7,784</td></tr></table>
+<p>o200k_base，初始 2,000，Skill 2,404，工具指令 60，回答 400。运行 <a href="../lab/service_budget.py">service_budget</a> 的 --joint 和 --logs 复验。任务 ID 的分词会有小幅变化。全量附件不进入模型上下文。</p>
+<p>本地四阶段按约定结束。完整夜莺部署、客户实际数据覆盖与权限、现场采样和查询负载、真实模型费用、人工与智能体耗时差异仍需现场验收。仅依据实际问题整改，不从模拟结果推算 SLA。</p></section></html>

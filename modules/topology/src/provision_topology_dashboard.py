@@ -80,6 +80,10 @@ def provision(base, group, owner, password, upstream, include_a3_fabric=False, a
     overview, detail = definitions(server_route, f"/dashboards/{card_id}?prom={source}",
                                    include_verification=True,
                                    rank_route=f"/dashboards/{rank_board_id}?scope=all" if rank_board_id else "")
+    inspection_id = existing.get("sreagent-inspection-fleet")
+    if inspection_id:
+        overview["configs"]["links"].append(dict(title="六节点智能巡检",
+            url=f"/dashboards/{inspection_id}",targetBlank=False))
     save(detail)
     ids = {"datasource_id": source, "detail_id": detail_id, "card_detail_id": card_id}
     if include_a3_fabric:

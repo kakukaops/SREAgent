@@ -1,5 +1,6 @@
 """Serve evidence and diagnosis tools to the Nightingale assistant."""
 import hmac
+from contextlib import ExitStack
 import json
 import os
 import sqlite3
@@ -9,18 +10,9 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from modules.cluster_diagnostics.src.clusterops import ClusterOps
-from modules.cluster_diagnostics.src.diagnostics import (
-    ClusterDiagnostics, JOB_NAME, NAMESPACE, TASK_ID, ToolError, kubectl_read,
-)
-from modules.cluster_diagnostics.src.mindcluster import RESOURCES
-from modules.fault_isolation.src.fault_isolation import read_fault_window
-from modules.fault_isolation.src.investigations import Investigations, nightingale_alert, rank_visualization_link
-from modules.fault_isolation.src.observed_window import LOOKBACK, read_observed_window
-from modules.observability.src.a3_native_logs import INDEX as DEVICE_EVENT_INDEX
+from modules.common.tool_contract import JOB_NAME, NAMESPACE, TASK_ID, ToolError
 from modules.profiling.src.profile_analysis import ProfileAnalysis
 from modules.profiling.src.training_profile import read_profile
-from modules.simulation.src.live_diagnosis import INDEX as LIVE_TRAINING_INDEX, STEP_METRIC as LIVE_STEP_METRIC
 from modules.topology.src.training_topology import read_topology
 
 MAX_RESULT_BYTES = 240 * 1024
@@ -41,21 +33,60 @@ def is_live_simulation(args):
     return args.get("cluster_id") == "synthetic-a3" and args.get("run_id") == "a3-live"
 
 
-class Tools(ClusterDiagnostics):
+def kubectl_read(*args, **kwargs):
+    from modules.cluster_inspection.src.diagnostics import kubectl_read as read
+    return read(*args, **kwargs)
+
+
+def enabled_modules():
+    choices = {"cluster_inspection", "step_trace"}
+    selected = {name.strip() for name in os.getenv("SRE_DIAGNOSIS_MODULES", "cluster_inspection,step_trace").split(",")}
+    if not selected <= choices:
+        raise ValueError("invalid SRE_DIAGNOSIS_MODULES")
+    return selected
+
+
+class Tools:
     def __init__(self, database, read_kubernetes, namespace=NAMESPACE, job_kind="batch", clusterops=None):
-        super().__init__(database, read_kubernetes, namespace, job_kind, clusterops)
+        self.namespace = namespace
+        self.enabled = enabled_modules()
+        self.cluster = None
+        self.inspections = None
+        if "cluster_inspection" in self.enabled:
+            from modules.cluster_inspection.src.diagnostics import ClusterDiagnostics
+            self.cluster = ClusterDiagnostics(database, read_kubernetes, namespace, job_kind, clusterops)
         self.profile_analysis = ProfileAnalysis()
         self.investigations = None
 
-    def call(self, tool, args, *, include_visualization=False):
+    @property
+    def clusterops(self):
+        return self.cluster.clusterops if self.cluster else None
+
+    @clusterops.setter
+    def clusterops(self, value):
+        self.cluster.clusterops = value
+
+    def context(self, name):
+        if not self.cluster:
+            raise ToolError(404, "cluster inspection disabled")
+        return self.cluster.context(name)
+
+    def call(self, tool, args, *, include_visualization=False, owner=None):
+        if self.inspections is not None:
+            from modules.cluster_inspection.src.service import TOOLS
+            if tool in TOOLS:
+                return self.inspections.call(tool, args, owner)
+        if tool == "analyze_fault_window" and "step_trace" not in self.enabled:
+            return {"status": "unconfigured"}
         if tool in {"submit_fault_alert", "submit_nightingale_fault_alert", "get_fault_investigation",
                     "list_fault_investigations"}:
-            if self.investigations is None:
+            if "step_trace" not in self.enabled or self.investigations is None:
                 return {"status": "unconfigured"}
             try:
                 if tool == "submit_fault_alert":
                     return self.investigations.submit_alert(args)
                 if tool == "submit_nightingale_fault_alert":
+                    from modules.step_trace.src.investigation.investigations import nightingale_alert
                     return self.investigations.submit_alert(nightingale_alert(args))
                 if tool == "list_fault_investigations":
                     return self.investigations.recent()
@@ -75,8 +106,14 @@ class Tools(ClusterDiagnostics):
                 if tool == "analyze_training_profile":
                     return self.profile_analysis.submit(args, self.namespace)
                 if tool == "analyze_fault_window":
+                    from modules.step_trace.src.isolation.fault_isolation import read_fault_window
                     if "event_time" in args:
+                        from modules.step_trace.src.evidence.observed_window import LOOKBACK, read_observed_window
+                        from modules.observability.src.a3_native_logs import INDEX as DEVICE_EVENT_INDEX
                         live = is_live_simulation(args)
+                        if live:
+                            from modules.simulation.src.live_diagnosis import INDEX as LIVE_TRAINING_INDEX, STEP_METRIC as LIVE_STEP_METRIC
+                            from modules.step_trace.src.investigation.investigations import rank_visualization_link
                         prometheus = os.getenv("SRE_LIVE_DIAGNOSIS_PROMETHEUS_URL" if live
                                                else "SRE_DIAGNOSIS_PROMETHEUS_URL")
                         elasticsearch = os.getenv("SRE_LIVE_DIAGNOSIS_ELASTICSEARCH_URL" if live
@@ -108,7 +145,17 @@ class Tools(ClusterDiagnostics):
             except ValueError as error:
                 raise ToolError(400, str(error)) from error
 
-        return self.call_cluster_tool(tool, args)
+        if not self.cluster:
+            raise ToolError(404, "cluster inspection disabled")
+        if self.inspections and tool in {"start_faultdiag", "get_faultdiag_result", "get_training_context", "query_k8s"}:
+            try:
+                result = self.cluster.call_cluster_tool(tool, args, owner=owner, authorize=self.inspections.job_access)
+            except ToolError as exc:
+                self.inspections.audit(owner, tool, args.get("task_id", args.get("job_name", "")), exc.status)
+                raise
+            self.inspections.audit(owner, tool, result.get("task_id", args.get("job_name", "")), 200)
+            return result
+        return self.cluster.call_cluster_tool(tool, args, owner=owner)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -117,7 +164,7 @@ class Handler(BaseHTTPRequestHandler):
         self.connection.settimeout(15)
 
     def send_json(self, status, response):
-        body = json.dumps(response, ensure_ascii=False).encode()
+        body = json.dumps(response, ensure_ascii=False, separators=(",", ":")).encode()
         if len(body) > MAX_RESULT_BYTES:
             status = HTTPStatus.BAD_GATEWAY
             body = b'{"error":"query result too large"}'
@@ -129,20 +176,51 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         try:
-            expected = f"Bearer {self.server.token}".encode()
+            inspection_alert = self.path == "/inspections/alert"
+            token = getattr(self.server, "inspection_alert_token", "") if inspection_alert else self.server.token
+            if not token:
+                raise ToolError(404, "endpoint disabled")
+            expected = f"Bearer {token}".encode()
             supplied = self.headers.get("Authorization", "").encode()
             if not hmac.compare_digest(supplied, expected):
                 raise ToolError(401, "unauthorized")
-            if not self.path.startswith("/tools/"):
+            if not inspection_alert and self.path != "/inspections/report" and not self.path.startswith("/tools/"):
                 raise ToolError(404, "unknown endpoint")
             alert_endpoint = self.path in {"/tools/submit_fault_alert", "/tools/submit_nightingale_fault_alert"}
             size = int(self.headers.get("Content-Length", "0"))
-            if not 0 < size <= (64 * 1024 if alert_endpoint else 4096):
+            if not 0 < size <= (64 * 1024 if alert_endpoint or inspection_alert else 4096):
                 raise ToolError(400, "invalid request size")
             args = json.loads(self.rfile.read(size))
             if not isinstance(args, dict):
                 raise ToolError(400, "expected a JSON object")
-            result = self.server.tools.call(self.path.removeprefix("/tools/"), args)
+            if inspection_alert:
+                api = self.server.tools.inspections
+                if not api:
+                    raise ToolError(404, "inspection disabled")
+                try:
+                    result = api.submit_alert(args)
+                except ToolError as exc:
+                    api.audit("callback", "alert", args.get("event_id", ""), exc.status)
+                    raise
+                self.send_json(200, result)
+                return
+            tool = self.path.removeprefix("/tools/")
+            owner = bytes.fromhex(self.headers.get("X-SRE-N9E-User", "")).decode("utf-8")
+            if self.path == "/inspections/report":
+                if set(args) != {"task_id"} or not self.server.tools.inspections:
+                    raise ToolError(404, "inspection report unavailable")
+                body = self.server.tools.inspections.report(args["task_id"], owner)
+                if len(body) > 32 * 1024 * 1024:
+                    raise ToolError(413, "use local JSONL report export")
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Disposition", "attachment; filename=inspection.html")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
+            result = self.server.tools.call(tool, args, owner=owner)
         except ToolError as error:
             self.send_json(error.status, {"error": str(error)})
         except (ValueError, TimeoutError):
@@ -161,27 +239,51 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     address = (os.getenv("SRE_TOOLS_BIND", "127.0.0.1"), int(os.getenv("SRE_TOOLS_PORT", "8086")))
-    with ThreadingHTTPServer(address, Handler) as server:
+    with ExitStack() as stack, ThreadingHTTPServer(address, Handler) as server:
         server.token = os.environ["SRE_TOOLS_TOKEN"]
         if not server.token:
             raise ValueError("set SRE_TOOLS_TOKEN")
         namespace = os.getenv("SRE_TOOLS_NAMESPACE", NAMESPACE)
         job_kind = os.getenv("SRE_TOOLS_JOB_KIND", "batch")
         database = os.getenv("SRE_TOOLS_DATABASE", "demo-tasks.sqlite3")
+        inspection_db = database
+        tenant = os.getenv("SRE_INSPECTION_TENANT")
+        if tenant:
+            if not JOB_NAME.fullmatch(tenant):
+                raise ValueError("invalid inspection tenant")
+            inspection_db += "." + tenant
         url = os.getenv("SRE_CLUSTEROPS_URL")
-        if not JOB_NAME.fullmatch(namespace) or job_kind not in {"batch", *RESOURCES}:
-            raise ValueError("invalid tool namespace or job kind")
-        backend = ClusterOps(database, url, int(os.getenv("SRE_CLUSTEROPS_TIMEOUT", "1200"))) if url else None
-        server.tools = Tools(database, partial(kubectl_read, namespace=namespace), namespace, job_kind, backend)
+        if not JOB_NAME.fullmatch(namespace):
+            raise ValueError("invalid tool namespace")
+        enabled = enabled_modules()
+        backend = None
+        if "cluster_inspection" in enabled:
+            from modules.cluster_inspection.src.clusterops import ClusterOps
+            from modules.cluster_inspection.src.mindcluster import RESOURCES
+            if job_kind not in {"batch", *RESOURCES}:
+                raise ValueError("invalid tool job kind")
+            if url:
+                backend = ClusterOps(inspection_db, url, int(os.getenv("SRE_CLUSTEROPS_TIMEOUT", "1200")))
+        server.tools = Tools(inspection_db, partial(kubectl_read, namespace=namespace), namespace, job_kind, backend)
+        registry = os.getenv("SRE_INSPECTION_REGISTRY")
+        if "cluster_inspection" in enabled and registry:
+            from modules.cluster_inspection.src.service import Inspections
+            server.tools.inspections = Inspections(inspection_db + ".inspections", namespace, registry)
+            stack.callback(server.tools.inspections.close)
+        if "step_trace" not in enabled:
+            server.serve_forever()
+            return
+        from modules.step_trace.src.investigation.investigations import Investigations
+        from modules.step_trace.src.investigation.rolling import DEFAULT_BUDGET_SECONDS
+        budget = int(os.getenv("SRE_FAULT_REVIEW_BUDGET_SECONDS", str(DEFAULT_BUDGET_SECONDS)))
         investigations = Investigations(database, namespace,
                                        partial(server.tools.call, "analyze_fault_window", include_visualization=True),
+                                       budget_seconds=budget,
                                        visualization_url=os.getenv("SRE_RANK_VISUALIZATION_URL"),
                                        visualization_route=os.getenv("SRE_RANK_VISUALIZATION_ROUTE"))
         server.tools.investigations = investigations
-        interval = int(os.getenv("SRE_FAULT_PATROL_INTERVAL_SECONDS", "300"))
-        if interval < 1:
-            raise ValueError("patrol interval must be positive")
-        stop = investigations.start(os.getenv("SRE_FAULT_PATROL_MANIFEST"), interval)
+        # Manual investigations only. Never start the manifest polling loop.
+        stop = investigations.start()
         try:
             server.serve_forever()
         finally:

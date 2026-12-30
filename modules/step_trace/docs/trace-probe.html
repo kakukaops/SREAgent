@@ -1,0 +1,40 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Xing4.1 · 最小阶段 Trace 实验</title><link rel="stylesheet" href="style.css">
+<nav><a href="stage-sites.html">阶段采集与定界清单</a>　<a href="xing.html">诊断目录</a>　<a href="requirements.html#scope">需求 R19</a>　<a href="node-review.html#wait-proof">等待排除校验</a>　<a href="../../../archive/2026-12-26/step-trace-research/runtime-events.html">异步通信</a></nav>
+<h1>两个设备时间点，能区分本地退化和等待吗？</h1><p>后续核查见<a href="../../../archive/2026-12-26/step-trace-research/event-window.html">通信模板与事件窗口</a>。Query 后直接计时仅做模拟，ACL 编译入口已关闭。</p><p><a href="trace-granularity.html">算法输入 · Trace 阶段与粒度清单</a></p><aside><a href="trace-contract.html">当前定界路线与证据要求</a>　先核实同一步的阶段、通信与上下游依赖。局部计时仅供补证。Metric 提供负载和资源旁证，算法综合定界。</aside>
+<aside>有条件地可以。先找一段已证明不含上游等待、工作量可比的执行区间。两点测这段的跨度，第三点只用来复核后续等待。尚未在真实 Xing4.1 任务中证明这样的区间覆盖全部异常。原型仅通过 CPU 模拟，默认关闭。</aside>
+<h2>01　相同读数，两个不同的现场</h2>
+<p>假设同角色健康段为 50 ms，两个场景在后续都要等 20 ms。第二个场景中，本 Rank 的 40 ms 延迟来自上游。这里只改变事件位置，不增加事件数量。</p>
+<pre>时间 ms       0           40              90       110
+本地慢        A′───────本地执行 90─────────B──等 20──C
+传播慢        A′─等上游 40─A──本地执行 50──B──等 20──C
+              ↑ 两种场景从 A′ 量到 B 都是 90，B 到 C 都是 20
+
+移动起点      A = 最后一个上游依赖释放后的同流标记
+本地慢        A────────本地执行 90─────────B
+传播慢                     A──本地执行 50──B</pre>
+<p>模拟后端分别重放两组输入。第一组起点在 0，第二组起点在 40。B−A 得到 90 和 50。若 A 到 B 内还有隐含依赖、跨流同步、主机供给空洞或工作量差异，仍只能报告跨度异常。单个点无法给出持续时间。已有可靠端点时可复用，新增事件可以少于两个。</p>
+<h2>02　从训练代码找到真正的下发位置</h2>
+<table><tr><th>层与源码</th><th>可以做</th><th>不能做</th></tr>
+<tr><td><a href="https://github.com/mindspore-ai/mindformers/blob/a4bca260424a9d848abf191cd7758f83be80bc00/mindformers/trainer/trainer.py#L1478-L1517">Trainer 步循环</a>、<a href="https://github.com/mindspore-ai/mindformers/blob/a4bca260424a9d848abf191cd7758f83be80bc00/mindformers/trainer/trainer.py#L1710-L1755">非流水微批</a></td><td>用任务代次、更新号、微批、原始前向或重算、组版本及序号选中一次阶段。单独核对跳步、动态批量。PP 开启时另核调度。</td><td>Python 返回时刻无法代表设备完成。异步队列须传递不可变标识，不能在回调时读取最新步号。</td></tr>
+<tr><td><a href="https://github.com/mindspore-ai/mindformers/blob/a4bca260424a9d848abf191cd7758f83be80bc00/mindformers/trainer/trainer.py#L1587-L1656">取数分支</a></td><td>有取数疑点才在实际读者的 next 前后取单调时钟，每选中微批两个主机读数。</td><td>广播接收者没有同等取数工作。整个 _next_batch 可能混入广播、重试、转换。next 慢也不能确认节点自身慢。</td></tr>
+<tr><td><a href="https://repo.mindspore.cn/mindspore/hyper-parallel/version/202607/20260703/r1.0.0_20260703000008_14380de6b82098d1455f1ea1229e946337a0351c_newest/coverage/htmlcov/z_193f6319e181a474_param_group_py.html#t508">HyperParallel MindSpore 实现 508–516 行</a></td><td>按融合 AllGather 的实例配对发起和拷出前的 handle.wait。无句柄或单分片时不能虚构等待。</td><td>该实现来自 14380de6 快照。35c6c0e4 中同名文件使用 Torch。两个版本不能拼接证明客户实际调用关系。</td></tr>
+<tr><td><a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/ccsrc/pynative/utils/pyboost/comm_handle.cc#L111-L170">CommHandle::WaitDeviceEvent</a> 与 <a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/ccsrc/plugin/ascend/res_manager/event/ascend_event.cc#L158-L178">AscendEvent::WaitEventWithoutReset</a></td><td>候选 A 放在前一条已核实的消费者流等待命令之后，B 放在下一条相关等待命令之前，C 可放在其后。均在原生实际下发路径，使用相同流和上下文，复用训练本身的等待。</td><td>绝不能给每个 wait 打点。两个同类调用之间仍可能有其他等待，需核实整个区间。B 到 C 包含事件开销及可能的下发空洞，不能直接称为纯等待或对端耗时。</td></tr>
+<tr><td><a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/ccsrc/pynative/utils/runtime/event.cc#L176-L215">Python Event 底层</a>、<a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/ccsrc/plugin/ascend/res_manager/event/ascend_event.cc#L41-L56">独立计时事件</a></td><td>隔离实验预建 ACL_EVENT_TIME_LINE 事件。通过 aclrtRecordEvent 排入同流，后续机会查询全部完成再读相邻时差。</td><td>框架 query 和 elapsed_time 路径调用 WaitForward。普通通信同步事件缺时间戳。不能复用其句柄做计时，不能额外同步。</td></tr>
+<tr><td><a href="https://github.com/hicann/runtime/blob/378828d389fc40ef563efaa56cebc328a47d365d/src/runtime/core/src/event/event.cc#L1286-L1311">运行时状态查询</a>、<a href="https://github.com/hicann/runtime/blob/378828d389fc40ef563efaa56cebc328a47d365d/src/runtime/core/src/event/event.cc#L962-L1006">特殊分支</a>、<a href="https://github.com/hicann/runtime/blob/378828d389fc40ef563efaa56cebc328a47d365d/src/runtime/core/src/event/event.cc#L1427-L1478">时差计算</a></td><td>先核实事件确实提交。部分模式下未记录事件也可报告完成。时间戳无效时丢弃。</td><td>查询路径可能触发任务回收，不能承诺无阻塞或零开销。目标 CANN 版本若要求额外同步，禁用这条路径。</td></tr></table>
+<p>源码分别核对 MindFormers a4bca260、MindSpore dde43509、运行时 378828d3。尚未联合构建。源链接可选，正文可离线使用。</p>
+<h2>03　采集预算与时限</h2>
+<p>原型只实现单 Rank 单槽的记录、延迟查询和读取。外部需先按组统一配置抽样偏移和选点，禁止新增集合通信。实验参数每 128 步前 3 步各选一次固定微批、固定阶段。两点模式每 Rank 每周期最多 6 次记录，三点最多 9 次。只有确认需要观察后续等待时才启用第三点。</p>
+<table><tr><th>全员参与的假设</th><th>周期记录次数，两点 / 三点</th><th>每周期最多样本</th><th>16 字节样本净量</th></tr>
+<tr><td>1024 Rank</td><td>6144 / 9216</td><td>3072</td><td>48 KiB</td></tr>
+<tr><td>8192 Rank</td><td>49152 / 73728</td><td>24576</td><td>384 KiB</td></tr></table>
+<p>本机槽结构 56 字节。上表未含设备事件、身份、关联表、传输封装及排队成本。每槽最多四轮状态检查，每轮最多三次查询，读时差最多两次。未完成时跳过，槽忙不覆盖，超限或错误停用。单写者串行使用，禁止并发读写。设备生命周期、采样标识传递和异步导出尚未接入。</p>
+<aside>这套周期仅用于验证有界性。第 4 至 128 步之间有 125 个连续空白步，短事故可能完全漏过。若要求连续三个慢步都采到，最坏从第 2 步起需等到第 131 步结束。不能据此承诺 SLA。先用已有全局步进发现持续变慢，再验证能否通过已有控制面使整组在同一未来步启动短窗口。必须实测触发时延、覆盖和扰动。</aside>
+<h2>04　哪些结果可以交给定界算法</h2>
+<ul><li>先核对任务代次、组成员、Rank 到节点 UID 的有效绑定和同角色工作量。对同一阶段的本地时差做组间、组内和健康历史比较。跨机绝对到达顺序需要额外对时证据。</li>
+<li>多步重复的可比独立阶段退化可以支持该节点。A 到 B 正常且 B 到 C 增长，只说明本段缺少自身退化证据。A 到 B 退化且 B 到 C 也增长，保留前者。多台分别核验。缺成员、无法排除内部等待或共享传输慢时，保留未决范围。</li>
+<li>两点时差没有全局端点，不能直接构造 <code>wait_check</code> 所需的完整等待区间，也不能自动赋予 <code>wait_excluded</code>。必须独立核实边界语义。本轮未改变既有 <code>node_scope</code> 的资源旁证要求，需与 Metric 和算法联合验证。</li></ul>
+<h2>05　复现与下一道验证</h2>
+<pre>python3 -m pytest -q modules/step_trace/tests/test_trace_slot.py</pre>
+<p>测试编译 probe/test_slot.c，使用模拟时钟和事件。覆盖相同读数反例、两点与三点、未完成、跨流、重复步、超时、接口错误、无效时间和周期上限。无 Ascend SDK 或硬件参与。</p>
+<p>下一步在目标版本隔离作业中选一对真实边界，先验证同流、等待覆盖、工作量和代次关联，再分别执行关闭、两点、三点对照。记录 Step 中位数与高分位、吞吐、查询长尾、采样缺失、内存及输出量。分别注入本地延长、纯上游迟到和两者并存。任一出现额外同步、无法隔离等待、超出客户预算或时限，关闭采集，只保留可证实的组或 Rank 范围。</p></html>

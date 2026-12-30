@@ -1,0 +1,32 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>巡检 · 日志与跨来源证据关联</title><style>body{font:17px/1.7 system-ui;max-width:1050px;margin:auto;padding:4vw;background:#f6f9fc;color:#18344a}h1,h2{line-height:1.35}h1{font-size:clamp(25px,4vw,42px)}a{color:#005e84;text-decoration-thickness:1px;text-underline-offset:.18em}nav a{margin-right:16px}aside,pre{background:#13374e;color:white;padding:20px;border-radius:12px;overflow:auto}section{margin:1em 0;background:white;border:1px solid #d2e0eb;border-radius:10px;padding:1em;overflow:auto}li{margin-bottom:.42em}small{color:#4f6978}code{overflow-wrap:anywhere}th,td{text-align:left;vertical-align:top;padding:10px;border-bottom:1px solid #d2e0eb}th{background:#e1eef2}table{border-collapse:collapse;width:100%}p,li,td{overflow-wrap:anywhere}</style>
+<nav><a href="index.html">模块首页</a><a href="../../../docs/system/modules.html">双模块导航</a></nav><h1>如何避免把同一次故障的重复上报算成多次证据</h1><p><a href="log-scan.html">第三阶段日志巡检与验收</a> · <a href="log-incident.html">无告警日志异常报告</a></p><p><a href="policy.html">P1 巡检策略与配置发布</a> · <a href="../../../archive/2026-12-26/inspection-examples/policy-example.html">共享存储模拟报告</a></p>
+<aside>2026-12-26　夜莺 v9.4.0。对接已有 ES 设备事件、NPU 错误码序列和经管理员核实的报告引用。关联结果只提供出处和时间关系，不增加硬件信号票数，也不自动处置。</aside>
+<p><a href="fault-knowledge.html">版本化故障知识库</a> · <a href="log-correlation-research.html">调研原始反例</a> · <a href="#demo">复现与成本</a></p>
+<h2>一、比对发生时刻、对象、代码和原始引用</h2>
+<pre>原始 CANN 事件 ─┬─ ES 原记录 ─────┐
+                ├─ ES 镜像记录 ───┤
+                ├─ 夜莺引用 ──────┼─ 一个原始事件组，四条可追溯记录
+                └─ FaultDiag 引用 ┘
+同一主机健康状态 0 ── 时间区间相容 ── 仅建立回查入口</pre>
+<section><table><tr><th>来源</th><th>当前实现</th><th>不可外推</th></tr>
+<tr><td>NPU Exporter</td><td>在受控计划中显式列出 npu_chip_info_error_code 及需要的 _1 到 _9。每批仍限 8 项，多批程序可分开读取。按主机、Die、采样毫秒、同一非负整数码归并，保留后缀和批次引用。每序列最多留最近 64 个样本，omitted 表示省略样本数。</td><td>最多十个位置，未配置不会自动补查。缺码不代表健康。只接受小于 2⁵³ 的精确整数，不能从数字猜测严重度、位宽、厂商码或重复故障次数。</td></tr>
+<tr><td>CANN 与 HCCL</td><td>消息 event_id 与 error code 分属不同命名空间。保留首个十进制、十六进制或两位大写字母加四位数字的原码。multiple_codes 表明还有其他码。LocalRank 和 Communicator 信息可标为 metadata。</td><td>ES 记录 event_id 是采集生成的摘要，不能当成正文设备码。通信域内 Rank 不能直接作为全局 Rank。无确切版本字典时保留原码。</td></tr>
+<tr><td>VRP 交换机事件</td><td>支持原数字日期及带显式年份的英文月份格式。保留组件、端口、级别和助记符。对 IFNET/IF_STATE 只在单端口且动作明确时识别 up 或 down。相同时刻相反动作均保留并标冲突。</td><td>动作含糊时 unknown，不按告警级别推断。跨时刻的恢复不能抹掉历史异常。</td></tr>
+<tr><td>ClusterOps / FaultDiag / 夜莺</td><td>可用登记过的 diagnostic_refs 将工具报告引用附到可验证的原始事件组；按作业级引用返回。</td><td>未解析任意报告正文或自动拉取厂商任务。只有已验证的失败 Pod 可发起既有 FaultDiag 流程。报告引用不证明故障属于该 Pod。</td></tr></table></section>
+<h2>二、身份和时间约束</h2>
+<p>采集端保留原事件时间与已有记录 ID。可由可信采集元数据提供 namespace、job_uid、attempt_id、inventory_revision、clock_error_us。新字段须经归一化、索引映射与重建工具镜像才能生效，旧文档不作推测。查询仅取白名单结构字段，保留 ES 文档 ID，不发送日志原文、路径或凭据。服务过滤其他命名空间的记录，无命名空间的基础设施事件仍按授权集群与资产范围处理。</p>
+<p>同一任务中按实体、微秒时间、对象属性、代码体系、动作与来源 ID 归并。镜像文档需显式保留 origin_event_id 和完整作业身份，不能按相似文本或数字合并。冲突的同源声明保留多组并标记 origin_conflicts。不同引用也不能自动当成独立来源。</p>
+<p>在受控多批计划顶层按需登记 diagnostic_refs。每项包含 cluster_id、source、namespace、job_uid、attempt_id、inventory_revision、tool、report_id 和 event_id。tool 只允许 nightingale、clusterops 或 faultdiag。event_id 必须是已存在的原始记录 64 位十六进制摘要。命名空间、作业轮次、版本或实际记录不符时不挂接。外部引用由登记方核实，程序不证明引用内容真实性。每个计划最多 256 条。见<a href="../lab/log_demo.py">完整构造示例</a>。</p>
+<p>未提供时钟误差时只做精确时间线索。提供可信 clock_error_us 后保留误差范围内相容的引用，最大允许 1 秒。只有同一时刻、同一库存版本且物理对象匹配时才把线索细化为卡或端口。记录来自主机或交换机时不自行下推。仍不能证明 因果关系 或先后方向。</p>
+<h2>三、夜莺工具怎么查</h2>
+<ol><li>在 get_inspection_summary 查看 log_evidence、code_observations 和原有查询覆盖。groups 表示原始事件组数，citations 表示报告引用数，unresolved_citations 保留未决。旧的 unique_log_refs 只统计 ES 文档 ID。</li>
+<li>按 examples 的 event_ref 或 domain_example.ref 查事件。用 log_lookup.ref 查 log_context，按位置取得相关 log_event 引用，再查原始组中的单条记录。next_position 可继续读取同组证据。相反动作、未决引用、信息缺失不能静默过滤。</li>
+<li>有代码观测时可按 code_observations.example_ref 查 code_event。同一时刻的主机事件只提供线索。全部分组在任务的受控明细中，报告摘要按字节预算保留例子。必须同时报告查询超时、范围缺口或日志截断。</li></ol>
+<h2 id="demo">四、本地验证与 Token 测算</h2>
+<p>模拟一条记录、一个带原始引用的镜像和两份报告引用，检查只形成一个来源组。程序模拟输入为 UTC 00:00:00.123456 的事件与 00:00:00.123 的健康采样，只有声明误差至少 456 微秒才形成时间线索。此处仅为边界测试。</p>
+<p>tiktoken 0.14.0、o200k_base。本地 SQLite 服务的提交、状态、摘要、节点、日志上下文和原始事件六次响应为 102、114、350、184、118、303 token。含加载 Skill 和最终回答共 8 轮，按初始输入 2,000、Skill 1,488、每次工具指令 60、回答 400 的假设，累计约 32,589、峰值 5,479 token。不是实际模型账单。只需概览时不应逐条展开。</p>
+<pre>python3 -m modules.cluster_inspection.lab.log_correlation_research
+python3 -m modules.cluster_inspection.lab.log_demo
+python3 -m pytest -q modules/cluster_inspection/tests/test_log_evidence.py</pre>
+<p>第二条命令需预装分词库和词表。<a href="../src/log_evidence.py">关联引擎</a> · <a href="../../observability/src/a3_native_logs.py">采集归一化</a> · <a href="../tests/test_log_evidence.py">专项测试</a>。当前仅验证结构化模拟输入和工具服务，未核验客户真实告警字典、时间误差及索引字段。</p></html>

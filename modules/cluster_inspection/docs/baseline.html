@@ -1,0 +1,45 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>巡检 · 历史健康与同类设备比较</title><style>body{font:17px/1.7 system-ui;max-width:1050px;margin:auto;padding:4vw;background:#f6f9fc;color:#18344a}h1,h2{line-height:1.35}h1{font-size:clamp(25px,4vw,42px)}a{color:#005e84;text-decoration-thickness:1px;text-underline-offset:.18em}nav a{margin-right:16px}aside,pre{background:#13374e;color:white;padding:20px;border-radius:12px;overflow:auto}section{margin:1em 0;background:white;border:1px solid #d2e0eb;border-radius:10px;padding:1em;overflow:auto}li{margin-bottom:.42em}small{color:#4f6978}code{overflow-wrap:anywhere}th,td{text-align:left;vertical-align:top;padding:10px;border-bottom:1px solid #d2e0eb}th{background:#e1eef2}table{border-collapse:collapse;width:100%}p,li,td{overflow-wrap:anywhere}</style>
+<nav><a href="index.html">模块首页</a><a href="../../../docs/system/modules.html">双模块导航</a></nav><h1>如何分辨单机持续偏移与整组负载变化</h1><p>本页保留原阶段规则与测试结果。当前 9.4.0-sre.3 的接入范围、启用条件和未决项见<a href="../../../docs/system/ascend-sre-brief.html#appendix">全量判定附录</a>。</p>
+<aside>2026-12-26　夜莺 v9.4.0。可选的双基线比较复用已授权的巡检采样点，结果独立存放。双侧偏移只作为调查候选，不写入硬件异常节点或共享域证据。</aside>
+<p><a href="baseline-research.html">前期研究</a> · <a href="#inputs">计划输入</a> · <a href="#read">证据回查</a> · <a href="#replay">规模与成本</a></p>
+<h2>一、为什么需要两种对照</h2>
+<section><svg viewBox="0 0 750 235" role="img" aria-label="频率案例，连续三个点均为 1500 MHz，低于健康历史和同窗同类主机的下界 1550 MHz。" style="width:100%;min-width:560px">
+<g font-size="15" fill="#13374e"><text x="15" y="20">频率 MHz · 本地回放</text>
+<rect x="80" y="34" width="390" height="68" fill="#d8eee9"/><path d="M80 68H470" stroke="#007f76" stroke-width="2"/><path d="M80 102H470" stroke="#007f76" stroke-dasharray="5 5"/>
+<path d="M80 35V185H470" fill="none" stroke="#667988"/><text x="28" y="73">1600</text><text x="28" y="106">1550</text><text x="28" y="142">1500</text>
+<path d="M130 137H420" stroke="#b34229" stroke-width="3"/><g fill="#b34229"><circle cx="130" cy="137" r="6"/><circle cx="275" cy="137" r="6"/><circle cx="420" cy="137" r="6"/></g>
+<text x="101" y="210">−30 秒</text><text x="251" y="210">−15 秒</text><text x="398" y="210">窗口末</text>
+<text x="484" y="55">两组参考中心均为 1600</text><text x="484" y="95">示例最小差值为 50</text><text x="484" y="136" fill="#b34229">目标三个点均为 1500</text><text x="484" y="166">结论为双侧持续偏低候选</text></g></svg></section>
+<p>如果其他主机同时降至相近频率，可能只有本机历史偏移。若本机一直比其他主机低，可能仅有同类偏移。任何一点回到比较带内或正好触边，都不能认定该侧持续越界。</p>
+<section><table><tr><th>持续方向</th><th>可选字段</th><th>解释限制</th></tr>
+<tr><td>偏低</td><td>AI Core 频率、芯片功率、AI Core / Cube / Vector / 整体利用率、HCCS 接收和发送总带宽</td><td>先核实活跃负载与实际收发需求。利用率和带宽下降可能由等待、供数或角色差异造成。</td></tr>
+<tr><td>偏高</td><td>芯片温度、HBM 温度、HBM 带宽利用率</td><td>相对偏高不等于超过部件规格。真实告警线与恢复线需核对型号和固件。</td></tr></table></section>
+<h2 id="inputs">二、计划输入及准入</h2>
+<p>使用 <a href="../examples/baseline.json">合成计划示例</a>。baseline 为多批计划可选项，默认不启用。管理员提供独立核实的历史样本与元数据。程序不从告警窗口反推健康历史，不自动查询其他集群或扩大授权。</p>
+<ol><li>cluster_id、source 必须与巡检一致。revision 记录样本集版本。minimum_change 逐指标配置最小有效差值，使用原指标单位，百分比使用百分点。示例不是生产阈值。未配置有效差值时拒绝该计划。</li>
+<li>每个成员由 node_uid、vdie_id、binding_id 和有效区间确定。当前窗口须完全落在同一绑定期内。cohort 同时匹配型号、固件、角色、阶段、负载和功耗策略。active 要求提交方已确认实际业务活跃。各成员的所选指标必须已在巡检清单内。</li>
+<li>当前从指标返回中提取以 end_ms 为终点的最后三个采样点，间隔严格等于 period_ms，不做插值。仅接受可信且完整查询。未证明后端完整、点位错开、样本缺失或非活跃时标为 unknown。原始时间戳不对齐的现场设备需要先评估时钟与采样方式。</li>
+<li>history 中每条记录按相同周期提供相邻三个点，须标记健康，绑定及六项属性一致，且早于当前窗口。最多登记 128 个窗口，过滤后至少 20 个，重复或重叠时拒绝比较。无 history 的成员仅提供对照。健康标记、期间负载、字段口径和历史来源真实性由登记方负责。</li>
+<li>reference 表示本机选作对照的代表 Die，同组每台物理主机最多一个。对每个目标排除整台本机，仍需至少五台其他合法对照主机。各批次收齐后按共同时间槽比较，不增加 Prometheus 请求。输入变化后须更新注册清单并重新加载。</li></ol>
+<pre>每个时间槽、每一侧分别计算
+中心 = 中位数
+MAD = 各参考值到中心的绝对距离的中位数
+带宽 = max(现场配置的最小差值, 3 × MAD / 0.6745)
+偏低要求连续三点严格低于中心减带宽
+偏高要求连续三点严格高于中心加带宽</pre>
+<p>20、5、3 和上述系数沿用离线研究的准入与对照方案，未在客户环境校准。测值需有限且符合范围；百分比允许零，其他字段暂要求正值。没有现场映射的零值保守留在未决。</p>
+<h2 id="read">三、如何回查</h2>
+<p>摘要中 baseline.counts 是按设备和指标统计的 dual、history_only、peer_only、no_persistent_shift 或 unknown。candidate_nodes 仅对 dual 按节点 UID 去重。不能与 signal_nodes 相加。coverage 仍只描述样本及查询覆盖。</p>
+<p>通过 get_inspection_evidence 传入 task_id 和 baseline.examples 或 baseline.refs 内的 ref。证据返回目标三点、两个比较带、历史数、独立主机数、版本与原始批次引用。按 UID 有界展示，不代表严重度排名。查询明细不会返回所有历史窗口。</p>
+<h2 id="replay">四、本地验证与成本</h2>
+<p>每主机 8 个目标，首台主机的 8 个目标均注入频率偏低、温度偏高、功率偏低和 AI Core 利用率偏低。每个目标使用 20 份构造历史。未注入硬件健康告警。用真实调度代码、模拟查询和本地 SQLite 任务复核。</p>
+<section><table><tr><th>逻辑目标</th><th>指标 / 日志请求</th><th>双侧偏移 / 比较总数</th><th>候选主机</th><th>摘要 token（程序 / 工具）</th><th>六轮估算累计 / 峰值</th></tr>
+<tr><td>1,024</td><td>32 / 1</td><td>32 / 4,096</td><td>1</td><td>248 / 329</td><td>22,752 / 5,027</td></tr>
+<tr><td>8,192</td><td>256 / 8</td><td>32 / 32,768</td><td>1</td><td>249 / 328</td><td>22,743 / 5,024</td></tr></table></section>
+<p>后一组四个响应分词依次为 103、115、328、290。按 o200k_base、1,488 token 的 Skill、2,000 初始输入和一次定点回查估算，口径见<a href="tools.html#tokens">工具测算</a>。没有调用客户模型。成本不含准备历史、登记配置、数据库存储和读取时延；高基数任务须另测这些开销。</p>
+<pre>python3 -m modules.cluster_inspection.lab.baseline_demo
+python3 -m modules.cluster_inspection.lab.baseline_demo --size 8192
+python3 -m modules.cluster_inspection.lab.service_budget --compare
+python3 -m pytest -q modules/cluster_inspection/tests/test_baseline.py</pre>
+<p><a href="../src/baseline.py">引擎</a> · <a href="../tests/test_baseline.py">反例测试</a> · <a href="../lab/baseline_demo.py">合成输入</a> · <a href="research-status.html">进展表</a></p></html>

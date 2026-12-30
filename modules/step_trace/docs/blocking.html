@@ -1,0 +1,47 @@
+<!doctype html><html lang="zh-CN"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>R138 变慢，换机能让 Step 变快吗？</title>
+<style>body{font:16px/1.75 system-ui;color:#1a3548;background:#eef4f6;max-width:1040px;margin:auto;padding:3%}section,header{background:white;padding:2% 4%;border-radius:14px;margin:15px 0}header{background:#10374d;color:white}header a{color:#9be9d7}h1,h2{line-height:1.35}h2{font-size:21px}a{color:#076459}aside{padding:12px;background:#fff0dc;border-left:4px solid #dd8c29}td,th{padding:10px;text-align:left;border-bottom:1px solid #d5e4ea}th{background:#e0f2ef}figure{margin:10px 0;overflow:auto}svg,table{width:100%;min-width:700px}code{overflow-wrap:anywhere}small{color:#516979}button{padding:8px 13px;border:1px solid #658396;background:white;border-radius:8px;cursor:pointer;font-size:15px;margin:4px}button[aria-pressed=true]{background:#046d63;color:white}#note{background:#e0f2ef;padding:12px}@media print{body{background:white}section,figure,tr{break-inside:avoid}svg,table{min-width:0}}</style>
+<header><a href="xing.html">Xing4.1 · 诊断目录</a><h1>R138 慢了 20 ms，换机能让 Step 变快吗？</h1><p>1024 Rank 单节点合成回放　／　五次健康更新，三个连续慢步　／　健康 110 ms，事故 130 ms</p></header>
+<section><h2>01　从异常组找到上游成员</h2>
+<p>固定微批 2、第 9 层、桶 3。按 1024 Rank 候选组表，分别对照四个 TP 组和四个 Shard 组。每组先看成员相对自身健康值的最大增量，再和同类组比较。三步都命中 TP 组 2 与 Shard 组 10。其他组没有参与这次组间对照。</p>
+<figure><svg viewBox="0 0 900 164" role="img" aria-label="R138 计算延长使 Shard 组的 AllGather 晚结束，R10 等待增加，导致 TP 组输入推迟">
+<g fill="#daeee9"><rect x="4" y="8" width="201" height="105" rx="8"/><rect x="465" y="8" width="188" height="105" rx="8"/></g>
+<g fill="#e4edf6"><rect x="234" y="8" width="203" height="105" rx="8"/><rect x="681" y="8" width="211" height="105" rx="8"/></g>
+<g fill="#15374d" text-anchor="middle" font-size="16"><text x="104" y="36">R138 · uid-n0017</text><text x="104" y="65">计算 60 → 80 ms</text><text x="104" y="92">频率 1500 → 950 MHz</text>
+<text x="335" y="36">Shard 10 · AllGather</text><text x="335" y="65">成员 R10、R138</text><text x="335" y="92">结束 85 → 105 ms</text>
+<text x="559" y="36">R10 · 消费者</text><text x="559" y="65">等待 7 → 27 ms</text><text x="559" y="92">本地计算保持 70 ms</text>
+<text x="787" y="36">TP 2 · AllReduce</text><text x="787" y="65">成员 R8 至 R11</text><text x="787" y="92">R10 就绪 100 → 120 ms</text>
+<text x="219" y="66">→</text><text x="451" y="66">→</text><text x="667" y="66">→</text><text x="448" y="148">排查从右向左。沿同一步、同一微批的已记录依赖，从 R10 回查 R138。</text></g></svg></figure>
+<p>R10 在第 78 ms 需要输入。两人全部就绪至本地完成的尾段均为 5 ms。模拟中另设传输耗时 5 ms，现场需<a href="metric-review.html">核实通信开始边界</a>。R138 就绪由第 80 ms 推迟到第 100 ms，误差每端 0.1 ms。R10 新增的等待与 R138 增加的计算是同一段传播延迟，只计一次。R10 不进入复核名单。</p></section>
+<section><h2>02　同一个局部故障，三种不同的恢复结果</h2>
+<p>每次都保留同一组局部观测，调整消费分支的剩余工作和并行分支结束时刻。更新需要两个分支都完成。点击切换，查看只将 R138 计算恢复至 60 ms 的结果。</p>
+<div id="buttons"><button>独占关键路径</button><button>被完全掩盖</button><button>并列关键路径</button></div>
+<figure><svg viewBox="0 0 900 180" role="img" aria-label="比较实际与恢复计算后的两条并行分支"><g font-size="16" fill="#17364a"><text x="8" y="33">消费分支</text><text x="8" y="81">只恢复计算后</text><text x="8" y="129">独立并行分支</text></g>
+<g stroke="#d4e2e9"><path d="M145 5V145M645 5V145M795 5V145"/></g>
+<g id="bars"><rect x="145" y="12" height="28" fill="#c5642b"/><rect x="145" y="60" height="28" fill="#078172"/><rect x="145" y="108" height="28" fill="#356789"/></g>
+<g id="values" font-size="16" fill="#18374a"><text y="32"/><text y="80"/><text y="128"/></g>
+<text x="140" y="166">0</text><text x="625" y="166">100 ms</text><text x="775" y="166">130 ms</text></svg></figure>
+<p id="note" aria-live="polite"></p>
+<figure><table><tr><th>依赖关系</th><th>消费分支</th><th>并行分支</th><th>恢复后 Step</th><th>SRE 结论</th></tr>
+<tr><td>独占</td><td>130 → 110</td><td>90</td><td>110 ms</td><td>复核 uid-n0017，图内可节省 20 ms</td></tr>
+<tr><td>完全掩盖</td><td>120 → 100</td><td>130</td><td>130 ms</td><td>保留 uid-n0017，收益为零</td></tr>
+<tr><td>并列</td><td>130 → 110</td><td>130</td><td>130 ms</td><td>保留 uid-n0017，收益为零</td></tr></table></figure>
+<p><b>双节点补充验证。</b>另一个合成用例把两台机器的独立计算段都从 50 ms 延长至 90 ms，两条分支同时结束。更新从 200 ms 变为 240 ms。单独恢复任一台的模拟收益均为零。两台都有连续三步退化和独立同卡旁证，定界结果保留两个节点 UID。此例不含通信摘要，只验证本地证据与并列分支。</p>
+<aside>上图的并行分支在对照中是一个汇总区间，尚未定位到另一台设备。模拟收益假设其他活动不变，不代表真实换机能节省的时间。三种情形均不授权自动驱逐。</aside></section>
+<section><h2>03　代码实际验证了什么</h2>
+<p><b>离线影响分析。</b> 当已有目标步依赖图经过验证、计算活动与 Rank、物理卡、阶段、耗时及健康值唯一匹配，且图长与步耗时之差不超过 0.001 ms 时，反向遍历所有并列最长路径。图中标记被掩盖的计算段，仅用于解释影响。三种情形均保留 R138 的重复退化与同卡旁证，R10 仅为等待者。</p>
+<p><b>仍限离线。</b> 组间比较和跨组前驱回查使用 xing_macro 与 xing_dependency。回放把它们与实际观测定界函数的输出交叉核对。在线初筛仍用单一比较组，尚未自动生成跨组链路。图是人工构造的已验证输入。去掉全局图，局部依赖完整时仍可交叉核对。缺少跨组前驱时不能确认传播路径。</p>
+<h2>04　现场最小证据和下一步</h2>
+<p>先读已完成更新耗时、工作量和分组配置、事故时绑定、同组输入就绪与传输、消费者需求与释放时刻、已有阶段摘要及同期设备频率。要判断对全局的影响，还需可靠的汇合关系、并行分支完成时刻与更新结束边界。缺任一关键依赖时保留局部线索，不承诺换机收益。</p>
+<p>本例没有新增训练采集。已有日志和监控按原频率读取，新增设备事件默认关闭。下一步用已有脱敏窗口核对这些边界能否取得，并验证缺图、缺边时交接端能否准确提示影响未核实。现场拓扑、训练开销及 SLA 尚未验收。</p>
+<p>从仓库根目录运行 <code>python3 -m modules.step_trace.lab.blocking</code> 和 <code>python3 -m pytest -q modules/step_trace/tests/test_blocking.py</code>。</p>
+<a href="../../../archive/step_trace/versions/direction-review.html">项目复盘</a>　<a href="scope-audit.html">场景矩阵</a>　<a href="xing-collection.html">采集清单</a></section>
+<script>
+const buttons=document.querySelectorAll("button");
+function show(i){
+ const [a,b,c]=[[130,110,90],[120,100,130],[130,110,130]][i];
+ buttons.forEach((e,j)=>e.setAttribute("aria-pressed",i===j));
+ [a,b,c].forEach((n,j)=>{document.querySelectorAll("#bars rect")[j].setAttribute("width",5*n);const v=document.querySelectorAll("#values text")[j];v.setAttribute("x",155+5*n);v.textContent=n+" ms"});
+ document.getElementById("note").textContent="恢复后 Step 为 "+Math.max(b,c)+" ms，节省 "+(Math.max(a,c)-Math.max(b,c))+" ms。"+["优先复核 R138 的物理卡。","局部变慢被另一条分支掩盖。","两条分支同时结束，需继续核查另一条分支。"][i]
+}
+buttons.forEach((e,i)=>e.onclick=()=>show(i));show(0)
+</script></html>

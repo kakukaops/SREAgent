@@ -1,0 +1,38 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>没有同步前进度，如何定界本地退化</title>
+<style>
+body{max-width:990px;margin:auto;padding:4%;font:17px/1.75 system-ui;color:#17354b}a{color:#006866}h2{margin-top:2em}aside,figure,pre{margin:1em 0;background:#eef7f6;padding:1em;border-left:4px solid #07857f;overflow:auto}table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:10px;border-bottom:1px solid #cad9dd;vertical-align:top}th{background:#edf3fa}code{overflow-wrap:anywhere}figure div{padding:10px 0}b{color:#006866}strong{color:#a33c12}
+</style>
+<nav><a href="../../../modules/step_trace/docs/xing-compute-points.html">Xing4.1 逐层取点</a>　<a href="compute-feasibility.html">NPU 计算退化核查</a>　<a href="phase-sources.html">三类阶段取点核查</a>　<a href="../../../modules/step_trace/docs/xing.html">诊断目录</a>　<a href="../../../modules/step_trace/docs/requirements.html#scope">需求 R19</a>　<a href="../../../modules/step_trace/docs/progress.html">进度边界</a>　<a href="../../../modules/step_trace/docs/minimum-evidence.html">最小证据</a></nav>
+<h1>没有同步前进度，还能找出异常节点吗？</h1>
+<aside>能找到部分有独立证据的本地异常。前提是已有可信阶段摘要可直接进入诊断窗口，且能排除正常负载变化和等待混入。只有阶段时长时不能确认节点。通信退化、跨组传播与全体覆盖仍需额外证据。</aside>
+<h2>为什么两次删项实验结果不同</h2>
+<figure><div>按需查询　进度异常或同次通信迟到 → 选 Rank → 查询阶段明细 → 核实旁证</div>
+<div>已有事件　已验证的本地阶段摘要 → 按任务和更新关联 → 核实旁证与绑定</div>
+<figcaption>两条路径共用节点判定。删除进度和通信摘要后，第一条失去查询入口。第二条仍可使用主事件流中的 rank_phase。前次结果说明查询路径的依赖，不能证明每种故障都必须采集进度。</figcaption></figure>
+<p>代码核对点为 observed_window.build_window 的主事件与明细两条路径、node_scope.phase_support 的重复证据检查。实验在模拟数据源筛选阶段摘要，禁止额外查询阶段明细。线上未启用新采集。</p>
+<h2>四类退化的证据边界</h2>
+<table><tr><th>场景</th><th>至少先核实</th><th>不能据此推断</th></tr>
+<tr><td>计算</td><td>同工作量的设备计算段反复延长，已排除同步和排队，同卡频率等独立旁证吻合。</td><td>主机提交跨度或降频单项不能证明计算退化。</td></tr>
+<tr><td>主机调度</td><td>本地调度或提交阶段延长，排除等待设备返回，核实同节点 CPU 压力。</td><td>整段 Python 调用耗时不能区分调度与同步。</td></tr>
+<tr><td>取数</td><td>同批量的实际取数阻塞延长，核对同节点读盘时延和存储路径。</td><td>共享存储退化时不能仅凭本地读慢判定本机故障。</td></tr>
+<tr><td>通信</td><td>组成员、同次操作、输入偏斜、传输摘要及可比基线。收窄到端点另需路径与独立异常。</td><td>本地三段均正常只能说明尚无本地证据。共享传输退化在本次实验中无法定界。</td></tr></table>
+<h2>1024 与 8192 Rank 的相同规则回放</h2>
+<p>固定种子 17。8192 为实验扩展拓扑。两种规模均删除所有进度和通信摘要。模拟源按已有规则只提供可比且超健康值 10% 的阶段记录。要求目标步及本次慢步窗口内至少另一步重复退化、有效绑定与对应旁证。下表记录每次回放的输出。</p>
+<table><tr><th>注入</th><th>阶段记录数</th><th>节点复核结果</th></tr>
+<tr><td>单卡计算、主机调度、取数</td><td>各 3</td><td>各 1 台</td></tr>
+<tr><td>同机双卡、同组双机、跨组三机</td><td>6、6、9</td><td>1、2、3 台，按 UID 去重</td></tr>
+<tr><td>TP 或 CP 迟到</td><td>各 3</td><td>各 1 台。只识别有本地退化的源，无法还原传播链。</td></tr></table>
+<p>全部为 <code>partial</code>。缺少全体进度覆盖，局部结论不能外推为完整名单。另在 1024 Rank 验证了仅一步、负载改变、缺绑定、缺旁证、共同偏移及共享通信退化，均无节点入选。共同偏移一例没有独立旁证，不能推广到全组同时出现旁证的情况。</p>
+<h2>反例　等待者恰好也在降频</h2>
+<figure><div>等待者的真实计算 50 ms，另有等待 40 ms，同卡频率从 1500 降到 950 MHz。</div>
+<div><b>计算记录 50 ms</b> → 没有计算退化 → 保留原异常源</div>
+<div><strong>误把 90 ms 标为计算</strong> → 计算看似退化且有降频旁证 → 误纳等待者</div>
+<div><b>标明该段含等待并排除</b> → 保留原异常源</div></figure>
+<p>回放显式提供混合区间标记，系统无法仅从 90 ms 这个数推断它包含等待。阶段边界未经核实就保持关闭。排除混合区间并不能证明该 Rank 健康。</p>
+<h2>采集决策</h2>
+<p>优先只读已有阶段日志和平台监控。按任务代次、更新、Rank、阶段关联已有记录，保留工作量、基线、时钟来源及绑定。先验证阶段是否含上游等待，再决定哪些场景可跳过进度。只有总 Step 日志时不能启用这条路径。</p>
+<p>模拟源在内存遍历每个 Rank 的三段值，未测出生成这些值的成本。每步每 Rank 每阶段最多一条，8192 Rank 三步三阶段最坏有 73728 条，不能将上表的少量输出视为固定成本。生产试验需限制每节点输出与队列容量，溢出标明覆盖缺口。隔离环境比较开关前后更新 P99、吞吐、CPU、内存和字节量，预算未经验证不新增探针。</p>
+<pre>python3 -m modules.step_trace.lab.local_phases
+python3 -m pytest -q modules/step_trace/tests/test_local_phases.py</pre>
+<p>首条命令打印 1024 Rank 样例。测试同时核对两种规模下的节点身份。下一项现场核对是从已有阶段样本确认真实起止边界、上游等待是否被混入，以及摘要能否不依赖进度筛查直接取得。</p></html>

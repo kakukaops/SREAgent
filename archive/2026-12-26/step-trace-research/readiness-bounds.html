@@ -1,0 +1,32 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Xing4.1 · 输入就绪与消费边界</title><link rel="stylesheet" href="../../../modules/step_trace/docs/style.css"><main>
+<a href="../../../modules/step_trace/docs/research-status.html">调研进展表</a> · <a href="timing-loss.html">缺少通信时间的对照</a>
+<h1>输入就绪、需要和释放，能测到什么？</h1><p><a href="parameter-path.html">2026-12-25 逐参数路径修正</a>　公开 285B 样例关闭通信融合。默认按单参数实例关联，融合桶打包及其写入上界仅用于匹配的分支。</p>
+<p class="lead">2026-12-25 · T06　普通异步 AllGather 的现有入口能关联操作和等待。仅凭这些入口无法还原三个精确设备时间。若只需排除较大的通信拖尾，可以先试一个本机上界。</p>
+<h2>从训练语义到设备执行</h2>
+<pre>本机主机    H₀ → 提交必需的写入             wait() 返回          原有同步返回 H₁
+输入流            T → 写入完成 rᵢ → 框架记录入流依赖
+通信流 P                          等待依赖 → AllGather 完成 Eᵢ → 记录事件
+消费流 Q                     C → 等待该事件 ──────────────────→ D → 首次使用
+跨成员                            R = 全部成员 rᵢ 的最大值</pre>
+<p>各行仅表示先后依赖，横向间距不按时间比例。T、C、D 为可选设备计时点。H₀、H₁ 使用同一台主机的同一单调时钟。输入流与消费流可能不同。</p>
+<table><tr><th>需求</th><th>公开代码与拟改动</th><th>可证明的范围</th></tr>
+<tr><td>R，最后就绪</td><td>HyperParallel <a href="https://repo.mindspore.cn/mindspore/hyper-parallel/version/202607/20260703/r1.0.0_20260703000008_14380de6b82098d1455f1ea1229e946337a0351c_newest/coverage/htmlcov/z_193f6319e181a474_param_group_py.html#t484">输入选择 484–509</a>。在必需的打包或类型转换拷贝发起前记 H₀，按实际提交关联桶。<a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/ccsrc/pynative/utils/pyboost/comm_utils.cc#L23-L32">SyncOpStream</a> 在算子流记录依赖，通信流等待。</td><td>H₀ 早于本成员本次必需写入完成。零拷贝直接复用平坦缓冲区时，本步可能没有这次写入。禁止用 AllGather 调用时间代替 rᵢ。入流事件还可能包含无关排队，跨成员排序仍需对时和误差界。</td></tr>
+<tr><td>N，消费者需要结果</td><td><a href="https://repo.mindspore.cn/mindspore/hyper-parallel/version/202607/20260703/r1.0.0_20260703000008_14380de6b82098d1455f1ea1229e946337a0351c_newest/coverage/htmlcov/z_193f6319e181a474_param_group_py.html#t512">拷出 512–534</a> 先 wait，再准备输出缓冲区和视图，最后拆分拷贝。<a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/ccsrc/pynative/forward/pyboost/comm_handle_py.cc#L31-L49">Python 等待入口</a>会按流去重。拟在实际消费流等待前记录 C。</td><td>C 表示等待前的流进度。若等待被提前安排，无法由 C 推算没有阻塞时首次用到数据的时间。保留消费点角色，禁止把 C 直接写成 need_ms。</td></tr>
+<tr><td>L，等待释放</td><td>在<a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/ccsrc/pynative/utils/pyboost/comm_handle.cc#L111-L120">实际等待</a>成功下发之后记录 D，或复用<a href="natural-boundary.html">消费流已有直接同步</a>成功后的 H₁。</td><td>D 为流越过等待后的观测点，H₁ 更晚。两者都可给释放上界。C/D 跨度可能包含下发空洞，不能按纯等待或精确完成时间使用。</td></tr></table>
+<h2>只用本机上下界，能排除什么？</h2>
+<p>对同一实例，确认本次输入必须新写入、完整 AllGather 需要全部成员、本机消费流确实等待了该事件，且等待已进入原有成功同步的覆盖范围。物理先后关系如下。</p>
+<pre>H₀ ≤ rᵢ ≤ R ≤ Eᵢ ≤ H₁
+0 ≤ Eᵢ − R ≤ (H₁ − H₀) + 总误差
+若 T 和 D 同流且覆盖同一段，另有 Eᵢ − R ≤ (D − T) + 总误差</pre>
+<p>这里的拖尾是本成员完成相对全组最后输入就绪的时间，含调度与传输。因健康拖尾非负，若上界严格小于待排除的增量，便可排除该量级的增长。举例，跨度 3 ms、总误差 0.2 ms，可排除增长至少 5 ms。跨度 34 ms 则无法判断。5 ms 仅作实验示例。预取越早、同步越晚，主机上界越可能失去价值。</p>
+<p>这个方法不能找到最后就绪成员，不能排除其他成员的拖尾，也不能确认节点。它只适合验证已有定界分支能否排除一项假设。现有正式算法保持不变。</p>
+<h2>反例与开销</h2>
+<table><tr><th>本机可见量相同</th><th>成员 1 的锚点相对成员 0</th><th>最后就绪</th><th>成员 0 拖尾</th></tr>
+<tr><td>两成员本地就绪均为 2，成员 0 的 C/D 跨度为 10</td><td>−1 ms</td><td>成员 0，R=2</td><td>13−2=11 ms</td></tr>
+<tr><td>同上</td><td>+9 ms</td><td>成员 1，R=11</td><td>13−11=2 ms</td></tr></table>
+<p>两例都以成员 0 的锚点表示 E₀=13 ms，仅观察本地跨度无法区分两种情况。没有可信锚点时，不将各 Rank 的 Step 起点视为同一时刻。</p>
+<ul><li>优先试 H₀/H₁。每 Rank 每个实验窗口按组预选三步，每步一个实例，最多六次主机读钟、三条结果。通过训练框架绑定票号，原有同步侧复用提交快照。新增设备 Event 为零，无新增同步、集合通信或逐步张量回读。</li>
+<li>若主机界过宽且确需补证，同流 T/D 或 C/D 各独立一对时每窗口六个设备事件。三点共用 D 仅在同流、同实例、时序及接口均验证后考虑。无直接覆盖不读时间。不开全量 msPTI。</li>
+<li>probe 尚未接入这些点。readiness_bounds.py 只验证离线不等式，证据标志由模拟提供。test_readiness_bounds.py 枚举有序时间及误差，覆盖零拷贝、错流、缺依赖、无同步与跨机歧义。开销未知，生产关闭。</li></ul>
+<p>现场仍需核验目标训练配置下打包、类型转换和直接复用各走哪条路径。只有前两类具备候选写入。若长预取导致上界始终过宽，停止增加这类采样，保留阶段、关联、负载和未决范围。隔离环境验证覆盖、结果时延、训练吞吐及尾延迟后再决定是否采用。</p></main></html>

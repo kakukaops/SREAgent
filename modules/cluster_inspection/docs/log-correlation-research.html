@@ -1,0 +1,90 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>A3 巡检 · 从错误码和日志到可核实的异常对象</title>
+<style>
+body{background:#f4f7fa;color:#173749;max-width:1240px;margin:auto;padding:3vw;font:16px/1.73 system-ui,sans-serif}
+header{background:#10364f;color:white;padding:20px 26px;border-radius:16px}header b{color:#a5efdc}h1,h2{line-height:1.35}h1{font-size:clamp(25px,4vw,40px)}h2{margin-top:1.65em}
+a{color:#045d7c}nav a{display:inline-block;margin:0 12px 12px 0}section{background:white;overflow:auto;border:1px solid #d9e6eb;border-radius:14px;margin:14px 0}
+table{border-collapse:collapse;min-width:840px;width:100%;table-layout:fixed}th,td{padding:12px;vertical-align:top;text-align:left;border-bottom:1px solid #e0e8ed;overflow-wrap:anywhere}th{background:#dfedef}tr:nth-child(even){background:#f7fafb}td b{color:#085d57}
+code{overflow-wrap:anywhere;font:14px/1.6 monospace}pre{padding:16px;overflow:auto;background:#e3edf5;border-radius:12px}aside{padding:15px;background:#fff1d9;border-radius:12px}
+.flow{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;padding:14px}.flow div{background:#e7f4ef;border-radius:8px;padding:14px}
+li{margin:.65em 0}strong{color:#045b59}small{color:#435d77}
+@media print{body{font-size:11px}pre,code{font-size:10px}table{min-width:0}section{overflow:visible}tr{break-inside:avoid}}
+</style>
+<nav><a href="index.html">巡检首页</a><a href="#identity">身份与时间</a><a href="#code">错误码</a><a href="#logs">日志字段</a><a href="#tools">工具报告</a><a href="#dedup">同源去重</a><a href="#proof">本地验证</a><a href="#sources">版本依据</a></nav>
+<header>夜莺 v9.4.0　/　2026-12-26　/　设备与日志关联专项
+<p>历史调研快照。原始缺口、反例和字段对照记录改造前的行为。<a href="log-engine.html">查看改造后规则与复现</a>。</p><p>此页为改造前的调研快照。部分缺口已修正，复现脚本已更新。<a href="log-engine.html">查看改造后的判定</a>。</p><h1>从错误码和日志到可核实的异常对象</h1>
+<p>同一设备故障可能在指标、原始日志、夜莺告警和专项报告中重复出现。<b>先核实原始来源、发生时间和对象，再决定能关联到哪一层。</b>当前程序的日志引用仅便于查找。本文新增的归并规则尚未接入生产，未连接客户集群。</p></header>
+<section class="flow"><div><b>记录</b><br>保存来源与原文位置。分别记录事件发生、采集、入库和报告生成时间。</div><div><b>物理对象</b><br>按有效绑定确认主机、Die、端口或链路。无法唯一对应时保留上一级。</div><div><b>作业关联</b><br>核实对应 Job、Pod、重启轮次和有效设备分配。未核实时只报物理事实。</div><div><b>证据归并</b><br>标注转载、同源派生、独立观察或来源未明。未决范围与异常对象分开。</div></section>
+<h2 id="identity">一、判定能到哪一层</h2>
+<section><table><tr><th style="width:18%">可输出对象</th><th>必须能核实的键或区间</th><th>条件不满足时</th></tr>
+<tr><td>某条原始记录</td><td>cluster_id、source、数据源实例、原始来源、原始记录位置或不可变事件 ID。保留原始值、解析版本与时区。</td><td>只保留待核实引用。模拟、客户和不同集群不可混合。</td></tr>
+<tr><td>一台主机</td><td>事故时间有效的 node_uid 或通过有版本的资产表唯一反查到该 UID 的服务器 SN。确认当时所属集群与变更历史。</td><td>仅凭主机名、IP、Pod 名或工单主机 ID 不能跨时间绑定。</td></tr>
+<tr><td>物理卡和 Die</td><td>同主机下将 NPU ID、物理芯片 ID、vdie_id、卡 SN、PCIe 位置和容器分配映射到同一有效硬件身份。多 Die 共卡仍需保留 Die 粒度。</td><td>只有 node_uid 时止于主机。没有显式映射不能把容器逻辑编号、HCCL 编号或设备槽位直接当作物理卡。</td></tr>
+<tr><td>交换端口或链路</td><td>switch_uid、物理端口、方向，按需加入 Lane。核实交换机 SN、槽位、端口别名和双端链路版本。端点有效区间覆盖涉及的全部证据。</td><td>设备或单端线索。共享交换机不等于共同故障，物理接入也不能证明作业流量经过。</td></tr>
+<tr><td>训练作业与尝试</td><td>namespace、Job UID、Pod UID、容器标识、attempt_id 与分配有效期。将 Pod 重启区间、设备使用区间与异常时间求交。涉及通信时另验通信域、成员和当次操作。</td><td>若只确认故障对象，可列潜在受影响作业，不能认定其导致慢步。作业级报告同样不能自动下推至具体节点。</td></tr></table></section>
+<h3>时间匹配与同窗反例</h3>
+<pre>事件 A  10:00:01.120 ± 20 ms       10:00:01.100 ───── 10:00:01.140
+事件 B  10:00:01.130 ± 15 ms          10:00:01.115 ────── 10:00:01.145
+                                      交集存在，先后未知
+计数器  10:00:00.000 → 10:00:15.000    只定位到 (前点, 后点] 内新增</pre>
+<p>以上为计算示例。对齐前先校正时间偏差，使用能证明的最大剩余误差 ε，事件区间为 [t−ε,t+ε]。只有前一事件上界小于后一事件下界才报告严格先后。若两个区间相交，只能列为时间相容。观察范围跨换卡或重启边界须分段，无法唯一归属则保留未决。没有时钟误差依据时不得跨主机排序。不可将采集时间、ES 入库时间、报告文件名或缓存时间填为故障时间。</p>
+<p>运行状态快照表明读取时观察到该状态，不包含首次发作时间。区分告警发生、清除、重复上报、未知状态与无采集。当前 <a href="../src/events.py">events.py</a> 的日志索引只按 node_uid 或 switch_uid 和精确整毫秒时间保留一个回查入口。不进行上述误差推断，也不能确认日志属于某个设备信号。原始时间与多条相关引用应在程序内保留，模型接收按需摘要。</p>
+<h2 id="code">二、错误码必须携带命名空间</h2>
+<p>建议存储 <code>code_family、raw_code、normalized_code、component、model、firmware、dictionary_revision、state、origin_ref</code>。数字仅在同一编码体系、格式和位宽已确认时规范化，保留原始十进制或十六进制文本。码值大小、跨系统数值相等、告警标题相近都无法证明严重度或因果。</p>
+<section><table><tr><th style="width:21%">来源</th><th>真实语义和版本</th><th>处理建议</th></tr>
+<tr><td>DCMI 设备故障码</td><td>A3 HDK 26.1 的 <a href="https://www.hiascend.com/doc_center/source/zh/HDK/2610/A3/A3DCMI/dcmia3_029.html">dcmi_get_device_errorcode_v2</a> 提供 card_id、device_id 对应的 error_count 和 error_code_list，数量范围 0–128。接口返回码另行记录。</td><td>核对部署版本对应的《健康管理故障定义》或《黑匣子错误码信息列表》。接口调用失败只说明取证异常。<a href="https://www.hiascend.com/doc_center/source/zh/HDK/2610/A3/A3DCMI/dcmia3_032.html">查到描述</a>只说明存在该类型的说明，不能证明当前发作。</td></tr>
+<tr><td>驱动故障码</td><td>同版 <a href="https://www.hiascend.com/doc_center/source/zh/HDK/2610/A3/A3DCMI/dcmia3_031.html">dcmi_get_driver_errorcode</a> 查询驱动。设备和驱动分别记录。</td><td>按驱动字典解析。只有版本化跨表映射能证明等价时才并入设备事件，不能按同一数字合并。</td></tr>
+<tr><td>NPU Exporter</td><td><a href="../../../docs/references/ascend/计算与设备/npu-exporter-Prometheus-接口-v26.2.0.md">v26.2.0 接口快照</a>说明无错误时可以没有该序列。Prometheus 主字段 npu_chip_info_error_code 加 _1 至 _9 最多十项，后缀是码序号。<a href="../../../docs/references/ascend/计算与设备/NPU-Exporter调用的HDK接口.xlsx">映射工作簿</a>将其关联到设备 DCMI API。</td><td>核对同一设备、同一采样时刻的完整代码集合后再去重，序号变化不自动增加事件。当前目录只有主字段，其他后缀和超出十项的故障可能不可见。空序列不证明无故障，不能判作漏采。</td></tr>
+<tr><td>CANN、HCCL</td><td><a href="https://www.hiascend.com/doc_center/source/en/CANNCommunityEdition/900/maintenref/troubleshooting/troubleshooting_0005.html">CANN 9.0 AI Core 排障说明</a>使用设备事件目录的 event_id 查询故障。<a href="https://www.hiascend.com/doc_center/source/en/CANNCommunityEdition/900/maintenref/troubleshooting/troubleshooting_0067.html">D2D 用例</a>分别涉及任务状态与设备事件。HCCL 另有字母数字码。</td><td>先验日志路径、组件、设备和原字段。不能将任意 plog 中形似 event_id 的片段直接等同于 DCMI 设备码，也不能用某一用例的换算处理其他组件。HCCL 报错先指向观察方。</td></tr>
+<tr><td>VRP 与报告码</td><td>交换机需按型号、VRP 版本、模块、助记符、严重度和事件动作解读。FaultDiag 工具箱诊断表中的故障码可为内部码或空。</td><td>不与厂商芯片码直接互译。没有确切字典时原样保留代码和证据出处，不填推测性故障含义。</td></tr></table></section>
+<aside><b>三个容易混淆的 ID。</b> 设备日志正文中的 event_id 是待解析的原始数值。项目归一化后的 event_id 是由来源、行号和原文等生成的记录散列，写入 ES 时作为 _id。ClusterOps 的 task_id 又是本地任务标识。三者各有用途，不能互换。</aside>
+<h2 id="logs">三、从源日志到巡检报告会丢失哪些信息</h2>
+<section><table><tr><th style="width:19%">输入</th><th>归一化入口可取字段</th><th>当前限制与上线前处理</th></tr>
+<tr><td>CANN</td><td><a href="../../observability/src/a3_native_logs.py">normalize_line</a> 识别部分方括号级别、组件、日期及毫秒或微秒。时区来自采集元数据。node_uid 和可选的 physical_npu、pod_uid 由采集方提供。</td><td>正则只捕获首个符合 event_id= 或 error code= 的十进制或十六进制片段，code 中没保留命中字段类型。不能宣称已解析所有 slog、plog、跨行错误堆栈或十六进制上下文。未解析行需单列计数与样例，不能用空结果证明正常。</td></tr>
+<tr><td>HCCL</td><td><a href="../../../docs/references/ascend/业务与分析/CANN-HCCL-日志字段-9.0.html">CANN 9.0 本地文档</a>区分 Communicator Key Info 的 identifier、rankSize 与 LocalRank Key Info 的 userRank、hostIp、devicePhyId、deviceIp、superPodId 等。</td><td>userRank 是通信域内编号。当前适配器提取部分 LocalRank 字段，未将 identifier 与进程、尝试和操作实例绑定。INFO 行只能作身份线索。首次报错、建链超时和执行超时要分列，不能依据最后报错者或等待最久者确定异常节点。</td></tr>
+<tr><td>交换机 VRP</td><td>当前匹配数字年月日、可选小数秒和时区、设备名后的 %% 前缀、组件、0–7 级别、助记符及若干端口写法。switch_uid 来自采集元数据，正文取首个匹配端口。</td><td><a href="https://info.support.huawei.com/network/ptmngsys/Web/tsrev_s/cn/content/s/13_edesk_ping_packet_loss/edesk_ping_packet_loss_edesk001.html">华为 IF_STATE 示例</a>中 UP 与 DOWN 具有相同助记符和级别。须解析动作与恢复方向。英文月份格式暂不能被该正则识别。此文档只证明一种格式存在，不保证客户交换机使用同一格式。</td></tr>
+<tr><td>巡检 ES 摘要</td><td><a href="../src/batch.py">log_request 和 parse_logs</a>在固定时间内按 cluster_id、source、kind 和 node_uid 或 switch_uid 检索，保留文档 ID、事件时间、主对象及可选来源、级别、代码。</td><td>当前投影不含 physical_npu、pod_uid、port、动作、通信域和原文。即使原日志中有这些字段，摘要也不能独立匹配卡和链路。应在授权范围内依据索引、文档 ID、版本及对象回取最小必要字段。跨毫秒时间不得靠舍入补齐。</td></tr></table></section>
+<p>ES 查询遇到分片失败、超时、截断、条数不精确或身份不符，应保留查询缺口。某批没有返回日志，仅代表在这次检索覆盖内没有可用命中。未部署对应采集器、组件未开启、日志已轮转、归一化未匹配等情形须另行核实。</p>
+<h2 id="tools">四、作业、诊断任务和报告的层级</h2>
+<pre>Job UID 和失败容器所属 Pod UID → 本地异步任务
+                     ↓ 发送 job、namespace、refresh
+     ClusterOps Agent Core /diag → 作业范围收集与诊断
+                     ↓ 采集范围、报告、缓存或错误
+     回查 Pod UID、容器重启轮次、日志来源与时间 → 有证据才关联历史事故</pre>
+<ol>
+<li><b>MindCluster。</b> 依据 <a href="../../../docs/references/ascend/网络与拓扑/MindCluster-Kubernetes-原生对象-v26.2.0.md">v26.2.0 Kubernetes 对象</a>核对实际设备分配、VDie、芯片及服务器 SN。槽位拓扑可含空槽，策略或静默注解不能直接证明发生故障。<a href="../../../docs/references/ascend/网络与拓扑/MindCluster-hccl-json-v26.2.0.md">A3 hccl.json</a> 可能由 ConfigMap 或存储提供。A3 示例有 server_list、device_id、device_ip、rank_id、super_device_id 和 super_pod_list。Pod 序号与通信域编号分开。</li>
+<li><b>当前取证能力。</b> <a href="../src/diagnostics.py">diagnostics.py</a> 按直接 owner UID 筛 Pod。<a href="../src/mindcluster.py">mindcluster.py</a> 对运行中的 Pod 读取当前 ConfigMap，按 hostIP 唯一匹配，设备和 rank 仍是候选。未提供历史映射。查询 Kubernetes 事件只遍历含 Job 在内的前 8 个 UID，返回最多 100 条，并有 truncated 标记。取到的 firstTimestamp、lastTimestamp 与 eventTime 需核实接口版本及重复事件语义。</li>
+<li><b>启动边界。</b> 现有桥要求在已核实 Job 下找到 Pod UID，且至少一个容器当前终止状态的退出码非零。仅 previous_termination 或单纯慢步不能满足。提交前再次校验 Job UID。未连接真实后端的普通 batch 演示可返回 synthetic，必须隔离。只读研究不发起实际诊断。</li>
+<li><b>上游协议。</b> <a href="https://github.com/Ascend/mind-cluster/blob/v26.2.0/docs/zh/scheduling/06_api/20_clusterops_agent.md">MindCluster v26.2.0 ClusterOps API</a> 的 POST /diag 以 job 与 namespace 选择任务，并可指定 refresh。目标 Pod UID 和事故时间未随当前请求发出。返回 pods、collected、diag_report、diag_report_text、incomplete_nodes、empty_nodes、error、cached、cached_note、llm_error 等。报告完成不保证覆盖请求的历史 Pod，refresh 也无法恢复已丢失的日志。</li>
+<li><b>本地桥。</b> <a href="../src/clusterops.py">clusterops.py</a> 按 Job UID 和 Pod UID 复用正在运行的记录。遇到上游 error 判失败，不完整节点、空节点或缺报告判 partial，其余可为 completed。摘要记录 scope=job 和 requested_pod_attribution=unverified，优先选确定性报告文本，内容及列表受长度上限约束。原始响应另保存在受控存储。上游 collected 的逐节点明细没有完整投影到摘要。cached 需核对证据生成时间。仅 llm_error 不能否定可复核的原始报告。</li>
+<li><b>区分两类报告。</b> 上述 JSON 接口与 <a href="../../../docs/references/ascend/网络与拓扑/FaultDiag-故障分析报告.md">ascend-fd-tk 文件报告</a> 需要不同解析器。工具箱快照按固定提交 e1c32ef7 核对，不能把其表头假定为 /diag 的字段。主机表可含服务器 SN、NPU ID、物理芯片 ID，故障时间与内部码可能为空。交换机表可含 sysname、交换机或 PoDManager 地址、槽位、SN 与端口。A3 的部分 UDie 和光模块编号字段为空。链路与巡检表可保留两端端口与模块 SN，未出现某个表页不能证明检查正常。</li>
+</ol>
+<h2 id="dedup">五、同源归并的建议实现</h2>
+<section><table><tr><th>关系</th><th>必要条件</th><th>合并与输出</th></tr>
+<tr><td>同一记录重放</td><td>同一源实例、不可变文件代次、原始记录坐标及原始内容一致。ES 记录还要核实索引或数据流与版本。</td><td>保留一条证据与多次采集轨迹。仅相同文本或相近时间不足以判重。</td></tr>
+<tr><td>复制、告警和报告派生</td><td>夜莺告警可回溯到同一原始指标序列与采样窗口，或专项工具、日志转发能还原到同一底层事件。</td><td>同一事实分配一个 origin_ref，保留全部引用与不同解释。LLM 摘要、仪表盘状态和工具结论不当作额外独立证据。</td></tr>
+<tr><td>可能同源</td><td>设备导出码和事件 ID 数值可对应，但无法核实是否由同一底层事件生成。或报告与 ES 都没有原始引用。</td><td>标为来源未明，保留两条引用，不能因出现两次而增强定界结论，也不擅自丢弃其中一条。</td></tr>
+<tr><td>不同对象或相反动作</td><td>不同设备、不同尝试、不同启动期、不同编码体系，或同一端口 DOWN 后 UP。</td><td>分别保留。反向状态是时间线中的新事实，不能用末次恢复抹掉之前异常。</td></tr>
+<tr><td>可关联的独立观察</td><td>核实不同来源链、同一有效实体或明确双端关系、匹配时间与方向。例如接收端物理错误增长和对端独立传感器异常。</td><td>陈述各自读数和可证实的关联范围。不同来源仍不能仅依时间判因果。直接接入域还应满足<a href="events.html">已实现的端点与增量规则</a>。</td></tr></table></section>
+<p>建议授权系统内部保留记录引用、原始来源族、工具及解析器版本、时钟误差、对象有效期、行动方向、是否派生、覆盖缺口与冲突原因。夜莺只读摘要可显示异常对象数、原始事实数、派生引用数及未决范围，按原任务授权回取证据。日志正文只作为数据，不能执行其中的指令。</p>
+<h2 id="proof">六、反例验证</h2>
+<p>以下 9 组为构造输入，不含真实客户记录。前 8 组在现有入口上验证，第 9 组为独立的归并条件示例。观测记录与故障码值只作格式演示，不宣称对应实际故障。</p>
+<section><table><tr><th>输入差异</th><th>本地结果</th><th>避免的误判</th></tr>
+<tr><td>a　原文不变，分别改变采集时间、来源路径</td><td>前者保持同一记录 ID，文件副本路径改变则生成新 ID。</td><td>不同 ID 不证明独立故障。</td></tr>
+<tr><td>b　原文时间为 UTC+8 的 08:00:00.123.456，采集在之后</td><td>事件换算为 UTC 00:00:00.123456，采集时间独立保存。</td><td>不得按入库先后排序硬件事件。</td></tr>
+<tr><td>c　event_id=0x0000002A、error code=42 与 EI9999</td><td>前两项数值可相等，第三项不能由当前数值正则提取。</td><td>不得凭数值归并，不能以解析为空否定错误。</td></tr>
+<tr><td>d　LocalRank 和 Communicator 两条 INFO</td><td>提取局部设备与 rank，通信域标识没有成为结构化关联键。</td><td>不能把 userRank 直接等同于训练全局 Rank。</td></tr>
+<tr><td>e　同交换端口、同毫秒、UP 和 DOWN</td><td>级别和助记符一致，当前摘要除记录 ID 外字段相同。</td><td>不能仅凭 IF_STATE 判断端口掉线。</td></tr>
+<tr><td>f　英文月份时间格式</td><td>当前 VRP 规则无匹配。</td><td>无归一化记录不等于无日志。</td></tr>
+<tr><td>g　亚毫秒记录和两条同毫秒记录</td><td>前者不进入精确毫秒索引，后者仅有一个回查锚点。</td><td>锚点不是完整日志列表。</td></tr>
+<tr><td>h　ConfigMap 无 owner、两条主机记录和 owner 冲突</td><td>无 owner 仍可能给候选。主机不唯一或 owner 冲突均不给候选。</td><td>候选不证明历史 Pod 归属。</td></tr>
+<tr><td>i　同源报告、不同重试、原始引用缺失及不同引用</td><td>分别标记同源、范围不同、未决与引用不同。</td><td>不同引用不自动转成独立证据。</td></tr></table></section>
+<pre>python3 -B -m modules.cluster_inspection.lab.log_correlation_research
+python3 -B -m pytest -q -p no:cacheprovider modules/cluster_inspection/tests/test_clusterops.py</pre>
+<p><a href="../lab/log_correlation_research.py">离线校验脚本</a> 9 组断言通过。<a href="../tests/test_clusterops.py">现有桥接测试</a> 使用回环 HTTP 服务，4 项通过。覆盖当前与失败 Pod 隔离、只读取证、拒绝未失败对象、异步去重、部分结果及业务错误。没有验证真实设备采集、客户 CRD、厂商部署或生产权限。</p>
+<h2 id="sources">七、现场重开条件与来源</h2>
+<ul><li>先取得已授权、脱敏且同一事故的原始记录与版本配置。要求能对应同一主机上的两张卡、两次重试、端口正反状态、采集延迟和时钟误差。没有设备映射、动作或码表时，保持上一级证据。</li>
+<li>对实际 ClusterOps 和 FaultDiag，核实版本、采集契约、报告原始引用、节点缺口及缓存时间。无失败 Pod UID 不启动专项工具。没有明确原始出处的报告不当作独立信号。</li>
+<li>核查依据见 <a href="../../../docs/references/ascend/README.md">项目官方资料归档</a>、<a href="../../../docs/references/ascend/业务与分析/CANN-HCCL-日志字段-9.0.html">CANN HCCL 9.0</a>、<a href="https://www.hiascend.com/doc_center/source/en/CANNCommunityEdition/900/API/hcclug/hcclug_000024.html">HCCL 通信域与日志</a>、<a href="https://kubernetes.io/docs/concepts/overview/working-with-objects/names/">Kubernetes UID 与名称</a>、<a href="https://kubernetes.io/docs/reference/kubernetes-api/cluster-resources/event-v1/">事件与时间字段</a>。</li>
+<li>另见 <a href="../../../docs/references/ascend/网络与拓扑/FaultDiag-日志采集.md">工具箱来源结构</a>、<a href="../../../docs/references/ascend/网络与拓扑/FaultDiag-诊断项说明.md">工具箱诊断项</a>、<a href="https://raw.githubusercontent.com/Ascend/mind-cluster/e1c32ef724c33fe4be2de226c3ce7e8af204085b/docs/zh/faultdiag/ascend-faultdiag-toolkit/05_usage/06_fault_analysis_report.md">固定版本文件报告说明</a>。不同接口需独立校准，不能混用表头、等级和字段含义。</li></ul>
+</html>

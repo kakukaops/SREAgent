@@ -1,0 +1,1 @@
+{"metrics":["site_chip_fault","site_network_ok","node_load1","customer_node_memory_MemAvailable_bytes","site_disk_read_ms","node_disk_reads_completed_total"],"es":{"event.action":"keyword","host.name":"keyword","message":"text","@timestamp":"date","event.id":"keyword","maintenance":"boolean"},"issues":[]}

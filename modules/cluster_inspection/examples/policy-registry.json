@@ -1,0 +1,86 @@
+{
+  "namespace": "training",
+  "plans": [
+    {
+      "plan": {
+        "inspection_id": "audit",
+        "source": "synthetic",
+        "cluster_id": "lab",
+        "start_ms": 1767225600000,
+        "end_ms": 1767225602000,
+        "groups": [
+          {
+            "metrics": [
+              "node_disk_read_time_seconds_total"
+            ],
+            "inventory": [
+              {
+                "node_uid": "n1",
+                "device": "disk0"
+              },
+              {
+                "node_uid": "n2",
+                "device": "disk0"
+              }
+            ]
+          },
+          {
+            "metrics": [
+              "node_disk_reads_completed_total"
+            ],
+            "inventory": [
+              {
+                "node_uid": "n1",
+                "device": "disk0"
+              },
+              {
+                "node_uid": "n2",
+                "device": "disk0"
+              }
+            ]
+          }
+        ],
+        "max_gap_ms": 1000,
+        "policy": {
+          "revision": "test-v1",
+          "thresholds": {
+            "node_disk_read_time_seconds_total": {
+              "op": "ge",
+              "limit": 0.25,
+              "consecutive": 1
+            }
+          },
+          "storage": [
+            {
+              "node_uid": "n1",
+              "device": "disk0",
+              "backend": "pool-a",
+              "source_ref": "mapping-1"
+            },
+            {
+              "node_uid": "n2",
+              "device": "disk0",
+              "backend": "pool-a",
+              "source_ref": "mapping-1"
+            }
+          ],
+          "knowledge": [
+            {
+              "product_version": "example-1",
+              "code_family": "cann.error_code",
+              "code": "EI9999",
+              "check": "核对同窗运行时日志中的首条失败记录及恢复时间"
+            }
+          ]
+        }
+      },
+      "users": [
+        "ops"
+      ],
+      "verified_prom": false,
+      "budget": {
+        "log_pages": 2
+      }
+    }
+  ]
+}

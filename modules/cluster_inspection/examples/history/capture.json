@@ -1,0 +1,17 @@
+{
+  "identity": {
+    "cluster_id": "lab-a3",
+    "namespace": "training",
+    "run_id": "run-3",
+    "attempt_id": "try-2"
+  },
+  "inventory_revision": "inventory-01",
+  "expected_ranks": [
+    0
+  ],
+  "job_uid": "job-uid-42",
+  "workload_resource": "ascendjobs.mindxdl.gitee.com",
+  "workload_name": "demo-training",
+  "pod_selector": "app=demo-training",
+  "inventory_file": "/input/device-inventory.json"
+}

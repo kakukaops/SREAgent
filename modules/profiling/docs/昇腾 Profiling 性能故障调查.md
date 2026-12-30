@@ -1,6 +1,6 @@
 # 用昇腾 Profiling 定位训练性能故障
 
-**建议继续把 Profiling 调查方法纳入现有 `training-slow-step` Skill，并将采集、解析和统计交给工具服务。** 线上先用低开销指标确定哪个作业、哪个轮次、哪些 Step 出现异常，再用短窗 Profile 验证具体假设。PyTorch 训练优先用 Ascend PyTorch Profiler，离线先用 `msprof-analyze` 得到固定统计，再用 MindStudio Insight 或 `msprof-mcp` 追到算子、通信域和时间线。已有官方双 rank 文件可以回归离线链路，客户 910C 的在线采集、实际开销和真实异常归因仍需现场验证。 [Ascend PyTorch Profiler 26.2 指南](https://www.hiascend.com/en-sg/document/detail/en/mindstudio/2620/TITools/ascend_pytorch_profiler/docs/en/developer_notes/ascend_pytorch_profiler_user_guide.md) · [SREAgent 慢 Step Skill](../../assistant/src/skills/training-slow-step/SKILL.md)
+**建议继续把 Profiling 调查方法纳入现有 `training-slow-step` Skill，并将采集、解析和统计交给工具服务。** 线上先用低开销指标确定哪个作业、哪个轮次、哪些 Step 出现异常，再用短窗 Profile 验证具体假设。PyTorch 训练优先用 Ascend PyTorch Profiler，离线先用 `msprof-analyze` 得到固定统计，再用 MindStudio Insight 或 `msprof-mcp` 追到算子、通信域和时间线。已有官方双 rank 文件可以回归离线链路，客户 910C 的在线采集、实际开销和真实异常归因仍需现场验证。 [Ascend PyTorch Profiler 26.2 指南](https://www.hiascend.com/en-sg/document/detail/en/mindstudio/2620/TITools/ascend_pytorch_profiler/docs/en/developer_notes/ascend_pytorch_profiler_user_guide.md) · [SREAgent 慢 Step Skill](../../step_trace/skills/training-slow-step/SKILL.md)
 
 ## 先定位异常窗口，再决定是否抓 Profile
 
@@ -57,7 +57,7 @@ msprof-analyze advisor all -d ./cluster_data -o ./advisor_output
 
 ## 夜莺 Skill 编排判断，工具交付可复查证据
 
-沿用 `training-slow-step` 的告警和离线入口。Skill 负责决定何时需要补 Profile，确认窗口、覆盖和基线，按症状选择取证工具，并用**观测事实、候选原因、验证缺口**来组织报告。跨多个调查场景反复复用该流程时，再提取独立的昇腾 Profile 子 Skill。MindStudio 提供快慢 rank、通信、计算和数据库探索等专项 Skill，可由现有 Profiler Agent 执行。正式迁移前需验证夜莺宿主的工具、权限及文件访问契约。 [现有 Skill](../../assistant/src/skills/training-slow-step/SKILL.md) · [官方 Profiler Skill](https://gitcode.com/Ascend/msagent/tree/master/skills/profiler) · [官方集成指南](https://gitcode.com/Ascend/msagent/blob/master/docs/en/user_guide/integration-guide.md)
+沿用 `training-slow-step` 的告警和离线入口。Skill 负责决定何时需要补 Profile，确认窗口、覆盖和基线，按症状选择取证工具，并用**观测事实、候选原因、验证缺口**来组织报告。跨多个调查场景反复复用该流程时，再提取独立的昇腾 Profile 子 Skill。MindStudio 提供快慢 rank、通信、计算和数据库探索等专项 Skill，可由现有 Profiler Agent 执行。正式迁移前需验证夜莺宿主的工具、权限及文件访问契约。 [现有 Skill](../../step_trace/skills/training-slow-step/SKILL.md) · [官方 Profiler Skill](https://gitcode.com/Ascend/msagent/tree/master/skills/profiler) · [官方集成指南](https://gitcode.com/Ascend/msagent/blob/master/docs/en/user_guide/integration-guide.md)
 
 工具服务优先交付固定、可测试的查询。当前 `get_training_profile` 能读 SQLite 导入摘要，通信抽样只覆盖首个操作。应增强为按 Step 和通信组聚合，校验表结构、单位、身份、消息大小和可比性，返回预期与实际覆盖 rank、原始行或时间窗、截断和时钟状态。示例数据的逐 rank 库使用 `STEP_TIME.id`，聚合库使用 `StepTraceTime.step`，需要按源表转换 NS 与 µs。既有 `analyze_training_profile` / `get_profile_analysis` 继续作为深度分析路径，放在固定查询无法解答且制品足够时。任务报告只覆盖一侧时，应保留已有逐 rank 摘要并标记专项结果为部分完成。 [SQLite 导入器](../src/import_training_profile.py) · [异步分析](../src/profile_analysis.py) · [已有专项报告](../../../.sre-demo/msagent-bridge-report.md)
 

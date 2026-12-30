@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>P0.1 多节点定界｜值班解读与回放验收</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#19374b;background:#eff5f7;font:16px/1.75 system-ui,"Noto Sans CJK SC","Microsoft YaHei",sans-serif}
+main,nav,.wrap{width:min(1060px,94%);margin:auto}header{background:#12334b;color:#fff;border-bottom:5px solid #30af9f}.wrap{padding:32px 0 22px}header small{color:#a2ebd9;font-weight:700;letter-spacing:.08em}h1,h2,h3{line-height:1.4}h1{font-size:clamp(27px,4vw,38px);margin:12px 0}header p{max-width:900px}nav{display:flex;flex-wrap:wrap;gap:8px 22px;padding:18px 0}a{color:#00665e;text-underline-offset:4px}section{padding:23px 28px;margin-bottom:20px;background:#fff;border:1px solid #d9e5eb;border-radius:14px}h2{margin:0 0 12px;font-size:23px}h2 span{color:#087368;margin-right:12px}p{margin:10px 0}figure{margin:20px 0}.wide,pre{overflow:auto}svg{min-width:720px;width:100%;display:block}svg text{font-size:16px;text-anchor:middle;fill:#18384e}.title{font-size:18px;font-weight:700}figcaption,.note{font-size:14px;color:#516c7f;margin-top:8px}
+aside{padding:14px 18px;background:#fff1df;border-left:4px solid #d28a37;margin:15px 0}.result{background:#e5f6ef;border-color:#0a8876}
+table{width:100%;min-width:680px;border-collapse:collapse;font-size:15px}th,td{vertical-align:top;text-align:left;padding:11px;border-bottom:1px solid #dce7ed}th{background:#e0f1ee}td:first-child{font-weight:650;width:25%}tr:nth-child(even){background:#f6f9fb}
+pre{padding:16px;background:#15364d;color:white;border-radius:9px;font:14px/1.6 monospace}code{font-size:.92em;overflow-wrap:anywhere}li+li{margin-top:7px}
+.cells{min-width:720px;display:grid;grid-template-columns:110px repeat(9,1fr);gap:6px;text-align:center;align-items:center;font-size:15px}.cells span,.cells i,.cells b{border-radius:6px;padding:8px 0;font-style:normal}.cells i{background:#e6edf2}.cells b{background:#dae9f6;color:#194f77}.cells span{background:#d1f0e6;color:#055a4f}.cells .off{background:#ffebd3;color:#803e06}.cells strong{text-align:left}
+@media(max-width:720px){section{padding:16px}h2{font-size:21px}ul,ol{padding-left:22px}}
+@media print{@page{size:A4;margin:12mm}*{print-color-adjust:exact}body{font-size:10pt;background:white}nav{display:none}section{padding:10px 0;border:none}.wrap,main{width:100%}.wrap{padding:12px}table,svg,.cells{min-width:0}figure,aside,tr,pre{break-inside:avoid}h2,h3{break-after:avoid}table,.cells{font-size:9pt}pre{white-space:pre-wrap;font-size:9pt}}
+</style></head><body>
+<header><div class="wrap"><small>XING4.1　 /　 昇腾 A3　 /　 P0.1　 /　 只读回放验收</small>
+<h1>慢 Step 定界，先看哪些节点值得复核</h1>
+<p>同一事故可保留多个节点。值班人员先看复核清单和覆盖缺口，再查每个 Rank 的阶段、等待与资源证据。当前实现只提供调查建议，尚未验证客户集群上的处置成功率与恢复 SLA。</p></div></header>
+<nav><a href="scope-audit.html">P0.7 场景定界验收</a><a href="ablation.html">P0.6 最小采集集</a><a href="acceptance.html">P0.5 规模化盲测</a><a href="handoff.html#recovery-guide">P0.4 恢复核验</a><a href="handoff.html">P0.3 处置交接</a><a href="../../../archive/step_trace/versions/rolling.html">P0.2 告警滚动复判</a><a href="#case">交接示例</a><a href="#budget">查询预算</a><a href="#rules">判定与降级</a><a href="#checks">验收清单</a><a href="xing.html">六阶段目录</a><a href="sla-review.html">原始评审</a></nav>
+<main>
+<section id="case"><h2><span>01</span>一台迟到，另一台计算退化，谁先查？</h2>
+<p>构造 5 个健康步，耗时均为 100 ms。第 6–8 步均为 140 ms。第 8 步 R0 与 R1 通信，R1 晚到 30 ms，传输耗时不变。独立的 R2 在三步中计算都由 50 增至 80 ms，目标步另有同卡频率旁证。</p>
+<figure><div class="wide"><svg viewBox="0 0 950 248" role="img" aria-label="R0 只记录为可能等待，R1 所在节点 b 仅调查，R2 所在节点 c 有连续计算退化及独立旁证，进入复核。">
+<defs><marker id="arr" markerWidth="7" markerHeight="7" refX="8" refY="5" viewBox="0 0 10 10" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#60879c"/></marker></defs>
+<g fill="#e8f0f5"><rect x="5" y="8" width="210" height="65" rx="8"/><rect x="5" y="91" width="210" height="65" rx="8"/><rect x="5" y="174" width="210" height="65" rx="8"/></g>
+<g fill="#f1f6f8"><rect x="259" y="8" width="371" height="65" rx="8"/><rect x="259" y="91" width="371" height="65" rx="8"/><rect x="259" y="174" width="371" height="65" rx="8"/></g>
+<rect x="675" y="8" width="269" height="65" rx="8" fill="#e5ebef"/><rect x="675" y="91" width="269" height="65" rx="8" fill="#ffecd2"/><rect x="675" y="174" width="269" height="65" rx="8" fill="#cdf1e6"/>
+<g stroke="#60879c" stroke-width="2" marker-end="url(#arr)"><path d="M216 40H254"/><path d="M631 40H670"/><path d="M216 123H254"/><path d="M631 123H670"/><path d="M216 206H254"/><path d="M631 206H670"/></g>
+<text x="110" y="46" class="title">R0 · 50 ms 就绪</text><text x="110" y="129" class="title">R1 · 80 ms 就绪</text><text x="110" y="212" class="title">R2 · 计算增 30 ms</text>
+<text x="445" y="46">早到，未发现本地退化</text><text x="445" y="129">迟到，尚无重复的本地阶段证据</text><text x="445" y="212">同一部署下 3 步退化，同卡频率旁证</text>
+<text x="809" y="34" class="title">保留影响范围</text><text x="809" y="57">waiting_ranks · R0</text>
+<text x="809" y="117" class="title">节点 b · 继续调查</text><text x="809" y="140">investigate</text>
+<text x="809" y="200" class="title">节点 c · 人工复核</text><text x="809" y="223">review</text>
+</svg></div><figcaption>图 1　回归用例 test_late_rank_does_not_mask_independent_phase。原始评审中的 R2 只有单步记录。此例补充三步同部署证据，以展示升级条件。只有单步时仍会保留 R2 调查线索。</figcaption></figure>
+<aside class="result"><b>交接结果　partial</b>　优先复核 uid-c，继续跟进 uid-b。R0 只有可能等待的证据。未证明更换 uid-c 能消除全部降速，不授权驱逐。</aside>
+<p>调用 <code>analyze_fault_window</code>，成功确认作业降速后查阅 <code>report.diagnosis.node_scope</code>。未达确认条件时先读取 <code>baseline.status</code>，此时没有清单。</p>
+<pre id="example">{
+  "status": "partial",
+  "review_node_uids": [
+    "uid-c"
+  ],
+  "waiting_ranks": [
+    0
+  ],
+  "unresolved_ranks": [],
+  "eviction_authorized": false,
+  "nodes": [
+    {
+      "node_uid": "uid-b",
+      "node": "b",
+      "ranks": [
+        1
+      ],
+      "support": [],
+      "status": "investigate",
+      "reasons": [
+        "missing_repeated_corroborated_phase"
+      ]
+    },
+    {
+      "node_uid": "uid-c",
+      "node": "c",
+      "ranks": [
+        2
+      ],
+      "support": [
+        {
+          "rank": 2,
+          "phase": "compute",
+          "supporting_steps": [
+            6,
+            7,
+            8
+          ],
+          "metric": "npu_clock_hertz"
+        }
+      ],
+      "status": "review",
+      "reasons": []
+    }
+  ]
+}</pre>
+<p class="note">上方为合成测试返回字段节选。节点名称可重复使用，需按集群、作业、运行尝试、目标步和节点 UID 解读。完整信号值及设备标识见同一报告中对应 Rank 的 candidates[].resource_evidence。</p></section>
+<section id="budget"><h2><span>02</span>第九个 Rank 如何获得明细名额</h2>
+<p>32 人组内 R0–R8 进度连续偏慢，前 8 人在节点 A，R8 在节点 B。展示仍保持原排序。在线先查有限范围内的事故时绑定，每个已知 UID 优先选一个代表，再按原顺序补足 8 个明细名额。</p>
+<figure><div class="wide"><div class="cells">
+<strong>初筛顺序</strong><i>R0</i><i>R1</i><i>R2</i><i>R3</i><i>R4</i><i>R5</i><i>R6</i><i>R7</i><i>R8</i>
+<strong>节点绑定</strong><b>A</b><b>A</b><b>A</b><b>A</b><b>A</b><b>A</b><b>A</b><b>A</b><span>B</span>
+<strong>原查询</strong><b>查</b><b>查</b><b>查</b><b>查</b><b>查</b><b>查</b><b>查</b><b>查</b><i>未查</i>
+<strong>当前查询</strong><b>查</b><b>查</b><b>查</b><b>查</b><b>查</b><b>查</b><b>查</b><span class="off">保留</span><span>查</span>
+</div></div><figcaption>图 2　R7 留在节点 A 的候选集合，R8 获得明细名额。此例明细查询没有返回阶段证据，两台均只供调查。8192 Rank 合成对照中同样保留了两个 UID。</figcaption></figure>
+<div class="wide"><table><thead><tr><th>数据来源</th><th>调用频率与规模</th><th>超限或缺失时</th></tr></thead><tbody>
+<tr><td>组内初筛与全局覆盖</td><td>每组每步至少 8 个可比样本且覆盖至少 90%。只要该组条件满足，其他组缺测不影响组内判定。至少两步偏慢才进入进度候选。</td><td>成员可比次数少于两次时，范围标为 partial。coverage.incomplete_group_count 统计存在这类成员的组数，incomplete_groups 最多列出前 8 组及各组可比人数。参见<a href="ablation.html#scale">跨规模对照</a>。</td></tr>
+<tr><td>进度与拓扑</td><td>每次已确认窗口复用已有进度查询。单靠初筛最多读取 32 个 Rank 的事故时拓扑，原展示保留前 8 个。已有阶段及通信成员仍按原逻辑核验。</td><td>初筛有 40 个候选时最多展开 32 个，screen_omitted 为 8。其他证据仍可能覆盖其中部分。未知 UID 保留 Rank。</td></tr>
+<tr><td>阶段明细</td><td>进度候选优先，空余名额可补查同组同次证实的迟到者。一次定向查询最多 8 个 Rank、100 条明细。P0.5 在同一次查询中读取最近 3 个连续慢步的已有明细，逐步校验时间和绑定。</td><td>detail_ranks 指实际选中查询的成员。查不到记录时不虚构历史，不凭迟到确认节点。</td></tr>
+<tr><td>设施与日志</td><td>设备和网络查询共用最多 32 个绑定的范围，优先覆盖不同 UID。纯迟到也进入查询范围。</td><td>resource_omitted 记录超限的绑定数，telemetry_gaps 记录查询错误等缺口。设施信号不能替代本地阶段证据。</td></tr>
+</tbody></table></div>
+<aside>以上限额不代表整个作业只读 32 个绑定。显式阶段、通信成员以及无 rank_layout 的旧路径可触发更大范围的拓扑查找。生产验收需测数据源耗时、队列、返回字节、CPU 和内存。训练侧无新增事件、同步、集合通信、写盘或张量回读。</aside>
+</section>
+<section id="rules"><h2><span>03</span>什么时候可以交给人工复核</h2>
+<ol><li>保留通信迟到、阶段退化和初筛命中。阶段限 compute、host、data。只有明确的布尔值 comparable=true 且耗时超过健康值 10% 才计入。</li>
+<li>当前连续慢步内，同一 Rank、同一阶段、同一节点名、node_uid、pod_uid 和 physical_npu 至少出现两次，含目标步。客户数据还需事件时间处于有效绑定期。重复阶段记录不计两次。</li>
+<li>目标步需有匹配资源与阶段的支持信号，计算需同卡。UID 和名称冲突、反向旁证、可能等待、通信组整体变慢、已识别的共同偏移或通信证据不完整，均阻止相关节点升级。</li>
+<li>同一节点至少一名成员满足支持条件，且没有上述冲突，才列入 review_node_uids。其他成员仍保留各自证据。工作量可比性依赖上游正确生成 comparable，算法尚不能独立证明负载、依赖或全局阻塞。</li></ol>
+<div class="wide"><table><thead><tr><th>整体状态</th><th>解读与动作</th></tr></thead><tbody>
+<tr><td>review</td><td>已保留的候选节点均达到人工复核门槛。检查覆盖分母及尚未验证的上游、共享资源和业务影响。不能推断未观测成员健康。</td></tr>
+<tr><td>partial</td><td>仍有仅供调查、未绑定、共享域并存、截断或采集缺口。可并行复核已具备证据的子集，不能宣布范围闭合。</td></tr>
+<tr><td>shared_domain</td><td>有通信组退化或同角色共同变化，未选出本地复核节点。共同变化采用至少两步组内相对偏差中位数 ≥10% 且耗时增量中位数 ≥5 ms 的初始规则。此规则待现场校准，不直接证明网络故障。</td></tr>
+<tr><td>undetermined</td><td>无法形成节点或共享域清单。保留作业降速事实，继续核实覆盖、角色和负载。</td></tr>
+</tbody></table></div>
+<p>客户观测的整体状态未达到 review 时，旧的恢复复核流程返回 collect_evidence。所有状态下 <code>eviction_authorized=false</code>。恢复状态与实际执行仍需分开核验。</p></section>
+<section id="checks"><h2><span>04</span>回放验收与剩余任务</h2>
+<p>六个模块共通过 <b>157 项测试</b>。其中新加 17 项节点定界测试和 1 项多场景模拟回归。使用内存、临时文件和模拟后端，未连接真实训练集群。</p>
+<div class="wide"><table><thead><tr><th>输入场景</th><th>已验证的结果</th></tr></thead><tbody>
+<tr><td>独立双机、同机双卡</td><td>双机输出两个 UID，同机 R2 与 R3 合并为一个 UID。已通过模拟事件和原生监控样本进入在线读取入口。</td></tr>
+<tr><td>等待、共享、时钟缺失</td><td>等待者、整组网络退化和缺失时钟的相关成员不升级。32 人同时慢 40% 时保留共同偏移。</td></tr>
+<tr><td>128 人中 40 人慢</td><td>初筛展开上限 32，报告其余 8 人未展开。未绑定候选单列，整体为 partial。</td></tr>
+<tr><td>64 人共享域</td><td>设施查询只选 32 个绑定，最后一台节点的 R63 获得名额。其余 32 个绑定计入缺口。</td></tr>
+<tr><td>8192 Rank 中 9 人慢</td><td>8192 人均可比，初筛查 9 个绑定，覆盖两台候选节点。此例仅验证筛查逻辑与调用数量。</td></tr>
+</tbody></table></div>
+<h3>仓库根目录复现</h3>
+<pre>python3 -m unittest -v modules.step_trace.tests.test_node_scope
+python3 -m unittest modules.simulation.tests.test_generate_fault_telemetry.FaultTelemetryTests.test_node_scope_of_simulated_incidents</pre>
+<p><b>后续进展</b>　<a href="../../../archive/step_trace/versions/rolling.html">P0.2 告警滚动复判</a> 已支持同一告警跨步推进、数据晚到时有界重试，按时间和版本刷新清单。<a href="handoff.html">P0.3 处置交接</a> 可演练换机前校验。跨重启持续恢复、节点整集召回和现场查询预算仍需验证。</p>
+<p><a href="sla-review.html#next">生产验收目标</a>　<a href="xing-collection.html">指标采集手册</a>　<a href="../../../archive/step_trace/versions/plan.html">开发计划</a></p></section>
+</main></body></html>

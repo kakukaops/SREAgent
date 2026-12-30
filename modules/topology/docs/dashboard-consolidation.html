@@ -1,0 +1,26 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>A3 千卡模拟与夜莺大盘整合评估</title>
+<style>body{font:16px/1.75 system-ui;color:#183447;background:#f4f8fa;max-width:1080px;margin:auto;padding:3vw}header{background:#123749;color:white;padding:1.5em;border-radius:14px}h1,h2{line-height:1.35}section{overflow:auto}table{border-collapse:collapse;background:white;width:100%}td,th{padding:.7em;border:1px solid #c9dce2;text-align:left;vertical-align:top}th{background:#dcefeb}a{color:#006575}aside{background:#fff2db;padding:1em;border-left:4px solid #c77926}.pods{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:.6em}.pods div,figure{text-align:center;padding:1em;background:#deeeeb;border-radius:9px}figure{margin:1em 0;background:white}code{overflow-wrap:anywhere}tr{break-inside:avoid}</style>
+<header>2026-12-29　·　夜莺 v9.4.0　·　整合前评估<h1>四个 256 卡超节点，共用一套资产和故障状态</h1>当前 11 张大盘，171 个面板定义（含分组标题）。建议保留 5 张常用大盘、1 张专项大盘。评估时尚未修改运行环境。</header><aside>本页保留整合前记录，当前演示请查看<a href="scale.html">千卡运行与验收指南</a>。请勿将旧版配置导入当前大盘。</aside>
+<h2>一、核查结果</h2>
+<p>本机夜莺 board 和 board_payload 已逐张核对。原全景按四个 384 卡超节点生成。六节点组取两个域的各三台主机，复用同一布线生成器，但有独立的名称、采集任务和故障状态。两组不能相加，也不能直接合并历史。重复主要体现在运维入口、指标展示和模拟状态维护，171 不是重复面板数。</p>
+<section><table><tr><th>现有编号及面板数</th><th>建议去向</th><th>迁移时必须保留</th></tr>
+<tr><td>#2 全景 11，#11 巡检总览 25</td><td>保留 #11 集群总览，迁入 #2 全景</td><td>4 个域分区、服务器和交换设备状态、事件时间线、训练与巡检结论、覆盖缺口。注入真值与诊断分栏。</td></tr>
+<tr><td>#1 服务器 2，#12 单节点 44</td><td>保留 #12 节点详情，吸收 #1</td><td>八卡状态、主机、容器、挂载及直连端口。卡片和交换端口跳转至对应详情。删除重复的逐卡长曲线。</td></tr>
+<tr><td>#7 单卡 33</td><td>保留单卡详情</td><td>物理卡与 Die、温度、频率、功耗、HBM、ECC、通信计数及关联事件。</td></tr>
+<tr><td>#4 灵衢 L1 14，#5 灵衢 L2 13</td><td>一张灵衢详情，优先沿用 #4</td><td>按子平面、层级、设备和端口筛选。两页 13 个面板同名，但电口、光口字段不同。先验证按介质隐藏不适用面板；若支持不足，保留双页，共用模板。</td></tr>
+<tr><td>#6 RoCE 15</td><td>保留 RoCE 详情</td><td>接入、共享上联、两端方向、队列及 ECN、CNP、PFC。与灵衢共用端口表组件。</td></tr>
+<tr><td>#8 拖尾证据 8</td><td>保留专项入口</td><td>绑定具体作业尝试和调查记录。正常等待与自身退化的区别不能从监控面板推断。</td></tr>
+<tr><td>#9 跨组等待 2，#10 DAG 4</td><td>移出日常目录，归档为实验回放</td><td>先核实实验入口及依赖，保存 JSON、生成器和测试样例，不影响已存在的调查。</td></tr></table></section>
+<h2>二、生产规模与模拟边界</h2>
+<figure><b>同一作业 · 1,024 张物理卡 · 统一库存版本、时间窗和事件 ID</b>
+<div class="pods"><div>A3-01<br>256 卡</div><div>A3-02<br>256 卡</div><div>A3-03<br>256 卡</div><div>A3-04<br>256 卡</div></div>
+域内各自维护灵衢 L1/L2 布线　｜　跨域通过 RoCE 互联<br>主机侧管理和存储、带外维护分开标注<br>↓<br>全局总览 → 节点 → 单卡 / 灵衢端口 / RoCE 端口　·　需要时跳转拖尾证据</figure>
+<aside>已确认 4 × 256 卡。沿用每机 8 张物理卡的假设时，每域 32 台，共 128 台。不能依据卡数推出实际 Die 数、Rank 总数、机柜数、L2 芯片数、Leaf/Spine 数或分支带宽。旧模型每域 8 个 Leaf、每 Leaf 6 台主机，直接截到 32 台会制造不均匀的伪布线。</aside>
+<p>建议将每域服务器清单、卡及 Die 对应、灵衢平面和双端链路、RoCE 接入和上联、存储及管理网络拆成可替换配置。未拿到客户资料时，允许沿用标明为假设的参考结构做功能验证。按设备 UID 与端口联合绑定，禁止将共享链路等同于所有下挂主机异常。</p>
+<h2>三、按优先级执行</h2>
+<ol><li>冻结旧配置并备份大盘、跳转、数据源、告警和模拟入口。建立 4 × 256 的唯一资产清单，校验总数、UID、端口冲突、跨域误接及作业成员关系。旧 384 卡模板只供历史回放。</li>
+<li>同一场景驱动两类观测及日志。覆盖全部 1,024 卡的基础状态，细粒度采样按对象适用性登记。六节点成为同一清单的快速测试子集，至少另有覆盖四域的试验。现有两个后端先保留，先统一字段和身份，避免丢失历史。</li>
+<li>先迁入总览和节点详情，再合并灵衢。总览用四域汇总、128 台主机状态、异常排序和分域下钻，不默认画 128 条曲线。多个异常保留全量明细。异常节点采用后端判定，缺测不显示为健康。</li>
+<li>验证健康、单卡、同域共享 L2、跨域拥塞、主机和存储、训练变慢、缺测及恢复。六节点原计划预计 1,039 次 Prometheus 和 33 次 ES 请求。先对千卡计划只读预检，按域与指标批量取数，测查询次数、响应字节、耗时、首条证据时间及资源消耗，不直接放大预算。超限明确未查范围。</li>
+<li>核对所有链接、告警、Agent 工具、导入脚本和历史报告。新旧窗口结果对账后隐藏旧入口，保留回退配置。若端口联查不等价则不下线对应大盘。</li></ol>
+<p>依据　<a href="../../simulation/docs/inspection-live.html#wiring">模拟组网与回放验收</a> · <a href="../src/a3_wiring.py">共享布线模型</a> · <a href="../../simulation/src/inspection_fabric.py">六节点投影</a> · <a href="inspection-dashboard.html">巡检大盘及查询</a></p></html>

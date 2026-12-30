@@ -1,0 +1,804 @@
+{
+  "namespace": "training",
+  "plans": [
+    {
+      "plan": {
+        "source": "synthetic",
+        "cluster_id": "lab-a3",
+        "start_ms": 1767225600001,
+        "end_ms": 1767225900000,
+        "inspection_id": "a3-log-incident",
+        "groups": [
+          {
+            "inventory": [
+              {
+                "node_uid": "node-a",
+                "vdie_id": "0"
+              },
+              {
+                "node_uid": "node-b",
+                "vdie_id": "0"
+              },
+              {
+                "node_uid": "node-c",
+                "vdie_id": "0"
+              },
+              {
+                "node_uid": "node-d",
+                "vdie_id": "0"
+              }
+            ],
+            "metrics": [
+              "npu_chip_info_health_status"
+            ]
+          },
+          {
+            "inventory": [
+              {
+                "switch_uid": "sw-1",
+                "port": "p1"
+              }
+            ],
+            "metrics": [
+              "sre_a3_switch_interface_rx_discards_total"
+            ]
+          }
+        ]
+      },
+      "snapshot": {
+        "source": "synthetic",
+        "cluster_id": "lab-a3",
+        "start_ms": 1767225600001,
+        "end_ms": 1767225900000,
+        "revision": "lab-v1",
+        "capabilities": {
+          "die": [
+            "npu_chip_info_health_status"
+          ],
+          "port": [
+            "sre_a3_switch_interface_rx_discards_total"
+          ]
+        },
+        "assets": [
+          {
+            "profile": "die",
+            "labels": {
+              "node_uid": "node-a",
+              "vdie_id": "0"
+            }
+          },
+          {
+            "profile": "die",
+            "labels": {
+              "node_uid": "node-b",
+              "vdie_id": "0"
+            }
+          },
+          {
+            "profile": "die",
+            "labels": {
+              "node_uid": "node-c",
+              "vdie_id": "0"
+            }
+          },
+          {
+            "profile": "die",
+            "labels": {
+              "node_uid": "node-d",
+              "vdie_id": "0"
+            }
+          },
+          {
+            "profile": "port",
+            "labels": {
+              "switch_uid": "sw-1",
+              "port": "p1"
+            }
+          }
+        ]
+      },
+      "workload": {
+        "job_uid": "job-42",
+        "run_id": "run-3",
+        "attempt_id": "try-2",
+        "namespace": "training",
+        "source": "synthetic",
+        "cluster_id": "lab-a3",
+        "inventory_revision": "lab-v1",
+        "revision": "binding-v1",
+        "world_size": 4,
+        "segments": [
+          {
+            "job_uid": "job-42",
+            "run_id": "run-3",
+            "attempt_id": "try-2",
+            "start_ms": 1767225600001,
+            "end_ms": 1767225900000,
+            "source_ref": "assignment-1",
+            "members": [
+              {
+                "node_uid": "node-a",
+                "vdie_id": "0",
+                "rank": 0,
+                "pod_uid": "pod-a",
+                "physical_npu": "card-0"
+              },
+              {
+                "node_uid": "node-b",
+                "vdie_id": "0",
+                "rank": 1,
+                "pod_uid": "pod-b",
+                "physical_npu": "card-1"
+              },
+              {
+                "node_uid": "node-c",
+                "vdie_id": "0",
+                "rank": 2,
+                "pod_uid": "pod-c",
+                "physical_npu": "card-2"
+              },
+              {
+                "node_uid": "node-d",
+                "vdie_id": "0",
+                "rank": 3,
+                "pod_uid": "pod-d",
+                "physical_npu": "card-3"
+              }
+            ]
+          }
+        ]
+      },
+      "users": [
+        "operator"
+      ],
+      "verified_prom": true,
+      "workflow": {
+        "job_name": "train-a",
+        "datasource": "TRAINING",
+        "window_seconds": 300,
+        "max_steps": 4,
+        "token_budget": 4096
+      },
+      "alert_scan": {
+        "sources": [
+          {
+            "endpoint": "TRAINING",
+            "group_id": 7,
+            "datasource_id": 9,
+            "verified": true
+          }
+        ],
+        "page_size": 50,
+        "max_pages": 2,
+        "seconds": 5,
+        "history_seconds": 3600
+      },
+      "budget": {
+        "es_requests": 16
+      },
+      "log_scan": {
+        "revision": "a3-events-v1",
+        "sources": [
+          {
+            "name": "kernel",
+            "index": "sre-lab-events",
+            "scope": "node",
+            "targets": [
+              {
+                "role": "worker",
+                "stage": "train",
+                "load": "batch-64",
+                "sampling": "full",
+                "uid": "node-a"
+              },
+              {
+                "role": "worker",
+                "stage": "train",
+                "load": "batch-64",
+                "sampling": "full",
+                "uid": "node-b"
+              },
+              {
+                "role": "worker",
+                "stage": "train",
+                "load": "batch-64",
+                "sampling": "full",
+                "uid": "node-c"
+              },
+              {
+                "role": "worker",
+                "stage": "train",
+                "load": "batch-64",
+                "sampling": "full",
+                "uid": "node-d"
+              }
+            ],
+            "rules": [
+              {
+                "id": "io-retry",
+                "mode": "frequency",
+                "match": {
+                  "message": "I/O retry",
+                  "action": "retry"
+                },
+                "alerts": [
+                  {
+                    "source": "TRAINING/7/9",
+                    "rule_id": 100
+                  }
+                ],
+                "rate": {
+                  "unit": "per_request",
+                  "min_count": 5,
+                  "factor": 3,
+                  "min_delta": 0.03,
+                  "min_peers": 2,
+                  "min_history": 3
+                }
+              },
+              {
+                "id": "oom",
+                "mode": "signal",
+                "match": {
+                  "template": "oom-kill",
+                  "action": "raise"
+                },
+                "alerts": [
+                  {
+                    "source": "TRAINING/7/9",
+                    "rule_id": 101
+                  }
+                ]
+              },
+              {
+                "id": "block-io-error",
+                "mode": "signal",
+                "match": {
+                  "template": "block-io-error",
+                  "action": "raise"
+                }
+              },
+              {
+                "id": "memory-ecc",
+                "mode": "signal",
+                "match": {
+                  "template": "memory-ecc",
+                  "action": "raise"
+                }
+              }
+            ],
+            "verified": true,
+            "history_offsets_ms": [
+              300000,
+              600000,
+              900000
+            ],
+            "fields": {
+              "message": "body"
+            }
+          },
+          {
+            "name": "framework",
+            "index": "sre-lab-events",
+            "scope": "pod",
+            "targets": [
+              {
+                "role": "worker",
+                "stage": "train",
+                "load": "batch-64",
+                "sampling": "full",
+                "uid": "node-a",
+                "pod_uid": "pod-a"
+              },
+              {
+                "role": "worker",
+                "stage": "train",
+                "load": "batch-64",
+                "sampling": "full",
+                "uid": "node-b",
+                "pod_uid": "pod-b"
+              },
+              {
+                "role": "worker",
+                "stage": "train",
+                "load": "batch-64",
+                "sampling": "full",
+                "uid": "node-c",
+                "pod_uid": "pod-c"
+              },
+              {
+                "role": "worker",
+                "stage": "train",
+                "load": "batch-64",
+                "sampling": "full",
+                "uid": "node-d",
+                "pod_uid": "pod-d"
+              }
+            ],
+            "rules": [
+              {
+                "id": "data-retry",
+                "mode": "signal",
+                "match": {
+                  "template": "input-retry"
+                },
+                "alerts": [
+                  {
+                    "source": "TRAINING/7/9",
+                    "rule_id": 110
+                  }
+                ]
+              },
+              {
+                "id": "checkpoint-failure",
+                "mode": "signal",
+                "match": {
+                  "template": "checkpoint-failure",
+                  "action": "raise"
+                }
+              },
+              {
+                "id": "data-worker-exit",
+                "mode": "signal",
+                "match": {
+                  "template": "data-worker-exit",
+                  "action": "raise"
+                }
+              },
+              {
+                "id": "nonfinite-loss",
+                "mode": "signal",
+                "match": {
+                  "template": "nonfinite-loss",
+                  "action": "raise"
+                }
+              },
+              {
+                "id": "skipped-update",
+                "mode": "signal",
+                "match": {
+                  "template": "skipped-update",
+                  "action": "raise"
+                }
+              }
+            ],
+            "verified": true
+          },
+          {
+            "name": "kubernetes",
+            "index": "sre-lab-events",
+            "scope": "pod",
+            "targets": [
+              {
+                "role": "worker",
+                "stage": "train",
+                "load": "batch-64",
+                "sampling": "full",
+                "uid": "node-a",
+                "pod_uid": "pod-a"
+              },
+              {
+                "role": "worker",
+                "stage": "train",
+                "load": "batch-64",
+                "sampling": "full",
+                "uid": "node-b",
+                "pod_uid": "pod-b"
+              },
+              {
+                "role": "worker",
+                "stage": "train",
+                "load": "batch-64",
+                "sampling": "full",
+                "uid": "node-c",
+                "pod_uid": "pod-c"
+              },
+              {
+                "role": "worker",
+                "stage": "train",
+                "load": "batch-64",
+                "sampling": "full",
+                "uid": "node-d",
+                "pod_uid": "pod-d"
+              }
+            ],
+            "rules": [
+              {
+                "id": "restart",
+                "mode": "signal",
+                "match": {
+                  "template": "container-restart"
+                },
+                "alerts": [
+                  {
+                    "source": "TRAINING/7/9",
+                    "rule_id": 120
+                  }
+                ]
+              },
+              {
+                "id": "scheduling",
+                "mode": "signal",
+                "match": {
+                  "template": "failed-scheduling"
+                },
+                "alerts": [
+                  {
+                    "source": "TRAINING/7/9",
+                    "rule_id": 121
+                  }
+                ]
+              },
+              {
+                "id": "FailedMount",
+                "mode": "signal",
+                "match": {
+                  "template": "FailedMount",
+                  "action": "raise"
+                }
+              },
+              {
+                "id": "FailedAttachVolume",
+                "mode": "signal",
+                "match": {
+                  "template": "FailedAttachVolume",
+                  "action": "raise"
+                }
+              },
+              {
+                "id": "Unhealthy",
+                "mode": "signal",
+                "match": {
+                  "template": "Unhealthy",
+                  "action": "raise"
+                }
+              },
+              {
+                "id": "BackOff",
+                "mode": "signal",
+                "match": {
+                  "template": "BackOff",
+                  "action": "raise"
+                }
+              },
+              {
+                "id": "Evicted",
+                "mode": "signal",
+                "match": {
+                  "template": "Evicted",
+                  "action": "raise"
+                }
+              }
+            ],
+            "verified": true
+          },
+          {
+            "name": "device",
+            "index": "sre-lab-events",
+            "scope": "node",
+            "targets": [
+              {
+                "role": "worker",
+                "stage": "train",
+                "load": "batch-64",
+                "sampling": "full",
+                "uid": "node-a"
+              },
+              {
+                "role": "worker",
+                "stage": "train",
+                "load": "batch-64",
+                "sampling": "full",
+                "uid": "node-b"
+              },
+              {
+                "role": "worker",
+                "stage": "train",
+                "load": "batch-64",
+                "sampling": "full",
+                "uid": "node-c"
+              },
+              {
+                "role": "worker",
+                "stage": "train",
+                "load": "batch-64",
+                "sampling": "full",
+                "uid": "node-d"
+              }
+            ],
+            "rules": [
+              {
+                "id": "device-reset",
+                "mode": "signal",
+                "match": {
+                  "template": "device-reset"
+                },
+                "alerts": [
+                  {
+                    "source": "TRAINING/7/9",
+                    "rule_id": 130
+                  }
+                ]
+              }
+            ],
+            "verified": true
+          },
+          {
+            "name": "cann",
+            "index": "sre-lab-events",
+            "scope": "pod",
+            "targets": [
+              {
+                "role": "worker",
+                "stage": "train",
+                "load": "batch-64",
+                "sampling": "full",
+                "uid": "node-a",
+                "pod_uid": "pod-a"
+              },
+              {
+                "role": "worker",
+                "stage": "train",
+                "load": "batch-64",
+                "sampling": "full",
+                "uid": "node-b",
+                "pod_uid": "pod-b"
+              },
+              {
+                "role": "worker",
+                "stage": "train",
+                "load": "batch-64",
+                "sampling": "full",
+                "uid": "node-c",
+                "pod_uid": "pod-c"
+              },
+              {
+                "role": "worker",
+                "stage": "train",
+                "load": "batch-64",
+                "sampling": "full",
+                "uid": "node-d",
+                "pod_uid": "pod-d"
+              }
+            ],
+            "rules": [
+              {
+                "id": "runtime-code",
+                "mode": "signal",
+                "match": {
+                  "component": "RUNTIME",
+                  "code": "EI9999",
+                  "code_family": "cann.error_code",
+                  "product_version": "lab-v1"
+                },
+                "alerts": [
+                  {
+                    "source": "TRAINING/7/9",
+                    "rule_id": 140
+                  }
+                ]
+              }
+            ],
+            "verified": true
+          },
+          {
+            "name": "hccl",
+            "index": "sre-lab-events",
+            "scope": "pod",
+            "targets": [
+              {
+                "role": "worker",
+                "stage": "train",
+                "load": "batch-64",
+                "sampling": "full",
+                "uid": "node-a",
+                "pod_uid": "pod-a"
+              },
+              {
+                "role": "worker",
+                "stage": "train",
+                "load": "batch-64",
+                "sampling": "full",
+                "uid": "node-b",
+                "pod_uid": "pod-b"
+              },
+              {
+                "role": "worker",
+                "stage": "train",
+                "load": "batch-64",
+                "sampling": "full",
+                "uid": "node-c",
+                "pod_uid": "pod-c"
+              },
+              {
+                "role": "worker",
+                "stage": "train",
+                "load": "batch-64",
+                "sampling": "full",
+                "uid": "node-d",
+                "pod_uid": "pod-d"
+              }
+            ],
+            "rules": [
+              {
+                "id": "communication",
+                "mode": "signal",
+                "match": {
+                  "template": "transport-timeout"
+                },
+                "alerts": [
+                  {
+                    "source": "TRAINING/7/9",
+                    "rule_id": 150
+                  }
+                ]
+              }
+            ],
+            "verified": true
+          },
+          {
+            "name": "network",
+            "index": "sre-lab-events",
+            "scope": "port",
+            "targets": [
+              {
+                "role": "worker",
+                "stage": "train",
+                "load": "batch-64",
+                "sampling": "full",
+                "uid": "sw-1",
+                "port": "p1"
+              }
+            ],
+            "rules": [
+              {
+                "id": "port-down",
+                "mode": "signal",
+                "match": {
+                  "template": "link-state",
+                  "action": "down"
+                },
+                "alerts": [
+                  {
+                    "source": "TRAINING/7/9",
+                    "rule_id": 160
+                  }
+                ]
+              },
+              {
+                "id": "port-up",
+                "mode": "recovery",
+                "match": {
+                  "template": "link-state",
+                  "action": "up"
+                }
+              }
+            ],
+            "verified": true
+          },
+          {
+            "name": "storage",
+            "index": "sre-lab-events",
+            "scope": "node",
+            "targets": [
+              {
+                "role": "worker",
+                "stage": "train",
+                "load": "batch-64",
+                "sampling": "full",
+                "uid": "node-a"
+              },
+              {
+                "role": "worker",
+                "stage": "train",
+                "load": "batch-64",
+                "sampling": "full",
+                "uid": "node-b"
+              },
+              {
+                "role": "worker",
+                "stage": "train",
+                "load": "batch-64",
+                "sampling": "full",
+                "uid": "node-c"
+              },
+              {
+                "role": "worker",
+                "stage": "train",
+                "load": "batch-64",
+                "sampling": "full",
+                "uid": "node-d"
+              }
+            ],
+            "rules": [
+              {
+                "id": "storage-timeout",
+                "mode": "signal",
+                "match": {
+                  "template": "request-timeout"
+                },
+                "alerts": [
+                  {
+                    "source": "TRAINING/7/9",
+                    "rule_id": 170
+                  }
+                ]
+              },
+              {
+                "id": "nfs-unresponsive",
+                "mode": "signal",
+                "match": {
+                  "template": "nfs-unresponsive",
+                  "action": "raise"
+                }
+              },
+              {
+                "id": "filesystem-readonly",
+                "mode": "signal",
+                "match": {
+                  "template": "filesystem-readonly",
+                  "action": "raise"
+                }
+              },
+              {
+                "id": "no-space",
+                "mode": "signal",
+                "match": {
+                  "template": "no-space",
+                  "action": "raise"
+                }
+              }
+            ],
+            "verified": true
+          },
+          {
+            "name": "kube-node",
+            "index": "sre-lab-events",
+            "scope": "node",
+            "targets": [
+              {
+                "role": "worker",
+                "stage": "train",
+                "load": "batch-64",
+                "sampling": "full",
+                "uid": "node-a"
+              },
+              {
+                "role": "worker",
+                "stage": "train",
+                "load": "batch-64",
+                "sampling": "full",
+                "uid": "node-b"
+              },
+              {
+                "role": "worker",
+                "stage": "train",
+                "load": "batch-64",
+                "sampling": "full",
+                "uid": "node-c"
+              },
+              {
+                "role": "worker",
+                "stage": "train",
+                "load": "batch-64",
+                "sampling": "full",
+                "uid": "node-d"
+              }
+            ],
+            "rules": [
+              {
+                "id": "NodeNotReady",
+                "mode": "signal",
+                "match": {
+                  "template": "NodeNotReady",
+                  "action": "raise"
+                }
+              }
+            ],
+            "verified": true
+          }
+        ]
+      }
+    }
+  ]
+}

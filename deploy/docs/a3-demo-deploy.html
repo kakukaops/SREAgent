@@ -1,0 +1,105 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SREAgent A3 客户演示 · Docker Compose 离线部署</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:16px/1.75 system-ui,"Microsoft YaHei",sans-serif;color:#153049;background:#f2f6f9;overflow-wrap:anywhere}header{background:#112e45;color:white;border-top:6px solid #56cbb3}main,header>div,nav,footer{max-width:1060px;margin:auto;padding:22px clamp(15px,4vw,38px)}header>div{padding-block:36px}small{letter-spacing:.05em}header small{color:#9de5d7}h1,h2,h3{line-height:1.35}h1{font-size:clamp(28px,4.3vw,42px);margin:12px 0}h2{font-size:24px;margin-top:0}h3{font-size:18px}nav,.flow{display:flex;flex-wrap:wrap;gap:10px 20px}a{color:#006956;text-underline-offset:4px}section{background:white;border:1px solid #d9e3ea;padding:clamp(16px,3vw,28px);border-radius:14px;margin-bottom:18px}nav{padding-bottom:0}p{margin:10px 0}pre{background:#102d42;color:#ecf6ff;white-space:pre-wrap;overflow-wrap:anywhere;border-radius:8px;padding:15px;font:14px/1.65 ui-monospace,monospace}code{font-size:.93em}aside,.flow div{padding:14px 16px;border-left:4px solid #128776;background:#e9f6f3;border-radius:5px;margin:12px 0}.flow div{flex:1 1 180px;margin:0}.flow b{display:block}.warn{background:#fff3db;border-color:#cc8721}table{width:100%;border-collapse:collapse;font-size:15px}td,th{text-align:left;vertical-align:top;padding:10px;border-bottom:1px solid #d8e1e9}th{background:#eef4f7}td:first-child{width:25%}ol,ul{padding-left:1.3em}li{margin-bottom:6px}footer{color:#486073}@media print{body{background:white}section{border:0;padding:5px}header,pre{color:#102d42;background:white}nav{display:none}tr,pre,aside{break-inside:avoid}}@media(max-width:550px){td,th{padding:7px}td:first-child{width:31%}}
+</style></head>
+<body id="top"><header><div><small>客户演示手册　/　9.4.0-demo.1　/　Linux x86_64</small>
+<h1>在客户机上运行 A3 千卡巡检演示</h1>
+<p>使用 Docker Compose 在单台服务器启动夜莺、巡检工具、管理后台、监控与模拟数据生成器。全部镜像随包交付，运行时无需从镜像仓库下载。</p></div></header>
+<nav><a href="#start">安装</a><a href="#access">访问</a><a href="#show">演示步骤</a><a href="#ai">模型接入</a><a href="#ops">维护与迁移</a><a href="#fix">排障</a><a href="#check">验收清单</a></nav>
+<main>
+<section id="start"><h2>01　环境与安装</h2>
+<p>部署到独立演示目录。无需现场 NPU、真实 K8s、客户 Prometheus、Elasticsearch 或 Python 环境。使用专用 Compose 项目 <code>sreagent-a3-demo</code> 和本机命名卷，禁止把生产数据库、监控写入地址或已有夜莺数据卷挂入此项目。</p>
+<table><tr><th>检查项</th><th>现场准备</th></tr>
+<tr><td>主机</td><td>Linux x86_64 / amd64，Docker 使用本机 Linux 容器。此包不能直接用于鲲鹏 ARM64。</td></tr>
+<tr><td>运行环境</td><td>已安装 Docker Engine 和新版 Docker Compose 插件，能执行 docker compose。需有 Docker 操作权限及 Bash、tar、gzip、sha256sum、od、sed、tr、mktemp。Docker 安装程序未包含。</td></tr>
+<tr><td>容量建议</td><td>建议 8 核、16 GiB 可用内存，交付目录及 Docker 数据盘合计预留 30 GiB 以上。此为演示建议值，未做最小规格压测。ES 堆 512 MiB，Prometheus 保留 12 小时，存储上限配置为 6 GB。检查系统时钟，避免主机时间不一致。</td></tr>
+<tr><td>端口</td><td>默认只监听宿主机回环地址的 17086、18090。Redis、ES、Prometheus、工具 API 和离线脚本服务仅在 Compose 内部网络访问。</td></tr></table>
+<pre>uname -m
+docker version
+docker compose version
+docker info --format '{{.Architecture}} {{.DockerRootDir}}'
+df -h .
+free -h
+ss -lnt | grep -E ':(17086|18090) ' || true</pre>
+<h3>复制压缩包和同名 .sha256 文件，在两者所在目录执行</h3>
+<pre>name=sreagent-a3-demo-9.4.0-demo.1-linux-amd64
+sha256sum -c "$name.tar.gz.sha256"
+tar -xzf "$name.tar.gz"
+cd "$name"
+bash install.sh</pre>
+<p>第一步必须显示 OK。安装脚本校验包内清单，首次运行写入随机内部通信密钥到 .env，加载五个镜像，然后执行 <code>docker compose up -d --pull never</code> 和只读自检。预留几分钟等待冷启动。init 退出码 0 属于正常状态，其余八个服务应运行。</p>
+<aside>自检通过应看到 NPU 1024，采集目标 4/4，ES 文档数大于 0。启动与自检不创建巡检任务。首次运行会生成标识为 synthetic 的历史心跳和请求样本，用于统计分母。没有预置故障结论、历史巡检任务或真实客户数据。</aside>
+<p>如端口已占用，首次执行可设置 <code>N9E_PORT=27086 ADMIN_PORT=28090 bash install.sh</code>。成功后将相同的两个值写回 .env 再执行其他命令，端口变更后同步修改 SSH 转发。已有 .env 不会被安装脚本覆盖。不同机器请独立解压和初始化，不要复制已运行目录的 .env。</p>
+</section>
+<section id="access"><h2>02　登录与访问</h2>
+<p>浏览器在演示机上时直接访问以下地址。若服务器没有图形界面，在演示者笔记本上执行以下命令，将 user 和 demo-host 替换为现场账号及主机，并保持 SSH 连接。</p>
+<pre>ssh -N -L 17086:127.0.0.1:17086 -L 18090:127.0.0.1:18090 user@demo-host</pre>
+<table><tr><th>入口</th><th>用途</th></tr>
+<tr><td><a href="http://127.0.0.1:17086/">夜莺首页</a></td><td>首次使用原生演示账号 <code>root</code>，密码 <code>root.2020</code>。等待 init 成功后修改默认密码。已初始化的重启不会再使用初始密码。</td></tr>
+<tr><td><a href="http://127.0.0.1:17086/nightingale-ai">Nightingale AI</a></td><td>点击「新建会话」，使用首页的 10 分钟巡检、15 分钟巡检卡。</td></tr>
+<tr><td><a href="http://127.0.0.1:18090/">管理后台</a></td><td><a href="http://127.0.0.1:18090/simulation.html">故障模拟</a>、<a href="http://127.0.0.1:18090/inspection.html">巡检配置</a>、<a href="http://127.0.0.1:18090/inspection-results.html">模拟后台最近结果</a>。</td></tr>
+<tr><td>六张大盘</td><td><a href="http://127.0.0.1:17086/dashboards/11">千卡全景</a> · <a href="http://127.0.0.1:17086/dashboards/12">八卡服务器</a> · <a href="http://127.0.0.1:17086/dashboards/7">NPU 单卡</a> · <a href="http://127.0.0.1:17086/dashboards/4">灵衢</a> · <a href="http://127.0.0.1:17086/dashboards/6">RoCE</a> · <a href="http://127.0.0.1:17086/dashboards/8">拖尾筛查证据</a>。</td></tr></table>
+<aside class="warn">管理后台沿用免令牌模式，可注入模拟故障并修改演示配置。演示夜莺启用了匿名数据源代理。建议保留回环绑定和 SSH 转发，避免暴露到不受信网络。若必须在隔离演示网直连，将 .env 中 DEMO_BIND 改为服务器演示网 IP，DEMO_WEB_HOST 改为浏览器可访问的同一 IP 或域名，不含协议和端口，再运行下方重建命令。限制两端口的访问来源。</aside>
+<pre>docker compose up -d --pull never --force-recreate init tools admin exporter
+bash check.sh</pre>
+</section>
+<section id="show"><h2>03　建议演示顺序</h2>
+<div class="flow"><div><b>管理后台</b>设置健康或某个合成场景</div><div><b>采集与存储</b>Prometheus 每 5 秒采样，ES 接收日志</div><div><b>夜莺 AI</b>手动点击一张卡，工具通过夜莺代理查询</div><div><b>报告</b>自动跟踪进度，返回对象、证据及未决项</div></div>
+<p>第一组固定为 4 × 256 卡 A3 超节点，共 128 台主机，1,024 张 NPU。可选择健康对照和 25 种故障场景。可提前 15 分钟启动。快速演示至少等待约 2–3 分钟，给变化判据积累基线。首次采样不足时显示未决，在窗口内收集足够数据后重新手动巡检。</p>
+<ol><li>打开管理后台 → 故障模拟，确认千卡模拟组正在采集，先看健康状态及千卡全景。</li>
+<li>选择「HBM ECC 和设备复位」，等待 30–60 秒。到夜莺 AI 新建会话，点击「10 分钟巡检」。页面应自动显示排队及批次进度。默认每 10 秒跟踪一次。</li>
+<li>确认任务 ID 后在后台选择「健康对照」。已提交任务使用固定时间窗。预期信号位于 sim-node-01 的 0 号设备，包含健康值变化、双比特 ECC 增量和设备复位记录。核对未决、辅助项与告警覆盖。</li>
+<li>另一个可选用例为「主机 01 磁盘慢、02 内存压力」。先恢复健康并等待上一故障退出所选时间窗，再注入并等待采集。预期看到主机 01 I/O 线索和主机 02 OOM 信号。若跨窗口连续演示，可能同时看到上一例证据。</li>
+<li>每次演示结束恢复健康。清除模拟场景不会删除已有时序和历史结果。</li></ol>
+<h3>下载原生卡片报告</h3>
+<p>在解压目录执行，输入当前夜莺 root 密码，将示例占位符换成卡片返回的 32 位任务 ID。报告文件保存在命令执行目录，可离线打开。</p>
+<pre>bash report.sh 这里替换成任务ID</pre>
+<p>模拟后台的「手动巡检最近 150 秒并下载」是另一条测试入口，完成后更新模拟结果页及巡检大盘的判定摘要。30 秒补查不覆盖长窗。卡片任务独立保存，不会更新该摘要。大盘中依赖最新手工结果的面板可能在结果过期后空白，原始指标继续刷新。</p>
+<h3>第二组 · 慢 Step 与 Rank 拖尾</h3>
+<p>在故障模拟页下方展开「专项实验归档」，确认采集已启动，选择「单卡间歇拖尾」并注入。稍等夜莺生成「训练作业连续变慢（模拟）」告警，经内部回调触发独立的慢 Step 诊断，再看拖尾筛查证据大盘。结束后在该组点击恢复健康。此组使用独立历史模拟拓扑，不作为千卡集群实测，未产生诊断时对应大盘无数据。该回调不会创建千卡巡检。</p>
+</section>
+<section id="ai"><h2>04　离线脚本与真实模型</h2>
+<p><b>默认模式明确标识为「离线演示 · 规则脚本，未使用大模型」。</b>它只负责两张预设卡的工具调用和格式化展示。夜莺、采集器、指标查询、日志检查、巡检引擎与报告生成实际运行。脚本不会理解任意自然语言、深入推理或主动追问。包内无模型权重、个人密钥或原机聊天记录。</p>
+<ol><li>需要自由对话时，登录夜莺 → Nightingale AI → LLM 管理。新增兼容模型配置，填写客户提供的模型类型、模型名、API 地址和密钥。模型需要支持工具调用和流式响应。</li>
+<li>地址应当能从夜莺容器访问。容器中的 127.0.0.1 指向容器本身。按客户要求核实网络、证书和模型服务授权。</li>
+<li>启用新模型并设为默认，新建会话，先测试普通问答，再点巡检卡。回退时将「离线演示（规则脚本）」恢复为默认。无需更换监控数据源或重建容器。</li></ol>
+<p>演示未创建真实 Kubernetes、MindCluster 或物理设备，K8s 指标与日志为模拟数据。未接入实际训练任务、客户数据库及外部诊断平台。客户真实环境适配和权限验收需单独实施。</p>
+</section>
+<section id="ops"><h2>05　服务、持久化与维护</h2>
+<table><tr><th>Compose 服务</th><th>职责和数据</th></tr>
+<tr><td>nightingale / redis</td><td>定制夜莺 9.4.0，SQLite、原生账号、大盘、规则、会话及缓存。</td></tr>
+<tr><td>prometheus / elasticsearch</td><td>时序与合成日志。所有地址使用容器网络服务名，不依赖开发机已有端口。</td></tr>
+<tr><td>admin / exporter</td><td>管理后台与千卡数据生成器、独立拓扑及 Rank 回放、告警事件与诊断证据。</td></tr>
+<tr><td>tools / offline-model</td><td>巡检及慢 Step 工具、任务数据库与离线卡片脚本。</td></tr>
+<tr><td>init</td><td>一次性创建数据源、六张大盘、模拟登记、回放资产、告警回调和合成日志基线。正常结束后退出。</td></tr></table>
+<pre># 查看状态及健康检查
+docker compose ps -a
+bash check.sh
+
+# 检查工具或启动日志
+docker compose logs --tail 80 init tools admin
+docker compose logs --tail 80 nightingale exporter offline-model
+
+# 保留数据停止，再次启动
+docker compose stop
+docker compose up -d --pull never
+bash check.sh
+
+# 移除容器和网络，保留数据卷
+docker compose down</pre>
+<p>.env 中 SRE_INSPECTION_POLL_SECONDS 为进度跟踪间隔，默认 10 秒，支持 1～120 整数秒。修改后执行 <code>docker compose up -d --pull never --force-recreate nightingale</code>。不要手动更改内部令牌。持久化使用 Docker 命名卷。备份前停止服务，同时保存 .env 和同一时刻的项目全部数据卷。请勿将已有数据卷和密钥分发给其他客户。</p>
+<aside class="warn">不要在保留演示记录时运行 docker compose down -v 或清理 Docker 卷。首次初始化需空白且专用的卷。切勿把 init 指向现有夜莺实例。新机部署使用原始压缩包。</aside>
+</section>
+<section id="fix"><h2>06　常见问题</h2>
+<table><tr><th>现象</th><th>处置</th></tr>
+<tr><td>校验失败或镜像缺失</td><td>核对两个文件名、大小和 SHA256，重新传输损坏的文件。确认磁盘可用空间及平台架构。不要尝试从公网拉取同名自建镜像。</td></tr>
+<tr><td>init 失败</td><td>检查 <code>docker compose logs init</code> 和夜莺、ES 的状态。核对专用数据卷、原生登录和资源，修正后执行 <code>docker compose up -d --pull never</code>。</td></tr>
+<tr><td>ES 无法启动</td><td>检查宿主内存、磁盘和 ES 日志。若提示 vm.max_map_count 过低，按客户操作系统规范由管理员调整至错误信息要求的值，再启动。</td></tr>
+<tr><td>看不到卡片或任务停住</td><td>确认进入 Nightingale AI 的新建会话页，检查默认模型、tools 和 offline-model 日志。跟踪最多 270 秒，超时后用原任务 ID 核实，勿重复提交。</td></tr>
+<tr><td>日志检查或指标未决</td><td>先看 check.sh、采集开关、历史长度和时间。首次预热只补合成日志分母，不伪造历史指标和故障。缺数据不能判健康。</td></tr>
+<tr><td>页面链接跳回本机</td><td>优先使用相同端口的 SSH 转发。直接访问时检查 DEMO_WEB_HOST 和两项端口配置，重建 init、tools、admin 和 exporter。</td></tr></table>
+</section>
+<section id="check"><h2>07　客户演示前验收清单</h2>
+<ul><li>离线镜像导入成功，八个运行服务正常，init 退出码 0。</li><li>夜莺登录、六张大盘、两张巡检卡和后台两个导航入口可见。</li><li>check.sh 显示 1,024 张卡、四个采集目标在线、ES 文档持续写入。</li><li>手动注入后能从卡片看到任务 ID、进度、关键证据和覆盖缺口。report.sh 能导出结果。</li><li>独立拖尾回放产生告警及诊断记录。两组都已恢复健康。</li><li>若向客户展示真实 AI，确认已启用经过验证的模型，且输出不再标注离线规则脚本。</li></ul>
+</section></main><footer>昇腾集群 SREAgent · 演示交付 · 2026-12-29　<a href="#top">返回顶部</a></footer></body></html>

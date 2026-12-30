@@ -1,0 +1,2008 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Xing4.1 · 昇腾 A3 低开销训练诊断手册</title>
+<style>
+*{box-sizing:border-box}body{background:#f3f6f9;color:#193347;margin:0;font:16px/1.8 system-ui,"Microsoft YaHei",sans-serif;overflow-wrap:anywhere}a{color:#096c70;text-underline-offset:4px}header{background:#102e46;color:white;padding:36px max(5%,(100% - 1340px)/2)}header small,header a{color:#8ce8d5}h1,h2,h3,h4{line-height:1.4}h1{font-size:clamp(27px,3.5vw,43px);margin:10px 0}header p{color:#d9e7ef}main{max-width:1380px;margin:24px auto;display:grid;grid-template-columns:238px minmax(0,1fr);gap:24px;padding:0 20px}nav{position:sticky;top:14px;max-height:95vh;overflow:auto;align-self:start}nav a{display:block;text-decoration:none;color:#244459;padding:8px;border-radius:6px;font-size:15px}nav a:hover,nav a.current{background:#d9ede9;color:#03564d}nav b,article small{color:#087969;letter-spacing:1px}nav b{padding-right:10px}article,aside{background:white;border:1px solid #dce4eb;border-radius:14px;padding:clamp(16px,3vw,34px);margin-bottom:22px}aside{background:#e6f5f0;border-left:5px solid #167c70;padding:17px}article h2{font-size:26px;margin:8px 0 16px}h3{font-size:21px;border-top:1px solid #e1e8ee;padding-top:20px;margin-top:32px}h4{font-size:18px}article small{font-weight:700}summary{cursor:pointer;color:#046c68}details{background:#f2f7fa;padding:12px 18px;border-radius:8px}details a{display:block}pre{background:#122f46;color:#e2f4f7;overflow:auto;padding:18px;border-radius:8px;line-height:1.6}code{font: .92em/1.6 ui-monospace,monospace}p code,td code,li code{background:#edf3f6;color:#07555b}table{border-collapse:collapse;font-size:15px;width:100%;min-width:610px}th,td{padding:11px;vertical-align:top;text-align:left;border-bottom:1px solid #dce5ea}th{color:white;background:#244861}td:first-child{font-weight:600;min-width:120px}tr:nth-child(even){background:#f5f8fa}.scroll{overflow:auto}li{margin:7px 0}button{background:#0d7069;color:white;border:0;border-radius:7px;font:inherit;padding:6px 14px;cursor:pointer}mark{background:#ffeb98}input{max-width:100%;font:inherit;border:1px solid #9fb4c0;padding:6px;border-radius:7px}#find{margin:8px 0}#result{font-size:14px}nav button{padding:2px 9px}section{min-width:0}article:target{border-color:#0d8677}a.up{float:right;font-size:14px}
+@media(max-width:850px){main{display:block;padding:0 10px}nav{position:static;max-height:none;margin-bottom:14px}nav a{display:inline-block}table{font-size:14px}h2{font-size:22px}}
+@media print{nav,button,details,.up{display:none}main{display:block;padding:0}article{break-before:page;padding:0;border:none}pre{white-space:pre-wrap;overflow-wrap:anywhere}table{min-width:0;font-size:11px}th,td{padding:5px;min-width:0!important}tr{break-inside:avoid}.scroll{overflow:visible}body{font-size:13px}*{print-color-adjust:exact}}
+</style></head><body><header id="home"><small>SREAgent　 /　MindSpore　 /　昇腾 A3</small><aside style="padding:14px;background:#fff0ce;color:#563815">历史版本，仅供追溯。<a href="../../../modules/step_trace/docs/index.html">查看当前灰色故障方案</a></aside><h1>Xing4.1 低开销训练诊断手册</h1><p>先核实训练负载和计时边界，再沿通信依赖定位迟到成员，最后用设备与链路证据复核。</p>
+<a href="#xing">选指标</a>　 <a href="#rank">查时间点</a>　 <a href="#triage">处理告警</a>　 <a href="#accept">现场验收</a>　 <button onclick="print()">打印手册</button></header><main><nav><div id="find"><input type="search" placeholder="搜索全书，如 Muon" aria-label="搜索全书" id="query"><div><button id="prev">上一个</button> <button id="next">下一个</button> <span id="result"></span></div></div><a href="#policy"><b>01</b>生产采集约束</a><a href="#xing"><b>02</b>Xing4.1 四层指标体系</a><a href="#rank"><b>03</b>Rank 计时与等待</a><a href="#topo"><b>04</b>诊断拓扑与设备映射</a><a href="#signals"><b>05</b>生产观测集</a><a href="#ingest"><b>06</b>指标与日志接入</a><a href="#triage"><b>07</b>夜莺慢 Step 调查流程</a><a href="#accept"><b>08</b>现场对接与验收</a><a href="#config"><b>09</b>验收配置与执行</a></nav><section><aside><strong>生产边界</strong>　包括故障窗口在内，不启用重度 Profiling。开销未知的新增采集点默认关闭。下文涉及的全量跟踪、通信任务明细和数据库仅供独立测试或复核已有离线制品。正文与检索可离线使用，外部参考链接需联网。</aside><article id="policy"><a class="up" href="#home">返回目录 ↑</a><small>第 01 章</small><h2>生产采集约束</h2>
+<ul>
+<li>指标设计以尽量低开销为硬前提。生产训练不接受重度 Profiling，异常期间同样适用。告警、定位与默认验收不能依赖全量算子、任务或通信跟踪。可以只读分析已有离线制品。</li>
+<li>优先复用框架日志、平台拓扑、现有设备和网络监控。新增设备事件只在开销验证通过后按组同步抽样，限制频率、事件数量、内存及输出量。禁止因采集引入设备强制同步、额外集合通信、阻塞写盘或逐步张量回读。</li>
+<li>新指标说明来源、频率、基数、开销验证及降级路径。开销未知默认关闭。证据不足时明示可定位的范围，不按等待耗时判故障节点。</li>
+<li>Xing4.1 在昇腾 A3 的生产清单见 modules/step_trace/docs/Xing4.1-A3.md。</li>
+</ul>
+</article><article id="xing"><a class="up" href="#home">返回目录 ↑</a><small>第 02 章</small><h2>Xing4.1 四层指标体系</h2><details><summary>本章目录</summary><a href="#xing-1">生产准入清单</a><a href="#xing-2">1　把四层数据接起来</a><a href="#xing-8">2　让现场交付可验证</a></details>
+<p>面向 MindSpore 训练值班人员。沿用<a href="https://chatgpt.com/share/6b235047-23fc-83e8-b762-d6e2a30d701f">现场调研中的方案 C</a>，目标是把慢 Step 缩小到可复查的设备、主机或共享链路，保留暂时无法定界的情况。本文没有客户原始样本。公开模型支持的框架、论文采用的策略及客户镜像实际启用的功能需要分别核验。</p>
+<p><strong>最小可用路径</strong>是全作业进度、同组同次输入就绪、每个 rank 的工作量和当时的设备绑定。仅有这些可以筛查迟到成员。需要判断是否更换机器时，增加前序依赖、本地阶段偏差、同机与异机对照及独立硬件证据。硬故障、无进度和慢步分别调查，不等到作业超时才取证。</p>
+<h3 id="xing-1">生产准入清单</h3>
+<p><strong>低开销是指标准入的前提。生产期间不启用重度 Profiling，包括故障窗口。</strong> 下方四层字典说明各项证据的语义和可能来源。具体上线范围以本清单为准。默认只读已有信号，新增探针在同类测试作业验证前关闭。</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>优先级与场景</th>
+<th>最小字段</th>
+<th>频率、粒度与成本控制</th>
+<th>缺失时怎么办</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>P0 进度与吞吐</td>
+<td>Step、成功更新、elapsed、分母、有效 tokens、overflow、阶段、最后成功时间</td>
+<td>复用原有日志周期，采集端按作业聚合。仅有均值就保留窗口边界</td>
+<td>能判慢或停步，无法还原单步</td>
+</tr>
+<tr>
+<td>P0 拓扑与负载</td>
+<td>成员、角色、物理绑定、Expert 与 Owner 归属、累积和重算配置</td>
+<td>读取启动记录和调度快照，仅变更时更新。动态路由只用已有计数</td>
+<td>无组信息不比较 rank，无绑定不指向节点</td>
+</tr>
+<tr>
+<td>P0 设施与采集质量</td>
+<td>NPU 健康、频率、错误，CPU 限流、存储时延、网络错误及拥塞，覆盖率、新鲜度</td>
+<td>沿用现有 Exporter 和网管周期，在采集端算增量。避免每个 rank 单独查询主机与交换机</td>
+<td>缺失与零分开，缺路径不归因端口</td>
+</tr>
+<tr>
+<td>P1 同组慢成员筛查</td>
+<td>progress_ms、data_block_ms、实际工作量、样本身份</td>
+<td>先复用已有点。若需新增，每个采样 Step 只选一个目标组内的同一操作，复用 Step 起点和最后写入事件。主机异步读取，保留同角色健康基线</td>
+<td>缺设备起点或输入边界时仅显示 Host 阶段，禁止拿通信总耗时替代</td>
+</tr>
+<tr>
+<td>P1 等待与负载复核</td>
+<td>need_ms、release_ms、upstream_wait_ms、expert_tokens、DSA 分块、Owner 角色</td>
+<td>仅在已有事件或预算内的固定采样点取值。优先复用路由统计，禁止逐层逐专家导出张量</td>
+<td>缺依赖就只报告晚到候选，缺工作量就不进行节点归因</td>
+</tr>
+<tr>
+<td>离线补证</td>
+<td>Kernel、HCCL 小任务、Notify Wait、逐流传输、完整 Timeline</td>
+<td>仅解析已有制品。生产不开启全量跟踪，不要求客户为验收补采</td>
+<td>无制品仍可完成轻量验收</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>试点采样建议，尚未实测。</strong> 在同类测试任务上先试每 20 个逻辑更新共同采 1 步，固定组、固定桶、固定微批。组内各进程用相同的更新编号和偏移在本地决定，不能用各自随机数或增加通信。每个命中 rank 最多新增 4 个设备事件，分别为 Step 起点、输入就绪、既有消费者等待前后。已有等价点直接复用。若缺测需另外追查上游，在另一轮抽样中替换观察点，不能将不同步拼成同一条因果链。该方案要求框架可在实际流安放标记；做不到时只用 P0。</p>
+<p>例如一个 64 人组每分钟 60 次更新，按上述计划每分钟共 192 条记录，至多 768 次事件记录。按每条 256 字节估算，原始载荷 48 KiB/分钟，另计序列化、传输、事件池与索引。全组共用同一个采样计划，不为每个 rank 写逐桶 Prometheus 序列。按固定容量复用事件和内存队列，满时丢样并计数，训练线程不等采集器。故障时先读取已有缓存，不自动提高采样率。</p>
+<p><strong>收益与代价。</strong> 每 20 步采 1 步可能漏掉短暂故障。连续 3 个慢步最多命中 1 个样本，达不到现有筛查要求的 2 个异常样本。不能把未命中解释成健康。仅在预算允许且确有需要时，测试每 40 步连续采 2 步的等平均频率方案，评估峰值扰动和固定周期偏差。长期运行按采样轮次统一调整偏移。未取得可比基线时保留证据不足。</p>
+<p><strong>开销验收。</strong> 在相同镜像、拓扑、负载和暖机条件下交替运行关闭和开启组，分开比较被抽样步与全部步。记录有效吞吐损失 (1−开启吞吐/关闭吞吐)、Step P50/P99 增幅、CPU、HBM、输出字节、队列峰值和丢样。预先与客户确认各项预算，基线抖动过大、未验证或超预算时不启用新增点。运行中超预算先关新增点，回到已有日志和设施信号。通过功能测试不能证明开销达标。</p>
+<h3 id="xing-2">1　把四层数据接起来</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>层</th>
+<th>运维问题</th>
+<th>常态记录</th>
+<th>异常时补充</th>
+<th>缺失时结论上限</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>L0 作业与负载</td>
+<td>同样的工作是否慢了</td>
+<td>更新进度、有效吞吐、回调分母、工作量、训练阶段</td>
+<td>路由、分块、优化器分工</td>
+<td>只报告日志窗口变化</td>
+</tr>
+<tr>
+<td>L1 rank</td>
+<td>谁的哪段工作先偏离</td>
+<td>全组一致抽样，取数、输入就绪、阶段边界、Step 完成</td>
+<td>上游、消费等待、计算流事件</td>
+<td>只报告迟到成员</td>
+</tr>
+<tr>
+<td>L2 通信</td>
+<td>在等输入、等设备还是执行通信</td>
+<td>组成员、操作序号、状态、可用的设备区间</td>
+<td>API、任务、通知、传输与重执行</td>
+<td>只报告受影响通信组</td>
+</tr>
+<tr>
+<td>L3 设施</td>
+<td>能否落到主机、卡或链路</td>
+<td>K8s 分配、设备健康、Host、存储、HCCS 和 RoCE 双端信号</td>
+<td>故障时转发、切路、对照组、故障日志</td>
+<td>只列候选故障域</td>
+</tr>
+</tbody>
+</table></div>
+<p>下表中小写字段为建议的内部事件键。原生字段、采集方式单列。一个字段有公开接口并不代表客户已开启。优先查现有产物，其次用框架开关，最后在执行框架补事件。所有成本等级都要在同负载压测窗口验证。</p>
+<h4 id="xing-3">L0　先控制工作量</h4>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>事件字段及单位</th>
+<th>来源和获取方式</th>
+<th>使用限制</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>step_id、callback_ms、updates、per_step_ms、last_success_ts</td>
+<td>查实际 Trainer 打印位置。MindFormers MFLossMonitor 输出 per_step_time，另取回调开始结束、dataset_sink_mode、batch_num、initial_step、overflow、实际更新计数</td>
+<td>下沉分支会除以 batch_num。多步均值只作为窗口，不能填到每个 Step。区分尝试、跳过和成功</td>
+</tr>
+<tr>
+<td>valid_tokens、padded_tokens、seq_bucket、microbatch、accumulation、tokens_per_s</td>
+<td>Dataset/批构造处读取掩码统计和配置，按更新窗口去掉副本重复计数。吞吐为有效 token 总量除以同窗墙钟秒数</td>
+<td>分开预训练、微调、长上下文、编译、恢复、评估和保存。固定并行布局与数据版本</td>
+</tr>
+<tr>
+<td>expert_tokens、expert_id、expert_rank、dispatch_bytes、combine_bytes</td>
+<td>先查 MindFormers 的 moe_monitor 输出 tpe。由路由或 EP 初始化记录关联 layer、微批、专家归属。缺收发量时从路由分配元数据补</td>
+<td>确认 tpe 是局部、全局还是复制后的计数，按实际目的 rank 聚合。保留专家最大值/均值和 rank 最大值/均值，均值为零留空</td>
+</tr>
+<tr>
+<td>muon_owner、matrix_shape、matrix_count、muon_compute_ms、redistribute_ms</td>
+<td>从分布式优化器的矩阵分配表和重分配事件导出 Owner、形状、分组和版本。用设备事件区分收集、正交化、回传</td>
+<td>只对启用 Muon 的步骤比较同职责、同矩阵规模。Owner 慢不能直接判坏卡</td>
+</tr>
+<tr>
+<td>dsa_bucket、query_blocks、kv_window、indexer_ms、recompute</td>
+<td>从有效配置和注意力调度器记录分块、有效 KV 范围、稀疏策略、重算分支。必要时单独记录 Indexer 及辅助反向</td>
+<td>只在启用对应路径时要求。相同 token 数也可能有不同工作量。不能把辅助反向当成主干反向起点</td>
+</tr>
+<tr>
+<td>loss、global_norm、loss_scale、overflow、skipped_updates</td>
+<td>复用训练日志和更新状态</td>
+<td>数值异常旁路告警，不能用 Loss 波动直接定位物理节点</td>
+</tr>
+</tbody>
+</table></div>
+<p><a href="https://huggingface.co/XingChen-AGI/Xing4.1-Preview-MindSpore">模型卡</a>给出 MindFormers 训练入口。<a href="https://arxiv.org/html/2611.22115v2#S3">训练报告 §3、§5</a>说明分层通信、Muon、重计算、长序列和 CPU 亲和性。<a href="https://www.mindspore.cn/mindformers/docs/en/master/_modules/mindformers/core/callback/callback.html">回调源码</a>是公开 master 示例。</p>
+<p>在支持此配置的 <a href="https://www.mindspore.cn/mindformers/docs/en/master/feature/monitor.html">MindFormers 监控实现</a>上可试以下片段。先选真实 MoE 层号，在两个同组进程检查是否输出 tpe 和微步编号。间隔按微步，不能默认等于优化器更新次数。</p>
+<pre><code class="language-yaml">monitor:
+  moe_monitor:
+    save_tokens_per_expert_interval: 10
+    target_layers: [5, 10]
+</code></pre>
+<p>如果该训练入口没有注册此监控，优先让框架团队导出已有路由统计，避免逐专家同步读回 NPU。配置阶段记录真实层号、Owner 表及分组世代，运行期间仅在变化时更新。</p>
+<h4 id="xing-4">L1　筛出先慢的工作</h4>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>字段</th>
+<th>从哪里取</th>
+<th>判读</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>data_block_ms、queue_empty_ms、h2d_ms</td>
+<td>训练线程请求到可用、预取队列、拷贝流事件。TaskD DataLoader 先核对边界</td>
+<td>后台读盘时间和训练阻塞分列。下沉模式核验设备取数</td>
+</tr>
+<tr>
+<td>fwd_ms、bwd_ms、recompute_ms、optimizer_ms、checkpoint_ms</td>
+<td>Trainer 的现有事件、TaskD 支持的标记、实际生产流首尾 Event</td>
+<td>记录每段是否包含依赖等待。异步保存另记后台完成与等待，不把并发区间相加</td>
+</tr>
+<tr>
+<td>progress_ms、ready_ms、error_ms</td>
+<td>对同一次操作，前者是本 rank 设备 Step 起点至输入最后写完的正耗时，后两项为已对时的输入时刻与误差上界</td>
+<td>本地耗时用于离群筛查。只有全组时钟可信且最晚成员下界高于其他所有上界才报告唯一最晚者</td>
+</tr>
+<tr>
+<td>upstream_wait_ms、compute_ms</td>
+<td>前序结果依赖的等待区间、本地生产设备活动。最好按同阶段活动区间并集统计</td>
+<td>上游等待先升则回查上一组。无依赖证据即使本地阶段增长也不能当成纯计算</td>
+</tr>
+<tr>
+<td>need_ms、release_ms、dependency_wait_ms</td>
+<td>消费流到达既有等待点与依赖通过。单一依赖成立时取差</td>
+<td>只说明消费受阻。peer 就绪差、Notify Wait 和 Step 可节省时间不能互换</td>
+</tr>
+<tr>
+<td>step_wall_ms、sample_coverage、sample_age_s、drop_count</td>
+<td>框架完成边界、计划组成员和采集器自监控</td>
+<td>先区别进度停滞和采集断流。缺样记未知，保留最后一次成功时间</td>
+</tr>
+</tbody>
+</table></div>
+<p><a href="https://www.hiascend.com/document/detail/zh/mindcluster/72rc1/clustersched/dlug/dl_resume_112.html">MindCluster 动态打点</a>的 FP 在该版只列 PyTorch 单算子，CommunicationOperator 不宜默认常开。缺点时用 <a href="https://www.mindspore.cn/docs/en/r2.5.0/api_python/runtime/mindspore.runtime.Event.html">MindSpore Event</a> 在真实流记录，延迟 query 后取 elapsed_time。Event 的毫秒差不提供跨卡绝对时间。图模式先验证落点，禁止为计时新增逐桶全局同步。详见<a href="#rank">逐 rank 打点字典</a>。</p>
+<h4 id="xing-5">L2　每个操作的输入都不同</h4>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>操作</th>
+<th>生产端就绪</th>
+<th>消费端</th>
+<th>先查什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>参数 AllGather</td>
+<td>参数分片更新、搬运完成</td>
+<td>本层前向或重算</td>
+<td>预取是否太晚，哪层首次暴露等待</td>
+</tr>
+<tr>
+<td>梯度 ReduceScatter</td>
+<td>该参数本轮梯度完成</td>
+<td>连续梯度缓冲区对应分片</td>
+<td>同层反向、重算和前序依赖</td>
+</tr>
+<tr>
+<td>跨超节点融合 AllReduce</td>
+<td>本次融合范围内所需 RS 输出均可读</td>
+<td>梯度处理或更新</td>
+<td>是否继承域内延迟。公开优化路径直接写连续缓冲区，无需假设额外打包</td>
+</tr>
+<tr>
+<td>EP 分发和回传</td>
+<td>路由结果与专家输出分别就绪</td>
+<td>专家计算和结果合并</td>
+<td>两个方向分别比较，确认实际是否采用融合实现</td>
+</tr>
+<tr>
+<td>Muon 收集/回传、PP 收发、CP 分块交换</td>
+<td>对应矩阵、激活、梯度或 KV 块写完</td>
+<td>对端对应的消费者</td>
+<td>按实际实现记录源、目的、方向、矩阵或块编号</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>拆开六段时间。</strong> Host API 入口到返回、内部任务下发、设备前置依赖、集合通信活动、通知等待和传输片段各自记录。前三项可以交叠，后两项可能嵌套在集合通信中。只有明确内部打点才能叫下发耗时，API 结束到设备开工的差值可能包含排队，甚至为负。</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>能力</th>
+<th>已有字段与获取方式</th>
+<th>生产使用边界</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://www.mindspore.cn/docs/en/r2.9.0/api_python/env_var_list.html">MindSpore 2.9 THM</a></td>
+<td>启动前按版本配置 MS_ENABLE_THM 中 HCCL_WATCHDOG 和 HCCL_STATUS_SAVE，可另设 HCCL_STATUS_SAVE_CONFIG 指向路径和间隔配置</td>
+<td>用于卡住、超时和最后进度。状态保存默认关闭，未另配时启用后的默认保存间隔为 30 秒。图模式核实 Ascend 与 JIT O0/O1 限制，不能还原毫秒级等待</td>
+</tr>
+<tr>
+<td><a href="https://www.hiascend.com/document/detail/en/mindstudio/2610/TITools/msPTI/docs/en/api_reference/python_api/context/HcclData.md">msPTI HcclData</a></td>
+<td>HcclMonitor.start 回调的 start/end 为设备 ns，另有 device_id、stream_id、name、comm_name、bandwidth</td>
+<td>是公开的算子级采集入口，需接入、试采与评估开销。零时间戳留空。没有直接提供对端迟到原因</td>
+</tr>
+<tr>
+<td><a href="https://www.hiascend.com/document/detail/en/mindstudio/2610/TITools/msMonitor/docs/en/advanced_features/monitor_feature.md">msMonitor</a></td>
+<td>只读已有 Marker、Communication、API 和 Kernel 明细</td>
+<td>按本进程 Correlation ID 配对并标注单位。不能据此跨进程连接同次通信</td>
+</tr>
+<tr>
+<td><a href="https://www.mindspore.cn/docs/en/r2.5.0/model_train/optimize/profiler.html">MindSpore Profiler</a></td>
+<td>已有导出先读 ASCEND_PROFILER_OUTPUT/step_trace_time.csv，核对每迭代计算和通信统计</td>
+<td>先读版本与表头，属于 Profiling 产物。聚合值不能标定某个 peer</td>
+</tr>
+<tr>
+<td><a href="https://gitcode.com/cann/hcomm/pull/4726">HCOMM 源码变更</a></td>
+<td>HcclCommProfiling、DfxProfilingHandler、DfxProfilingReporter、动态加载 libprofapi.so 是排查入口</td>
+<td>PR 不能证明客户 A3 的 AI CPU 执行分支已接通。需按客户 CANN tag、展开模式、设备和导出结果验证。没有证据保证常驻 Notify Wait 全量低开销</td>
+</tr>
+</tbody>
+</table></div>
+<h5 id="xing-6">已有 msProf 导出如何验收</h5>
+<p>按 <a href="https://www.hiascend.com/en-sg/document/detail/en/mindstudio/2620/TITools/msProf/docs/en/user_guide/profile_data_file_references_db.md">MindStudio 26.2 DB 字段参考</a>，在同一份导出内操作。先检查采集参数与各表覆盖，通信小任务需要相应的 hccl、ascendcl、task-time 配置，task-time=l0 时不能依赖该明细。</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>表</th>
+<th>核对字段和动作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>CANN_API</td>
+<td>globalTid、name、connectionId、startNs、endNs。用进程、时间与连接上下文核对 Host 关联，防止一对多重复统计</td>
+</tr>
+<tr>
+<td>COMMUNICATION_OP</td>
+<td>opId、groupName、opType、algType、deviceId、connectionId、count、dataType、retry、relay。comm_ms=(endNs−startNs)/1e6。retry、relay 分别查重传和借轨</td>
+</tr>
+<tr>
+<td>COMMUNICATION_TASK_INFO</td>
+<td>opId、groupName 对大算子，globalTaskId 对 TASK。保留 timestampNs、taskType、notifyId、planeId、srcRank、dstRank、transportType、linkType、size、rdmaType</td>
+</tr>
+<tr>
+<td>TASK、STRING_IDS</td>
+<td>从 TASK 查设备及起止，检查 ID 复用。STRING_IDS 解码名称，链路及传输类型按对应枚举表解码，不能跨 DB 比较整数 ID</td>
+</tr>
+</tbody>
+</table></div>
+<p>先按任务类型确认真正的等待记录，再在同一流与操作内算等待区间并集。跨流相加是工作量，不能解释为墙钟。只有 notifyId 没有结束时间时保留未知。通信 count 的逻辑元素量、任务 size 字节数和物理口字节计数分别存放。</p>
+<h4 id="xing-7">L3　用独立证据验证节点</h4>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>观察对象</th>
+<th>采集位置及指标</th>
+<th>现场对照</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>设备</td>
+<td>NPU Exporter、驱动、BMC 的健康、错误码、ECC、温度、频率、功耗、HBM、AI Core 利用率</td>
+<td>同 SKU、相同计算阶段。利用率低也可能是在等数据</td>
+</tr>
+<tr>
+<td>主机和存储</td>
+<td>node_exporter、cgroup、调度绑定、客户端日志。CPU throttling、PSI、NUMA、亲和、读写延迟、队列和重试</td>
+<td>同机多卡、同一数据分片、同一挂载点分别对照，排除共享存储瓶颈</td>
+</tr>
+<tr>
+<td>HCCS</td>
+<td>npu_chip_info_hccs_statistic_info_tx_cnt_X、rx_cnt_X、crc_err_cnt_X（后两项沿用同前缀），双端链路、光功率及背压</td>
+<td>TX/RX 单位为 flit。按机型选择 X。Atlas 900 A3 为 1–7，9000 A3 为 2–7。采集失败的 −1 不能当健康零</td>
+</tr>
+<tr>
+<td>RoCE</td>
+<td>hccn_tool 及交换侧按方向核对 roce_ecn_db_num、roce_tx_cnp_pkt_num、roce_rx_cnp_pkt_num、roce_new_pkt_rty_num、PFC、出口队列</td>
+<td>比同一窗口增量，跨重启重设基线。ECMP/借轨下需流级证据，LLDP 仅证明邻接</td>
+</tr>
+</tbody>
+</table></div>
+<p>参见 <a href="https://www.hiascend.com/document/detail/en/mindcluster/730/clustersched/schedulingug/dlug_api_004.html">MindCluster 7.3 Prometheus 指标</a>、<a href="https://www.hiascend.com/doc_center/source/zh/HDK/260RCx/A3/A3HCCN/a3hccntoolrcx-039.html">A3 HCCN 统计</a>与<a href="#topo">拓扑构建指南</a>。设备编号必须沿故障时刻的 run、attempt、Pod UID、Node UID、Device、Die、网卡和双端端口追溯。保留历史版本，不能用今天的分配解释昨天的 rank。</p>
+<h3 id="xing-8">2　让现场交付可验证</h3>
+<h4 id="xing-9">常态与短窗分工</h4>
+<ol>
+<li>作业启动时归档生效配置、分组有序成员、Expert 与 Owner 映射、硬件分配、时钟来源。重调度、组重建或角色变化即切换版本。</li>
+<li>常态保存作业进度、工作量、设备健康和采集质量。对所有成员使用相同的抽样计划。按操作类别和角色聚合次数、分位数、缺样率。轮次、步号、微批、桶、逐专家和逐连接明细放事件，不做常驻 Prometheus 标签。</li>
+<li>延迟告警时保留前后窗口。若已接入事件缓存，按每秒事件数 × 每条字节 × 保留秒数估算每进程空间，记录覆盖和丢弃数。未预采集的历史不能事后重建。生产仅依靠已有日志与已验证的轻量信号，仍缺字段就降低结论级别。</li>
+<li>在同负载分别测关闭、基础监控、抽样 Event的有效吞吐、P50/P99、CPU、HBM、磁盘、丢样和时间误差。由现场约定预算。压力测试留在隔离后的维护环境。</li>
+</ol>
+<h4 id="xing-10">工具一　同组输入与负载验收</h4>
+<p>在仓库根目录执行。示例是 8 个 rank 的独立测试窗口，使用现有 rank_screening 筛查逻辑。命令不依赖 NPU，不写夜莺、Prometheus 或训练进程。</p>
+<pre><code class="language-bash">python3 -m modules.step_trace.lab.xing.xing_window --example &gt; /tmp/xing-window.json
+python3 -m modules.step_trace.lab.xing.xing_window /tmp/xing-window.json
+</code></pre>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>JSON 区域</th>
+<th>合同</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>scope</td>
+<td>一份文件只包含同一配置、同一轮次、同一组及世代、同一角色、同一微批/层/桶/操作相对序号和消息规格。anchor 固定 device_step_begin。跨组依赖分文件调查。不能将交换机下所有设备当作训练组</td>
+</tr>
+<tr>
+<td>nodes</td>
+<td>全组预期全局 rank 字符串到故障时刻 Node UID 的映射。由拓扑快照提供，不能从实际上报成员反推</td>
+</tr>
+<tr>
+<td>steps</td>
+<td>先 healthy 后 incident，递增 step_id 和 timestamp_ms（统一的 Step 事件索引，不能拿来算设备就绪差）。updates 必须为 1，间隔平均应回到 L0</td>
+</tr>
+<tr>
+<td>rows</td>
+<td>一行一个 rank。需 valid_tokens、seq_bucket、expert_tokens、muon_owner、dsa_bucket、recompute 及 progress_ms。每个 rank 与自己的健康工作量严格匹配。已确认不适用填 na，未知留空。工作量频繁变化先分层构造可比窗口</td>
+</tr>
+<tr>
+<td>可选证据</td>
+<td>ready_ms 需全组共同时间原点并提供 error_ms。need_ms、release_ms 使用同域，只有 single_dependency 为真才算消费等待。data_block_ms、upstream_wait_ms、compute_ms、comm_ms 有足够基线时给出增量</td>
+</tr>
+</tbody>
+</table></div>
+<p>筛查至少 5 个健康样本、2 个异常步、每组至少 8 人且满足 90% 覆盖。小组只保留观察值，不放宽门槛。保留既有相对偏差和 5 ms 绝对门槛，离线 review 另列至少两次增加 5 ms 的阶段，均为筛查参数，未对客户标定。全组同幅变慢应回查 L0，不能因没有离群者宣布健康。</p>
+<p>示例中 rank 3 的输入连续晚 20 ms，取数阻塞从 4 增到 24 ms。其自身消费等待 10 ms，其他成员等待 30 ms。shortlist 指向 node-3，review 提示查数据供给。若改为上游等待增加 20 ms，upstream_check_required 提示回查上一组。verified_last_ready 只验证时间顺序，空列表可能是误差重叠或缺样。任何结果都不触发隔离。</p>
+<h4 id="xing-11">工具二　已有 msProf SQLite 导出的字段验收</h4>
+<pre><code class="language-bash">python3 -m modules.profiling.src.msprof_audit /path/to/msprof.db
+</code></pre>
+<p>在离线副本上只读运行，扫描大表可能产生较大 I/O。检查主字段 missing、可选字段 optional_present、rows 和有效时间区间。mean_interval_ms 为表级粗略校验，混合算法的均值不用作性能基线。unique_task_matches 要求同组和 opId 唯一，并严格匹配设备、globalTaskId 和起点。该保守校验可能漏掉异步时间戳有偏差的记录。unresolved_tasks 包括重复 ID 或边界不符，不能算作无等待。表不全时不输出匹配数。工具不执行 HCCL，不会自动重建 Notify 因果。</p>
+<h4 id="xing-12">系统当前边界与值班动作</h4>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>观察结果</th>
+<th>允许的结论和下一步</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>per_step_time 升高，分母未知</td>
+<td>回调区间回归，核实成功更新计数和同步边界</td>
+</tr>
+<tr>
+<td>tpe、DSA 或 Owner 发生变化</td>
+<td>负载不可比，先分层重算，保留工作量异常</td>
+</tr>
+<tr>
+<td>相同工作量，单 rank 反复迟到，上游未知</td>
+<td>迟到候选，沿依赖向前追。不能按排名驱逐</td>
+</tr>
+<tr>
+<td>本地阶段反复退化，上游正常，同一物理设备有同期错误或独立对照复现</td>
+<td>提交设备或主机隔离复核，附原始证据和影响范围。交平台确认检查点、替代资源和协调恢复能力</td>
+</tr>
+<tr>
+<td>多节点同一链路异常，输入基本同时就绪</td>
+<td>先交网络侧确认实际使用路径，避免批量逐出计算节点</td>
+</tr>
+<tr>
+<td>只有等待增加、进度停止或监控断流</td>
+<td>分别查通信执行、最后未完成操作、采集系统，不能混为一类</td>
+</tr>
+</tbody>
+</table></div>
+<p>当前在线路径由 observed_window.py 查询带环境前缀的 rank_progress_seconds，rank_sync_wait_seconds 用于可视化对照。模拟器中后者包含从就绪到统一释放的时间，不能直接映射为 dependency_wait_ms。现有 rank_layout 每个 rank 只允许一个比较组。上述两工具是新增离线入口，尚未自动从客户日志取数、关联多个组或接入在线告警。接入前要求同一组健康和异常各一份原始记录、对应配置和分配快照，以及同一时间窗双端设施信号。用以下命令复测对照场景。</p>
+<pre><code class="language-bash">python3 -m unittest modules.step_trace.tests.test_xing
+</code></pre>
+</article><article id="rank"><a class="up" href="#home">返回目录 ↑</a><small>第 03 章</small><h2>Rank 计时与等待</h2><details><summary>本章目录</summary><a href="#rank-1">1　客户可以直接启用什么</a><a href="#rank-2">2　离线明细字段参考</a><a href="#rank-3">3　逐项采什么，缺失时在哪补</a><a href="#rank-5">4　从原始时间到诊断</a><a href="#rank-6">5　三 rank 示例：通信耗时最长的成员为何可能在等别人</a><a href="#rank-7">6　生产采集建议</a></details>
+<p>Xing4.1 使用场景另见<a href="#xing">四层指标与离线验收工具</a>。</p>
+<p>目标是回答同一段工作谁先偏离健康基线，谁被它阻塞，最后影响了多少 Step 时间。以 MindSpore + MindFormers + HyperParallel 为主，另列 PyTorch + torch_npu 路径。依据 MindCluster 7.2 RC1、MindStudio 26.1.0 文档，未在客户镜像实测。以下英文蛇形名称是建议采集协议，尚未在 SREAgent 实装。官方名称单列。缺失值用 null 并记录原因。</p>
+<h3 id="rank-1">1　客户可以直接启用什么</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>官方名称</th>
+<th>代表的边界</th>
+<th>获取条件和盲区</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>TaskD 的 Step</td>
+<td>框架标记的一次迭代区间</td>
+<td>MindFormers 提供。PyTorch 原生优化器在 torch_npu 7.1.RC1 以上自带，较早版本按文档接 mstx_torch_plugin，自定义优化器需补点。核实梯度累积和 sink 一次覆盖几步</td>
+</tr>
+<tr>
+<td>DataLoader</td>
+<td>加载器被标记区间</td>
+<td>MindSpore 或 torch_npu 提供。预取线程的工作可能和训练重叠，先核实线程和起止</td>
+</tr>
+<tr>
+<td>SaveCheckpoint</td>
+<td>保存调用区间</td>
+<td>两条框架路径均支持。异步保存要另外关联后台写入完成与真正阻塞训练的位置</td>
+</tr>
+<tr>
+<td>FP</td>
+<td>前向标记</td>
+<td>此版只列 PyTorch 单算子和 mstx_torch_plugin。MindSpore 前向、反向和优化器阶段需另查</td>
+</tr>
+<tr>
+<td>Communication</td>
+<td>通信算子记录</td>
+<td>两条路径均支持，开关名 CommunicationOperator。需检查原始文件是否有设备时间、通信域与可匹配的序号</td>
+</tr>
+</tbody>
+</table></div>
+<p><a href="https://www.hiascend.com/document/detail/zh/mindcluster/72rc1/clustersched/dlug/dl_resume_112.html">MindCluster 动态轻量打点与配置</a> 给出的是类别与开关。不要假设客户文件有同名的毫秒列。先确认各进程已初始化 TaskD Worker，框架参数匹配，挂载 data-trace 配置与输出卷。未接入的作业可能需要修改启动代码并重启。已接入时通过 ConfigMap 的 profilingSwitch 或 ClusterD 的 ModifyTrainingDataTraceSwitch 切换。基础四项联动，开关打开也仅产生受支持的事件。</p>
+<pre><code class="language-json">{"Step":"on","DataLoader":"on","SaveCheckpoint":"on","FP":"on","CommunicationOperator":"off"}
+</code></pre>
+<p>在容器内读取 /user/cluster-info/profiling/$MINDX_TASK_ID/&lt;rank&gt;/，无任务变量时查实际 rank 目录。及时复制滚动文件。生产默认关闭通信算子开关，独立测试环境才评估其开销。官方提示可能降速，并限制与 MindStudio 全量打点同时开启。TaskD 本身属于轻量 profiling。若客户完全禁止 profiling，走第 3 节训练事件路径。</p>
+<h3 id="rank-2">2　离线明细字段参考</h3>
+<p>生产诊断不启动重度 Profiling。下方采集命令仅供独立测试环境验证，线上优先使用已有数据和预算内的设备事件。</p>
+<p>下表为 <a href="https://www.hiascend.com/document/detail/en/mindstudio/2610/TITools/msMonitor/docs/en/advanced_features/monitor_feature.md">msMonitor Monitor 导出表</a> 的列名。公共列 Name、Start(us)、End(us)、Duration(us) 表示活动名称、起止和时长，单位微秒。Python 示例使用 startNs、endNs，单位纳秒。DB、JSONL 按实际版本取样映射，不能套用 Excel 列名。</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>活动</th>
+<th>其他原始列</th>
+<th>用法</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Marker</td>
+<td>SourceKind、Domain、ID、Pid、Tid、Device ID、Stream ID</td>
+<td>根据 Host 或 Device 选择线程或流。只有程序已有或补充的 MSTX 标记才有对应业务名称</td>
+</tr>
+<tr>
+<td>API / AclAPI / NodeAPI / RuntimeAPI</td>
+<td>Pid、Tid、Correlation ID</td>
+<td>查主机调用及下发路径。选定具体 API 层，嵌套调用避免重复相加</td>
+</tr>
+<tr>
+<td>Kernel</td>
+<td>Device ID、Stream ID、Correlation ID、Type</td>
+<td>算子在设备上的执行区间。需框架提供层、阶段映射</td>
+</tr>
+<tr>
+<td>Communication</td>
+<td>Device ID、Stream ID、CommName、Count、DataType、AlgType、Correlation ID</td>
+<td>通信域、数据量、类型、算法及本地关联。核实 Count 单位与算子收发语义，不能直接当链路字节数</td>
+</tr>
+</tbody>
+</table></div>
+<p>按 <a href="https://www.hiascend.com/document/detail/en/mindstudio/2610/TITools/msMonitor/docs/en/user_guide/npumonitor_instruct.md">npu-monitor 指南</a> 在训练启动前完成 msPTI 加载、dynolog 和证书配置。以下命令在目标组涉及的每台主机协调执行，替换证书和输出路径。报告周期不限制采集总时长，另行停止。先在独立窗口试验，避免多工具争用。</p>
+<pre><code class="language-bash">dyno --certs-dir /home/ssl_certs npu-monitor --npu-monitor-start \
+  --report-interval-s 30 --mspti-activity-kind Marker,Communication,API \
+  --log-file /tmp/msmonitor_jsonl --export-type Jsonl
+# 目标 Step 完成且数据上报后执行
+dyno --certs-dir /home/ssl_certs npu-monitor --npu-monitor-stop
+</code></pre>
+<p>收取 msmonitor_{process_id}<em>{timestamp}</em>{rank_id}.jsonl。要追查计算再加 Kernel。若只需通信，也可在进程内使用 <a href="https://www.hiascend.com/document/detail/en/mindstudio/2610/TITools/msPTI/docs/en/api_reference/python_api/context/HcclMonitor-start.md">A3 支持的 msPTI HcclMonitor.start(cb)</a> 接收 HcclData，需代码集成。上述工具均不能保证已有输入就绪和消费者依赖字段。</p>
+<h3 id="rank-3">3　逐项采什么，缺失时在哪补</h3>
+<p>下表中 X_{begin,end} 表示两个独立时间戳，统一换算为 ns 并保存原始单位和时钟域。同域 end 减 begin 除以 1e6 得毫秒。设备 Event 仅给相对耗时的场合保留本地锚点和偏移。</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>建议名称</th>
+<th>含义</th>
+<th>优先数据源及补点位置</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>step_{begin,end}</td>
+<td>本 rank 迭代区间</td>
+<td>Step 标记或 Trainer 循环边界。另记 host/device、step_id、microbatch_id、accumulation_id、sink_size</td>
+</tr>
+<tr>
+<td>valid_tokens、seq_len、batch_size、expert_tokens</td>
+<td>工作量与各专家收发负载</td>
+<td>取 batch 元数据、掩码已有统计和路由器已有计数。避免逐步把设备张量同步读回主机</td>
+</tr>
+<tr>
+<td>batch_request、batch_available</td>
+<td>训练线程实际取数等待的两端</td>
+<td>核对 DataLoader，否则在 next(iterator) 或队列出队前后读单调钟。sink 下需设备取数证据</td>
+</tr>
+<tr>
+<td>h2d_submit、h2d_{begin,end}</td>
+<td>拷贝提交和设备搬运</td>
+<td>主机拷贝 API，加真实拷贝流上包围该次异步复制的设备事件。内部流不可见时留空</td>
+</tr>
+<tr>
+<td>host_eligible、api_{begin,end}</td>
+<td>调度器判定可提交、调用入口和返回</td>
+<td>可运行队列入队处补点，API 表取调用。没有可运行证据时不能计算主机调度延迟</td>
+</tr>
+<tr>
+<td>fwd、bwd、recompute、optimizer 各自的 {begin,end}</td>
+<td>前向、反向、重算、更新区间</td>
+<td>在执行器实际阶段首尾记录设备事件或设备 Marker，按微批、层和流分开。多流按已有汇合点收尾。Kernel 区间并集另记 active_ms</td>
+</tr>
+<tr>
+<td>upstream_done、producer_begin、input_ready</td>
+<td>前置依赖完成、本地生产开始、通信输入全部可读</td>
+<td>追踪前序结果和最后写入。多流取全部必需写入完成的最晚点，若有打包、转换和拷贝则计入</td>
+</tr>
+<tr>
+<td>comm_api_{begin,end}、comm_device_{begin,end}</td>
+<td>主机通信调用和设备通信执行</td>
+<td>API 与 Communication 通过进程内 Correlation ID 关联，记录一对多关系。异步返回不表示设备完成</td>
+</tr>
+<tr>
+<td>wait_host_{begin,end}</td>
+<td>主机等待调用耗时</td>
+<td>框架 handle.wait() 前后取单调钟。某些实现只向流插入依赖</td>
+</tr>
+<tr>
+<td>need_result、dependency_released、consumer_begin</td>
+<td>消费流到达等待点、依赖通过、首个实际消费算子开始</td>
+<td>在已有流等待前后放设备事件，另取消费者 Kernel 开始。记录所等结果 ID 和其他依赖。没有独立等待点时仅标记消费开始</td>
+</tr>
+<tr>
+<td>peer_wait_{begin,end}、transfer_{begin,end}</td>
+<td>指定对端等待和实际传输片段</td>
+<td>仅在有可配对的底层等待、通知、传输记录且语义明确时填写。上述常规表未承诺提供。无明细保留未知</td>
+</tr>
+<tr>
+<td>checkpoint、eval、compile、retry、restore、barrier 各自的 {begin,end}</td>
+<td>保存、评估、编译、重试、恢复和显式屏障</td>
+<td>SaveCheckpoint、Trainer 回调、编译器和恢复日志。缺失时包围真实调用，后台任务另记完成及 join</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="rank-4">通信输入应在哪一行附近取</h4>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>实际执行的操作</th>
+<th>本地 input_ready 取点</th>
+<th>下游消费者</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>参数 AllGather</td>
+<td>本地参数分片可读，若需搬运或打包则追到最后写入</td>
+<td>首个使用完整参数的前向或重算算子</td>
+</tr>
+<tr>
+<td>梯度 ReduceScatter</td>
+<td>本次归约需要的梯度全部可读，按实际累积和分桶策略取点</td>
+<td>梯度分片后处理或下一次归约</td>
+</tr>
+<tr>
+<td>分片后 AllReduce</td>
+<td>融合范围内所有必要分片可读，若有重排则追到重排完成</td>
+<td>反缩放、裁剪或优化器</td>
+</tr>
+<tr>
+<td>EP AllToAll / AllToAllV</td>
+<td>dispatch 和 combine 分开记，分别取路由打包和专家输出打包完成</td>
+<td>解包与专家计算或合并结果</td>
+</tr>
+<tr>
+<td>TP / CP 集合通信、PP / CP 收发</td>
+<td>按实际算子取激活、梯度或分块写完。接收端另记接收请求与缓冲区可用</td>
+<td>对端匹配的微批、方向、分块对应的消费者</td>
+</tr>
+<tr>
+<td>优化器分片收发</td>
+<td>按实际分片归属分别记梯度发送和更新后参数回传</td>
+<td>所有者更新或下一轮参数读取</td>
+</tr>
+</tbody>
+</table></div>
+<p>例如 <a href="https://repo.mindspore.cn/mindspore/hyper-parallel/version/202607/20260724/master_20260724010007_1fca9c7e7c4ac1378c25b774b9bdb40f85db2ae6_newest/coverage/htmlcov/z_193f6319e181a474_param_group_py.html#t605">HyperParallel 公开源码快照</a> 的 wait_reduce_scatter_and_issue_all_reduce 路径，在 _pack_bucket_from_reduce_output 对应的设备写入之后记录就绪，围绕 dist.all_reduce 记主机调用，在 wait_all_reduce_and_apply_grad 追到实际消费流。客户版本应按执行计划重新定位。<a href="https://arxiv.org/html/2611.22115v2#S3">Xing4 报告 §3.1</a> 的优化路径让 ReduceScatter 直接写入连续缓冲区，此时取最后一份必需分片完成点，无额外打包。</p>
+<p>MindSpore 可在可控执行流使用 <a href="https://www.mindspore.cn/docs/en/r2.5.0/api_python/runtime/mindspore.runtime.Event.html">mindspore.runtime.Event</a>，以 enable_timing=True 创建，record(stream) 入流，稍后 query() 确认两端完成再用 start.elapsed_time(end) 取毫秒。PyTorch 昇腾路径核对安装版 torch_npu 的 torch.npu.Event 及实际流。复用事件池，延迟回收，禁止为测量每桶新增同步或屏障。静态图、融合算子和 sink 场景先证明标记落在图内目标位置，否则需执行器侧支持。</p>
+<h3 id="rank-5">4　从原始时间到诊断</h3>
+<ol>
+<li>从作业和并行组初始化记录取得 run、attempt、global_rank、host、device、并行角色、group_id、组世代和成员表。用 step、microbatch、组内 op_seq、op_type、bucket 或 shard 配对，核对大小与类型。P2P 按源、目的、方向和消息序号匹配。CommName 需映射到成员表，Correlation ID 不跨进程配对。</li>
+<li>以校准锚点把设备时间映射到主机，再结合节点对时偏差和误差界。两端误差之和覆盖时间差时先后未知。各 rank 自己的 Step 起点可能错开，不能各自归零后直接判断先后。</li>
+<li>local_produce_ms 取 producer_begin 到 input_ready 的区间，剔查区间内其他依赖。对照同工作量健康基线和 upstream_done，若上游已经晚到，沿前序依赖追查。ready_spread_ms 为全组最晚与最早就绪差。它只反映离散程度。</li>
+<li>comm_elapsed_ms 为设备通信起止差。dependency_wait_ms 为同一消费流 dependency_released 减 need_result。仅在依赖唯一、事件紧贴等待且排除其他排队后归给该结果。consumer_begin 减 dependency_released 另查调度。证明某个同伴导致等待还需匹配对端与通信进度。</li>
+<li>例子取统一时轴毫秒。A 在 100 就绪，B 在 125 就绪。A 在 118 才需要结果，140 通过唯一依赖，143 开始消费。就绪差 25，A 等结果 22，随后间隔 3。等待中与 B 尚未就绪重叠 7。仅凭这些数无法把 22 全部归给 B，也不能把余下 15 全算作传输。整步影响还要看其他并行分支。</li>
+<li>验收时对照关闭、基础打点和受限抽样补点的吞吐、Step P50/P99、丢样、落盘量和时间误差。用健康、单 rank 延迟、上游晚到、纯等待、缺样各一组验证。保留原始记录引用。组不全、时钟失准或依赖缺失时仅报告已观察区间。</li>
+</ol>
+<h3 id="rank-6">5　三 rank 示例：通信耗时最长的成员为何可能在等别人</h3>
+<p>以下为模拟数据。三个成员属于同一个通信组，在同一步执行同一次梯度同步。时间戳使用校准后的共同时间轴，单位为毫秒。</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>rank</th>
+<th style="text-align:right">输入就绪</th>
+<th style="text-align:right">设备通信开始</th>
+<th style="text-align:right">设备通信结束</th>
+<th style="text-align:right">通信算子耗时</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td style="text-align:right">100</td>
+<td style="text-align:right">101</td>
+<td style="text-align:right">140</td>
+<td style="text-align:right">39</td>
+</tr>
+<tr>
+<td>1</td>
+<td style="text-align:right">105</td>
+<td style="text-align:right">106</td>
+<td style="text-align:right">140</td>
+<td style="text-align:right">34</td>
+</tr>
+<tr>
+<td>2</td>
+<td style="text-align:right">125</td>
+<td style="text-align:right">126</td>
+<td style="text-align:right">140</td>
+<td style="text-align:right">14</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-text">共同时间轴（ms）  100       110       120       130       140
+rank 0            R[======================================]
+rank 1                 R[=================================]
+rank 2                                     R[=============]
+R 表示输入就绪，方括号表示设备通信区间，区间内可能包含等待。
+</code></pre>
+<p><strong>第一步，找晚到成员。</strong> rank 0 通信耗时最长，rank 2 的输入却比 rank 0 晚就绪 25 ms。先检查 rank 2。仅凭这张表，无法确认 rank 0 实际被阻塞了多久。</p>
+<p><strong>第二步，追查晚到原因。</strong> 对比 rank 2 在同等工作量下的健康记录。若上游按时完成，本地计算或打包耗时增加，优先检查该段本地工作。若上游已晚到而本地耗时正常，沿上游依赖继续追查。</p>
+<p><strong>第三步，确认被动等待。</strong> 假设 rank 0 的消费流在 118 ms 到达唯一等待点，140 ms 解除依赖，则它等结果用了 22 ms。只有其中 7 ms 与 rank 2 尚未就绪的区间重叠。要判断多少等待由 rank 2 引起，还需通信进度与对端依赖证据。</p>
+<h3 id="rank-7">6　生产采集建议</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>使用时机</th>
+<th>采集内容</th>
+<th>客户操作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>常态基础采集</td>
+<td>Step、取数、保存、工作量</td>
+<td>复用训练日志和已接入的 TaskD 基础标记，关闭 CommunicationOperator</td>
+</tr>
+<tr>
+<td>常态抽样</td>
+<td>前反向、优化器、输入就绪、消费流等待</td>
+<td>复用框架设备事件，缺失时只在开销验收通过后按第 3 节限量补点。全组选相同的 Step 和操作，延迟读取结果</td>
+</tr>
+<tr>
+<td>异常窗口</td>
+<td>已缓存的阶段事件、组成员、设备健康和网络信号</td>
+<td>复查已有记录，不增加训练侧采集负荷。第 2 节明细只读已有制品</td>
+</tr>
+</tbody>
+</table></div>
+<p>对 Xing4.1 的 HyperParallel-FSDP 路径，优先核对参数 AllGather、梯度 ReduceScatter 和后续 AllReduce。若现场只允许应用内计时，保留训练日志和设备事件，注明无法观测的通信内部阶段。各档开销和可用字段需在客户镜像上分别验证。</p>
+</article><article id="topo"><a class="up" href="#home">返回目录 ↑</a><small>第 04 章</small><h2>诊断拓扑与设备映射</h2><details><summary>本章目录</summary><a href="#topo-1">先看四个 rank 的例子</a><a href="#topo-2">从哪里取得每条关系</a><a href="#topo-6">接入本系统</a></details>
+<h3 id="topo-1">先看四个 rank 的例子</h3>
+<p>简化的混合分片训练，取两个物理超节点各两个参与者，忽略其他设备。假定训练框架确认了以下分组和依赖。编号、布线、时间均为示例。</p>
+<pre><code class="language-text">               物理超节点 A                    物理超节点 B
+               Pod a / Host a                 Pod b / Host b
+分片 0         r0 / Device 0 ─── AR-0 ─────── r2 / Device 0
+                    │                              │
+                   RS-A                           RS-B
+                    │                              │
+分片 1         r1 / Device 1 ─── AR-1 ─────── r3 / Device 1
+</code></pre>
+<p>竖线代表本例中超节点内的 ReduceScatter 组，横线代表对应分片的跨超节点 AllReduce 组。这里每组恰有两人。实际建模保存「rank 属于组」和组内顺序，避免把大组展开成虚构的两两直连。每次操作另有实例 ID。</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Step 812，微批 3，桶 7</th>
+<th>观测时间，单位 ms</th>
+<th>可得结论</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>RS-A 输入</td>
+<td>r0 在 100 就绪，r1 在 125 就绪</td>
+<td>先沿 r1 的输入回查</td>
+</tr>
+<tr>
+<td>RS-A、RS-B 输出及打包</td>
+<td>r0 在 132 可参加 AR-0，r2 在 109 可参加</td>
+<td>r0 比 r2 晚 23，r0 的晚到可能来自上游</td>
+</tr>
+<tr>
+<td>AR-0 结果</td>
+<td>r2 消费流从 118 等到 145，唯一依赖为 AR-0</td>
+<td>r2 等结果 27，尚不能把 27 全归给 r1</td>
+</tr>
+</tbody>
+</table></div>
+<p>检查 r1 同工作量健康记录、上游完成点和实际生产时长。如果上游正常而本地生产耗时增加，再查 Host a 和 Device 1。若 AR-0 两端同时就绪仍通信缓慢，再查对应网络。不要按等待最长的 rank 直接换卡。</p>
+<h3 id="topo-2">从哪里取得每条关系</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>关系</th>
+<th>现场动作</th>
+<th>校验</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>作业轮次 → Pod → Node</td>
+<td>K8s 读取 workload UID、ownerReferences 链、Pod UID、spec.nodeName、status.hostIP、Node UID、容器 ID 和分配注解</td>
+<td>重启、弹性伸缩或调度迁移时创建新快照。裸机用启动器运行 ID、进程启动时间、主机资产 ID</td>
+</tr>
+<tr>
+<td>全局 rank → 本机 Device</td>
+<td>作业实际使用的 hccl.json 或 RankTable，取 server_list[].device[] 中 rank_id、device_id、device_ip，结合 server_id 和 host_ip。无表时由启动器或进程导出实际绑定</td>
+<td>核对容器可见设备及进程映射。server_id 可能是名称。不能假设 local_rank 就是物理编号</td>
+</tr>
+<tr>
+<td>Device → 芯片、物理超节点</td>
+<td>使用下列 npu-smi 查询，保存主机、NPU ID、Chip ID、物理 ID、物理超节点身份和 SDID</td>
+<td>RankTable 的 super_device_id 对照 SDID。逻辑 super_pod_id 可由用户划分，另存物理归属</td>
+</tr>
+<tr>
+<td>rank → 通信组和并行角色</td>
+<td>在 HyperParallel、MindSpeed 等创建或重建组时导出角色、组实例、世代、有序全局 rank 列表、并行坐标</td>
+<td>从组对象查成员，从框架拿角色。两个成员相同的组仍可为不同实例</td>
+</tr>
+<tr>
+<td>组 → 操作 → 上下游</td>
+<td>记录组内操作序号、类型、微批、桶或分片、输入生产者和消费依赖。通信活动关联本进程的设备与流</td>
+<td>框架组和 HCCL CommName 需要明确映射。P2P 另存源、目的和消息编号。不能用跨进程 Correlation ID 拼接</td>
+</tr>
+<tr>
+<td>Device → HCCS 或 RDMA 端点 → 交换端口</td>
+<td>主机取 HCCS 信息、网卡 IP 与 LLDP。网络侧取设备唯一标识、端口、邻居、分拆口和布线表</td>
+<td>HCCS 结合厂家接线与映射表，RoCE 逐跳核对双端邻居。两种平面分别建图，缺失段保留未知</td>
+</tr>
+</tbody>
+</table></div>
+<p>依据见 <a href="https://www.hiascend.com/doc_center/source/zh/canncommercial/900/API/hcclug/hcclug_000066.html">CANN A3 RankTable</a>、<a href="https://github.com/Ascend/mind-cluster/blob/master/docs/zh/scheduling/06_api/14_hccl.json_file_description.md">MindCluster hccl.json</a> 和 <a href="https://github.com/Ascend/mind-cluster/blob/master/docs/zh/faultdiag/ascend-faultdiag-toolkit/05_usage/02_log_collection.md">FaultDiag 采集项</a>。</p>
+<h4 id="topo-3">框架侧</h4>
+<p>MindSpore 2.11 文档提供 <a href="https://www.mindspore.cn/docs/en/stable/api_python/communication/mindspore.communication.get_process_group_ranks.html">get_process_group_ranks</a>。PyTorch 见 <a href="https://docs.pytorch.org/docs/stable/genindex.html">distributed API 索引</a>。以下两行分属不同训练栈，在分布式初始化后按实际版本选用，参数来自框架已创建的业务组。</p>
+<pre><code class="language-python">members = mindspore.communication.get_process_group_ranks(group_name)
+members = torch.distributed.get_process_group_ranks(process_group)
+</code></pre>
+<p>省略 MindSpore 组名会查询世界组。接口只能查询已知组。若已有完整组导出，直接采集。否则在建组处增加一次导出，组重建时更新，无需每步遍历。依赖图可按训练计划缓存，动态路由、重试和实际操作序号需按发生情况修正。</p>
+<h4 id="topo-4">主机侧只读采集</h4>
+<pre><code class="language-bash">npu-smi info -l
+npu-smi info -m
+npu-smi info -t spod-info -i "$npu_id" -c "$chip_id"
+npu-smi info -t hccs -i "$npu_id" -c "$chip_id"
+hccn_tool -i "$chip_phy_id" -lldp -g
+cat /etc/hccn.conf
+</code></pre>
+<p>先用前两条和资产映射确定各参数。hccn_tool 使用芯片物理 ID，按机型核对，串行执行。交换侧由网管提供 LLDP 邻居、接口清单、HCCS 映射及变更历史。仅对实际支持的设备使用对应命令。</p>
+<h4 id="topo-5">网络关系的可信范围</h4>
+<p>示意候选链为 r0 → 主机 a 网卡 → Leaf A 下行口 → 上联 → Spine → Leaf B → 主机 b 网卡 → r2。每条物理边存两端设备、接口、平面、来源和有效期。LLDP 证明相邻，转发表与路由快照给出候选路径。若要证明操作确实经过某口，需要操作与流的对应、当时的转发或流级遥测以及切换记录。多路径允许多条实际路径。特定部署支持 <a href="https://support.huaweicloud.com/intl/zh-cn/usermanual-server-modelarts/usermanual-server-0037.html">HCCS 切换和 RoCE 借轨</a>，备用 IP 只能说明配置可能性。</p>
+<h3 id="topo-6">接入本系统</h3>
+<ol>
+<li>快照导入器（仓库路径 modules/topology/src/import_rank_snapshots.py）已读取 Kubernetes、RankTable、inventory、communication_groups 和 fabric_links。现场先验证 hostIP、Node UID、device_id、AscendReal 分配令牌能唯一连接。名称型 server_id、无表启动或不同分配注解需先适配。</li>
+<li>时间查询（仓库路径 modules/topology/src/training_topology.py）按故障发生时刻选历史关系。每条关系保留来源及有效区间，发生重调度、换卡、重建组或改线时结束旧版本。禁止把静态候选路径写入 verified_paths。</li>
+<li>按<a href="#rank">逐 rank 时间字典</a>连接事件。首轮验收选一个真实作业、两个连续通信组、一个桶，要求能从等待者回查上游生产者并落到唯一物理设备。另测重启前后同号 rank 不串联、缺组信息不归因、无实际路径证据只列候选端口。</li>
+</ol>
+<p>本指南为采集设计。现场的组导出、设备映射、网络路径及时间精度仍需用客户样本验证。</p>
+</article><article id="signals"><a class="up" href="#home">返回目录 ↑</a><small>第 05 章</small><h2>生产观测集</h2><details><summary>本章目录</summary><a href="#signals-1">1. 采集范围与慢步定义</a><a href="#signals-2">2. 指标清单</a><a href="#signals-3">3. 日志、事件与 Trace 清单</a><a href="#signals-4">4. 拓扑清单和来源</a><a href="#signals-5">5. 关联键与调查顺序</a><a href="#signals-6">6. 数据落点与生产验收</a></details>
+<p>Xing4.1 项目请配合 <a href="#xing">A3 节点定界与采集验收</a> 核对工作量、通信任务及设备映射。</p>
+<p>适用于 Kubernetes/MindCluster 上的昇腾分布式大模型训练，通信以 HCCL 为例。平台采用夜莺 + Prometheus + Elasticsearch 时，可按本文配置采集和查询。表内名称是统一语义或建议字段，需映射到现场框架、Exporter、CANN 和插件版本。客户现场的信号可用性、开销及阈值仍需验收。</p>
+<h3 id="signals-1">1. 采集范围与慢步定义</h3>
+<ul>
+<li><strong>常驻必需</strong>覆盖能发现回归、知道哪个执行轮次和阶段受影响，并定位当时的 rank 和设备。缺失时作为采集缺口，调查结果降级。</li>
+<li><strong>按能力常驻</strong>用于区分主机、设备、存储和网络等候选原因。只采集现场设备和服务确实暴露的字段。</li>
+<li><strong>按需取证</strong>用于确认关键路径。生产禁止重度 Profiling，只使用已验证的低开销记录器或已有离线制品，保留异常窗口与可比正常窗口。</li>
+</ul>
+<p>统一一个训练 step 的边界，默认采用框架的一次 <strong>optimizer step</strong>，明确是否包含梯度累积、数据准备、同步、评估和 checkpoint。区分 microbatch、全局训练步及最近一次成功提交的步。框架埋点记录单调时钟耗时及 UTC 事件时间。作业级耗时采用经过验证的训练器全局边界，或明确标记为“同一步预期参与者本地耗时的最大值”。后者是代理指标，跨 rank 起止错位或样本缺失时单独标记覆盖率。</p>
+<p>基线在同模型与版本、并行配置、有效 batch、序列长度或实际 token 量、硬件和运行阶段内选取。标记 warmup、编译、评估、checkpoint、恢复和正常稳态，避免混用分布。实时规则用持续回归和新鲜度联合判断，同时独立检测无进度、采集中断和作业退出。</p>
+<h3 id="signals-2">2. 指标清单</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>类别与等级</th>
+<th>需要的信号</th>
+<th>获取位置</th>
+<th>含义和诊断用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>作业进度 · 必需</td>
+<td>step 耗时分布或最近 step、最后成功步时间、成功步计数、运行状态、预期/实际上报 rank 数</td>
+<td>训练框架 callback 或 launcher/平台采集器</td>
+<td>判断慢、停、退出和采集缺失。作业耗时与覆盖率联查。</td>
+</tr>
+<tr>
+<td>有效吞吐与负载 · 必需</td>
+<td>有效 tokens/s、samples/s、每步 token 或样本量、序列长度分布、梯度累积次数、阶段标记</td>
+<td>Trainer/Megatron/MindSpeed 等框架 hook，训练配置</td>
+<td>区分输入工作量增加和同等负载下性能下降。吞吐口径注明去重范围和 padding 是否计入。</td>
+</tr>
+<tr>
+<td>阶段耗时 · 按低开销能力</td>
+<td>数据等待、forward、backward、optimizer、通信等待、checkpoint、评估的作业级聚合，选定角色的 rank 分布</td>
+<td>框架计时；设备耗时依赖异步事件、已有监控能力或 Profile</td>
+<td>定位耗时增量和离群角色。标注 host wall time、设备执行时间及重叠情况，避免将异步阶段简单相加。</td>
+</tr>
+<tr>
+<td>输入管道 · 按能力</td>
+<td>batch ready 延迟、预取队列深度/空队列、加载 worker 活跃度、数据读取和解码耗时、重试、缓存命中</td>
+<td>DataLoader 或数据服务埋点</td>
+<td>发现输入饥饿、慢分片、解码或缓存退化。对齐相同的数据管线阶段。</td>
+</tr>
+<tr>
+<td>CPU/内存 · 按能力</td>
+<td>CPU 使用率和 throttling、运行队列/PSI、内存压力、缺页、OOM、NUMA 远端访问（可用时）</td>
+<td>node_exporter、kubelet/cAdvisor、cgroup、节点采集器</td>
+<td>验证 host 供给是否不足，区分节点拥塞和容器配额限制。</td>
+</tr>
+<tr>
+<td>存储 · 按能力</td>
+<td>客户端读写延迟、吞吐、IOPS、队列、重试，服务端延迟和限流</td>
+<td>主机块设备、文件系统/对象存储客户端与服务端 Exporter</td>
+<td>定位数据读取或 checkpoint 慢。按实际卷、endpoint 和节点建立关联。</td>
+</tr>
+<tr>
+<td>NPU · 按能力</td>
+<td>AI Core/设备利用率、显存/HBM 使用，带宽、频率、温度、功耗、降频/健康及错误计数（可用时）</td>
+<td>Ascend Exporter/现场设备采集器、驱动与 BMC</td>
+<td>识别单卡异常、热或功率限制与资源争用。低利用率也可能是等待输入或其他 rank。</td>
+</tr>
+<tr>
+<td>通信应用层 · 按能力</td>
+<td>collective 类型、消息量级、等待/执行时间分布、超时及异常计数，pipeline send/recv 和 MoE all-to-all（适用时）</td>
+<td>HCCL、框架或版本支持的低开销探针</td>
+<td>定位特定通信组及操作的退化。精确序列号和逐 rank 记录放事件或 trace。</td>
+</tr>
+<tr>
+<td>互连和网络 · 按能力</td>
+<td>NIC/端口/HCCS 流量和错误、链路状态、CRC、丢弃、重传（按协议）、RoCE 的 ECN/CNP、PFC pause（适用时）</td>
+<td>主机 NIC/RDMA Exporter，设备管理接口，交换机流式遥测或 SNMP</td>
+<td>在通信就绪时间相近而完成变晚时，验证是否有路径拥塞或故障。端口计数属于共享资源，需结合作业路径及其他流量。</td>
+</tr>
+<tr>
+<td>流水线/MoE · 按能力</td>
+<td>microbatch 到达和空闲分布、每专家 token 分布、溢出或丢弃、分组通信耗时</td>
+<td>框架运行时指标和事件</td>
+<td>识别 pipeline bubble、负载分配不均和专家热点。按相同 stage 或角色对比。</td>
+</tr>
+<tr>
+<td>采集质量 · 必需</td>
+<td>scrape 成败、最后事件时间、日志/拓扑入库延迟、数据缺口、时钟偏移、采样覆盖</td>
+<td>Prometheus、日志管道、设备采集器、NTP/PTP、拓扑采集器</td>
+<td>决定能否对齐并复核证据。迟到、缺失和零值分别处理。</td>
+</tr>
+</tbody>
+</table></div>
+<p>Prometheus 保留可聚合的数字信号。优先使用作业/角色聚合，避免把 step、microbatch、collective 序列和错误文本变成 label。有限范围使用 run ID 或 rank 时，以并发、重试、标签组合和保留周期评估时序预算。指标定义登记单位、类型、聚合口径、刷新频率和责任方。常驻计时避免为观测额外插入全局 barrier 或设备同步。W&amp;B 可保存训练质量和试验历史，用明确的 run ID 映射按需读取。实时告警走独立的低延迟采集链路。 <a href="https://prometheus.io/docs/practices/instrumentation/">Prometheus 埋点</a> · <a href="https://prometheus.io/docs/practices/naming/">Prometheus 标签规范</a></p>
+<p>昇腾设备常驻指标可从 MindCluster NPU Exporter 的 Prometheus 接口接入。Linux CPU、内存和 I/O 压力可用 PSI，容器级可用性需检查 cgroup。网络计数器按实际网卡和交换机型号映射。 <a href="https://github.com/Ascend/mind-cluster/blob/master/docker/npu-exporter/OVERVIEW.md">NPU Exporter</a> · <a href="https://www.kernel.org/doc/html/v6.6/accounting/psi.html">Linux PSI</a></p>
+<h3 id="signals-3">3. 日志、事件与 Trace 清单</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>类别与等级</th>
+<th>原始来源和关键内容</th>
+<th>在诊断中的作用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>运行与配置变更 · 必需</td>
+<td>Launcher、训练框架、控制器。启动、退出、重启、恢复步、配置和镜像版本、worker membership 世代及 profiler 产物引用。</td>
+<td>划分 attempt 和可比基线，查滚动变更、恢复或重新编译。</td>
+</tr>
+<tr>
+<td>step/phase 结构化事件 · 必需</td>
+<td>框架 hook 或常驻摘要。step 边界及阶段起止，采样范围、迟报和缺失 rank。全量逐 rank 逐步记录按吞吐成本限制，保留异常窗口和正常对照。</td>
+<td>查询具体慢步、恢复异常阶段当时的参与者。</td>
+</tr>
+<tr>
+<td>数据、checkpoint 和训练错误 · 必需</td>
+<td>训练及数据进程 stdout/stderr、存储客户端。worker 异常、数据重试、checkpoint 开始/完成/失败、NaN、OOM 和异常栈。</td>
+<td>将操作与受影响步关联，验证预期周期性开销、数据阻塞或失败恢复。</td>
+</tr>
+<tr>
+<td>Kubernetes 生命周期 · 必需</td>
+<td>Workload/Pod watch、容器状态和终止原因、节点 Condition、调度、驱逐和抢占事件。事件随采随存。</td>
+<td>定位节点变更、资源冲突及容器重启，支持历史回放。</td>
+</tr>
+<tr>
+<td>HCCL/CANN/设备事件 · 按能力</td>
+<td>运行时和节点诊断日志、设备健康告警。通信超时、错误码、操作类型、设备复位或链路状态变化。</td>
+<td>确认故障窗口；超时可由其他 rank 晚到触发，需要成员时间线交叉验证。</td>
+</tr>
+<tr>
+<td>系统/网络/存储事件 · 按能力</td>
+<td>journald/dmesg、驱动/BMC、NIC/交换机和存储告警。链路 flap、设备错误、OOM、路径或限流变更。</td>
+<td>确认同一节点、接口、端口或存储 endpoint 是否出现异常。</td>
+</tr>
+<tr>
+<td>框架/Host-Device Timeline · 仅已有离线制品</td>
+<td>现场支持的 Ascend PyTorch Profiler/CANN msprof，结合 msprof-analyze 或 MindStudio Insight。采集算子、stream、host launch、设备执行及空档；有条件时记录 microbatch。</td>
+<td>区分 CPU 提交延迟、计算慢或设备空等。检查实际关键路径及计算与通信重叠。</td>
+</tr>
+<tr>
+<td>Collective Trace · 按需</td>
+<td>版本支持的 HCCL Profiling/通信记录，或框架探针。至少保留通信组世代、操作序列、类型、字节量、参与 rank、ready/submit/start/complete 中实际能获取的边界。</td>
+<td>用组成员和序列定位同一次 collective。区分依赖尚未满足、提交排队及执行变慢。采集不到真实 ready 时，标明用的是哪个代理边界。</td>
+</tr>
+</tbody>
+</table></div>
+<p>日志保留事件发生时间、采集时间、入库时间和来源字段。跨 rank 比较以校准后的时间线及误差上界为准。OTel trace ID 仅在实际传播时使用，训练 Profile 可以通过稳定身份与产物引用关联。原始 Profile 放受控对象存储，摘要可入 ES。 <a href="https://opentelemetry.io/docs/specs/otel/logs/data-model/">OpenTelemetry 日志数据模型</a> · 仓库的昇腾 Profiling 调查（仓库路径 modules/profiling/docs/昇腾 Profiling 性能故障调查.md）</p>
+<p>CANN 日志采集应覆盖 host plog 和版本支持的设备侧日志。HCCL Profile 可读取该版本提供的 wait、transit、synchronization 时间及通信矩阵，按原始定义解释字段。有 TaskD 且满足框架与版本条件时，可评估它是否能提供动态打点。 <a href="https://www.hiascend.com/document/detail/en/mindcluster/2610/faultdiag/faultdiagug/docs/en/faultdiag/ascend-faultdiag/05_usage/02_log_collection.md">昇腾日志采集</a> · <a href="https://github.com/Ascend/msprof-analyze/blob/master/docs/en/advanced_features/recipe_output_format_introduct.md">msprof-analyze 输出字段</a> · <a href="https://www.hiascend.com/document/detail/zh/mindcluster/72rc1/clustersched/dlug/dl_resume_111.html">TaskD 慢节点诊断</a></p>
+<h3 id="signals-4">4. 拓扑清单和来源</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>拓扑层</th>
+<th>保留的节点、边和属性</th>
+<th>优先来源</th>
+<th>诊断作用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>作业与调度 · 必需</td>
+<td>集群 → namespace → workload UID → Pod UID → 容器 → 实际节点；容器重启次数、attempt、实际绑定与资源限制</td>
+<td>K8s API watch、Workload OwnerReferences、launcher/runtime</td>
+<td>从告警映射到发生时的执行轮次，支持 Pod 重建及同 Pod 进程重启。</td>
+</tr>
+<tr>
+<td>进程与卡 · 必需</td>
+<td>attempt → global rank/local rank → Pod/进程 → 插件设备 ID → 节点内实际设备及物理标识；保留 HCCL rank 字段和命名空间</td>
+<td>训练进程启动上报、实际 RankTable、节点 PodResources/设备插件和设备清单</td>
+<td>定位慢 rank 的物理设备，区分逻辑 rank、容器设备索引和宿主侧标识。</td>
+</tr>
+<tr>
+<td>并行与通信 · 必需</td>
+<td>通信组 ID 和世代、实际成员与组内 rank；DP/TP/PP/CP/EP 角色、stage、P2P 对端及必要时 virtual stage</td>
+<td>框架初始化和重组时上报 process group，关联 HCCL 记录</td>
+<td>找谁应该相互等待、谁能作对照。不能用节点分布推定真实组成员。</td>
+</tr>
+<tr>
+<td>节点硬件 · 按能力</td>
+<td>设备 → PCI BDF/NUMA、CPU 亲和性、设备间 HCCS/PCIe、NIC/NPU 局部性、机器型和机架</td>
+<td>设备清单、sysfs/hwloc、节点采集器、MindCluster/CMDB</td>
+<td>解释跨 NUMA 或互连差异，定位共享硬件或故障域。</td>
+</tr>
+<tr>
+<td>网络和故障域 · 按能力</td>
+<td>NPU/通信端点 → 实际 NIC/端口 → 交换机/端口 → rail、机架及可核验的路径。保留映射来源与置信度</td>
+<td>设备网络配置、NIC 资产清单、LLDP 和交换机控制器/遥测</td>
+<td>将通信异常映射到共享链路。若只有物理邻接或存在 ECMP，记录候选路径，不能声明该流量经过特定端口。</td>
+</tr>
+<tr>
+<td>存储与数据依赖 · 按能力</td>
+<td>Pod/节点 → 挂载/客户端 → 卷、文件系统或对象存储 endpoint；数据集版本与 checkpoint 目的地</td>
+<td>K8s PVC/PV/CSI、节点挂载、应用和存储服务目录</td>
+<td>将 I/O 异常定位到真实依赖，判断影响其他作业的范围。</td>
+</tr>
+</tbody>
+</table></div>
+<p>拓扑用有时间版本的边表示，保存 <code>source</code>、<code>observed_at</code>、<code>valid_from</code>、<code>valid_to</code> 和版本。采集器监听分配、重建、设备更换、通信组重组，并定期与当前状态对账。对只知道首次观察时间的边保留时间不确定性。K8s PodResources 提供容器分配的插件设备 ID，物理设备、实际进程绑定和 HCCL 组仍需对应的数据源。 <a href="https://kubernetes.io/docs/concepts/extend-kubernetes/compute-storage-net/device-plugins/">Kubernetes Device Plugins</a> · <a href="https://kubernetes.io/docs/tasks/debug/debug-cluster/topology/">PodResources 排障说明</a></p>
+<p>MindCluster RankTable 的字段随硬件和格式版本变化。可从实际挂载的 hccl.json 或具备相应接口的 ClusterD 读取。RankTable 未启用时，依赖进程初始化记录和实际设备分配。K8s watch 过期重建时先重新 list，再继续 watch，并记录历史缺口。 <a href="https://www.hiascend.com/document/detail/en/mindcluster/2610/clustersched/schedulingug/docs/en/scheduling/06_api/14_hccl.json_file_description.md">RankTable 字段</a> · <a href="https://www.hiascend.com/document/detail/en/mindcluster/2610/clustersched/schedulingug/docs/en/scheduling/06_api/04_clusterd/07_job_information_apis.md">ClusterD 作业 API</a> · <a href="https://kubernetes.io/docs/reference/using-api/api-concepts/">Kubernetes API watch</a> · <a href="https://docs.pytorch.org/docs/stable/elastic/run.html">PyTorch Elastic</a></p>
+<h3 id="signals-5">5. 关联键与调查顺序</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>查询层级</th>
+<th>连接键</th>
+<th>处理规则</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>告警 → 作业</td>
+<td><code>cluster_id + namespace + run_id + [window_start, window_end]</code></td>
+<td>run 标识业务运行，K8s job UID 用于定位具体对象。告警同时保存触发规则、观察值及数据覆盖。</td>
+</tr>
+<tr>
+<td>作业 → 执行轮次与步</td>
+<td><code>run_id + attempt_id + step_id</code>，必要时带 microbatch</td>
+<td>恢复可重新出现相同步号，membership 变化还要带世代。跨 attempt 分开比较。</td>
+</tr>
+<tr>
+<td>步 → rank/阶段</td>
+<td><code>attempt_id + global_rank + step_id + phase</code>，多次 phase 增加实例标识</td>
+<td>对齐同角色和工作量，用单调时钟计算进程内耗时。</td>
+</tr>
+<tr>
+<td>阶段 → 通信事件</td>
+<td><code>attempt_id + group_id + group_generation + collective_seq</code></td>
+<td>校验操作类型、字节数与组成员，检查序列作用域。并发通信使用实际 stream/事件依赖。</td>
+</tr>
+<tr>
+<td>rank → 物理证据</td>
+<td><code>cluster_id + pod_uid + container + 事件时间</code> 及 rank/设备绑定</td>
+<td>用事故时刻的有效拓扑查设备、节点、NIC、交换机和存储。不能唯一定位时列出缺失的边。</td>
+</tr>
+</tbody>
+</table></div>
+<ol>
+<li><strong>确认回归。</strong> 从告警取时间窗口，比较同配置的正常窗口。检查样本新鲜度、覆盖率、吞吐和 workload 变化，先区分慢步、挂起、正常 checkpoint 和采集缺失。</li>
+<li><strong>缩小到关键路径。</strong> 比较同一步的阶段和同角色 rank。先找第一个可证实的延迟，检查它是否在关键路径，以及是否足以解释全局增量。</li>
+<li><strong>区分晚到和慢传。</strong> 若某个 rank 的数据或计算先变慢、较晚满足同一次 collective 的依赖，且其余 rank 在此之前已等待，优先沿晚到 rank 排查。若组成员基本同时就绪而完成普遍延后，继续查设备侧排队、通信执行和网络路径。只有相似消息大小、组成员覆盖和跨机时间对齐足以支持比较时，才下确定结论。</li>
+<li><strong>用独立证据复核。</strong> 数据等待结合队列和存储重试，计算变慢结合算子耗时和设备健康，通信变慢结合实际路径和端口遥测。对于 checkpoint 对齐布局和 I/O 窗口。仅有相关性时注明候选原因和缺少的决定性证据。</li>
+</ol>
+<h3 id="signals-6">6. 数据落点与生产验收</h3>
+<ul>
+<li><strong>Prometheus</strong> 保存作业进度、阶段聚合和基础设施时序。<strong>Elasticsearch</strong> 保存结构化事件和可检索的证据摘要。<strong>拓扑存储</strong> 可用带有效区间的独立 ES 索引或平台资产服务，提供按事故时刻查询。<strong>Profile</strong> 保存到对象存储并做权限和生命周期管理。</li>
+<li><strong>夜莺</strong> 统一查告警、指标和日志。若其工具缺少历史拓扑、组成员或 Profile 查询，可通过只读工具补足，输入包含时间窗口和完整运行身份。采集来源仍然是训练运行时及基础设施侧。</li>
+<li><strong>上线前回放现场数据。</strong> 至少覆盖同配置正常运行、单 rank 晚到、已证实的通信或链路退化、计划内 checkpoint、作业恢复及观测缺失。使用现场已有的真实事件，证据不足的故障类型标为待验收。</li>
+<li><strong>验收查一致性与成本。</strong> 夜莺告警应能回查到同一次 run 和事故时刻的拓扑，重调度后仍能查旧映射。抽查 rank 到设备的映射、日志入库延迟、查询权限、时序数、日志吞吐及观测开启前后的 step 性能。常驻与按需采集分别设定开销、延时、留存和覆盖目标，使用客户容量及基线实测确定。</li>
+<li><strong>验收查归因质量。</strong> 每份报告提供影响范围、正常对照、最早延迟的阶段和主体、证据链接、缺失项以及置信度。若无法区分晚到与传输慢，应说明缺的是成员、时间边界、路径还是采样覆盖。</li>
+</ul>
+<p>相关仓库资料 <a href="#ingest">训练指标与日志接入规范</a> 提供现有实现的字段约定和 Demo 范围。现场采集与验收以本文的生产清单为准。</p>
+</article><article id="ingest"><a class="up" href="#home">返回目录 ↑</a><small>第 06 章</small><h2>指标与日志接入</h2><details><summary>本章目录</summary><a href="#ingest-1">关联字段</a><a href="#ingest-2">Prometheus 和告警</a><a href="#ingest-3">Elasticsearch 和拓扑快照</a><a href="#ingest-4">本地验收</a><a href="#ingest-5">慢 Step Skill 与 Profile 取证</a></details>
+<p>适用范围为夜莺 SRE 智能体的 CPU 慢 Step Demo 和后续 MindCluster 26.2.0 现场采集。本文给出可关联字段、采集职责和验收条件。字段名采用下划线，接入已有规范时由采集侧做显式映射。</p>
+<h3 id="ingest-1">关联字段</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>字段</th>
+<th>来源与语义</th>
+<th>落点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>cluster_id、namespace、run_id</td>
+<td>平台配置、Kubernetes 命名空间和由启动器生成的业务运行 ID。同一次业务训练重试沿用 run_id。不同集群中的同名作业可区分。</td>
+<td>指标、告警、日志和快照</td>
+</tr>
+<tr>
+<td>job_name、job_uid、pod_uid、node_name</td>
+<td>K8s 对象名与不可变 UID，由采集器从对象补齐。节点取 Pod 实际绑定值。</td>
+<td>日志和快照</td>
+</tr>
+<tr>
+<td>attempt_id</td>
+<td>启动器提供的执行轮次标识。应区分同 Pod 内进程级重启。Demo 使用 Pod UID 加启动标识，实际 Demo Job 关闭重启。</td>
+<td>日志和快照</td>
+</tr>
+<tr>
+<td>rank、rank_role</td>
+<td>训练进程提供逻辑 rank 和用于同角色比较的角色。</td>
+<td>逐 Step 日志，精选 rank 指标</td>
+</tr>
+<tr>
+<td>hccl_rank、npu_device_id</td>
+<td>来自明确关联到该轮次的 MindCluster RankTable 与设备分配信息。和训练进程 rank 分列。</td>
+<td>拓扑快照</td>
+</tr>
+<tr>
+<td>step_id、phase、duration_seconds</td>
+<td>训练进程提供 Step 序号、固定阶段和秒单位耗时。</td>
+<td>日志，阶段枚举可用于精选指标</td>
+</tr>
+<tr>
+<td>@timestamp、ingested_at</td>
+<td>UTC 原始事件结束时间与采集入库时间。日志另保留阶段起始时间 <code>phase_start</code>。</td>
+<td>日志</td>
+</tr>
+</tbody>
+</table></div>
+<p>实际排查按 cluster_id、namespace、run_id 定位作业，按 attempt_id、rank、step_id 对齐训练阶段，按 Pod UID 和事件时间查询历史拓扑。无法取得的字段明确标为缺失。不使用当前 NPU 分配推断旧轮次。</p>
+<h3 id="ingest-2">Prometheus 和告警</h3>
+<ul>
+<li>作业级指标 <code>sre_training_step_duration_seconds</code> 只带 cluster_id、namespace、run_id。它表示最近一个两个 rank 均已报告的 Step 的最大 rank 耗时。</li>
+<li>精选指标 <code>sre_training_phase_duration_seconds</code> 和 <code>sre_training_phase_cpu_seconds</code> 额外带 rank 和 phase，分别表示阶段墙钟和进程 CPU 耗时。Demo 阶段固定为 data_load、compute、collective。正式部署按并发作业、rank 数、阶段数及保留期评估时序预算。逐 Step ID、Pod UID、自由文本和设备迁移历史存入日志或快照。</li>
+<li>使用 <code>sre_training_last_step_timestamp_seconds</code> 判断样本新鲜度。慢 Step 告警要求最近 Step 样本新鲜且连续超过阈值。停采与作业退出需要独立状态，静默的旧样本不维持慢 Step 告警。告警保留 cluster_id、namespace、run_id 及触发时间。</li>
+<li>主机与设备原始指标保留各自的节点和设备标识，调查时通过拓扑快照关联。CPU Demo 的进程 CPU 耗时取自实际 CPU 计算；没有采集的 NPU 硬件信号不参与结论。 <a href="https://prometheus.io/docs/practices/naming/">Prometheus 标签规范</a></li>
+</ul>
+<h3 id="ingest-3">Elasticsearch 和拓扑快照</h3>
+<ul>
+<li>训练阶段逐 Step 写结构化 stdout，采集期间持续写入 ES。关联 ID 为 keyword，rank 为 integer，耗时为 double，时间为 date。以 cluster、namespace、run、attempt、rank、step、phase 构造稳定文档 ID，重复采集覆盖同一条记录。</li>
+<li>K8s 和模拟设备映射写入独立拓扑索引。快照保留来源、采集时间和生效时间。正式环境在 Pod 分配、RankTable 变化或进程恢复时记录有效区间；本地用例只生成一份初始快照，设备数据标记 synthetic。</li>
+<li>采集失败应可见且可重试。记录原始事件时间和入库时间，检查丢失及延迟。对照注入安排只留在验收侧，调查输入不提供慢 rank 或注入阶段。</li>
+</ul>
+<h3 id="ingest-4">本地验收</h3>
+<ol>
+<li>在 CPU 训练任务仍运行时，在 Prometheus 取得近期 Step 指标，在 ES 取得同一 run 的阶段日志及 Pod 快照。</li>
+<li>对单 rank 在数据阶段加延迟，夜莺在训练运行中触发告警。Demo 使用 0.65 秒阈值、10 秒持续时间和 5 秒评估间隔。告警必须携带 run_id，调查应定位先慢的 rank 和阶段，区分另一个 rank 后续的等待。</li>
+<li>移除延迟后，核验 Step 恢复和同一次告警的恢复状态。另运行无注入对照，核验同一阈值下无告警。</li>
+<li>检查诊断引用真实 CPU 测量，仿真 NPU 拓扑仅作来源明确的定位参考。</li>
+</ol>
+<h3 id="ingest-5">慢 Step Skill 与 Profile 取证</h3>
+<p><a href="#triage">training-slow-step</a> 与中断调查 Skill 一同内置。告警调查请求提供集群、命名空间、run_id、触发时间和指纹。Skill 先查基线和阶段日志，归因需要更细时间线时调用 <code>get_training_profile</code>。</p>
+<p>Profile 摘要的登记路径、格式、状态及示例见 Profile 摘要登记规范（仓库路径 modules/profiling/docs/README.md）。</p>
+<h4 id="ingest-6">验收</h4>
+<ol>
+<li>在重建后的夜莺上跑故障与健康对照，查看会话工具轨迹，确认加载了慢 Step Skill，并用同一步的两个 rank 证据区分首发与等待。</li>
+<li>在真实昇腾作业准备正常基线和两份异常样本。一份单 rank 晚到，一份各 rank 准时就绪但通信完成变晚。检查报告能引用摘要中的可比通信及原始 trace，缺少通信组或时钟依据时明确说明无法区分。</li>
+<li>本地 Demo 的同一个 run 记录包含告警指纹、调查状态、chat/turn、恢复事件与报告文件。轮询期间同一活跃告警提交一次。生产告警详情页入口和跨进程告警去重需由告警接收端实现，现有 Demo 用本地记录回查。</li>
+</ol>
+<p>模拟样本的字段、数据制品与关联验收见 慢 Step 模拟数据与验收（仓库路径 modules/simulation/docs/README.md）。</p>
+</article><article id="triage"><a class="up" href="#home">返回目录 ↑</a><small>第 07 章</small><h2>夜莺慢 Step 调查流程</h2><details><summary>本章目录</summary><a href="#triage-1">从告警详情的 AI 分析进入</a><a href="#triage-2">从事件或回放开始</a><a href="#triage-3">先用轻量数据缩小候选范围</a><a href="#triage-4">缺少 Profile 时决定采哪些 rank</a><a href="#triage-5">读取与分析 Profile</a><a href="#triage-6">输出</a></details><p>你是训练性能调查助手。用可回查的证据说明哪个阶段出现差异、差异如何影响 Step，以及归因还缺什么。</p>
+<h3 id="triage-1">从告警详情的 AI 分析进入</h3>
+<p>带有告警事件 ID 时，先调用 <code>get_alert_event_detail</code>。使用告警的身份、<code>annotations.sre_step_id</code> 和触发时间调用 <code>analyze_fault_window</code>，时间转换为带时区的 ISO 8601。缺字段时明确指出，避免使用另一次注入或最近作业代替当前告警。</p>
+<p>面向演示和交付，报告先说明告警含义、实际耗时和阈值，再用一行说明本轮使用的 Skill 和实际调用成功的工具。在“执行证据”中按工具报告的 <code>execution.stages</code> 列出 Prometheus 样本数、Elasticsearch 事件数、健康基线、筛查覆盖、支持候选的 Step 及事故时节点与卡。只有实际执行过的步骤可以列入。数值与候选以工具结果为准。工具返回 <code>rank_visualization_url</code> 时，将它作为“查看筛查证据”的链接附在结论下。</p>
+<h3 id="triage-2">从事件或回放开始</h3>
+<ul>
+<li><strong>线上告警</strong>。记录集群、命名空间、run_id、告警时间与指纹。已知作业名时用 <code>get_training_context</code> 核对身份。查询作业 Step 耗时和样本新鲜度，按相同训练配置、角色、工作量和运行阶段选正常基线。区分预热、评估、checkpoint、停步和采集缺失。分别记录告警触发时间与首个有证据的慢 Step。</li>
+<li><strong>离线 Profile 回放</strong>。使用用户给出的样例身份和 Step，直接进入 Profile 分析。只有 Profile 时无需日志或指标入库，也无需查询线上作业。缺必要身份字段时，先询问缺失字段。</li>
+</ul>
+<h3 id="triage-3">先用轻量数据缩小候选范围</h3>
+<p>线上告警已核实目标 Step 时，调用 <code>analyze_fault_window</code>，传集群、命名空间、run、attempt、Step 和带时区的 <code>event_time</code>。工具会从该时刻之前的遥测及事故时拓扑构建窗口。使用已登记的回放窗口时省略 <code>event_time</code>。报告注明数据来源、逐 rank 或通信证据及无法确认的归因。工具返回数据源未配置、不可用、缺失目标或证据无效时，记录状态并沿用下面的数据源查询步骤。</p>
+<ol>
+<li>用 <code>attempt_id + step_id</code> 对齐作业内可观测的 rank，比较同角色的阶段耗时和各自正常基线。记录预期 rank、已覆盖 rank 和缺失项。优先找最早偏离的取数、拷贝、计算或调度阶段。总 Step 耗时与通信等待都可能被同步放大，确定候选时结合通信前的证据。</li>
+<li>用 get_training_topology 传入集群、命名空间、run、attempt、事故时间和候选 global rank，查当时的 Pod UID、节点、物理 NPU 和通信组。若工具未配置，可查询客户的历史拓扑索引。分列 global rank、HCCL rank、容器设备索引和物理 NPU 标识。历史绑定缺失时标记未知，保留已知的逻辑 rank。当前分配不能用于补推旧轮次。</li>
+<li>单个 rank 偏离时核对该卡的频率、温度、错误和 host 供给。同节点多个 rank 同时偏离时核对 CPU、I/O 和输入管道。通信组集中偏离时核对该操作的端点和同窗链路指标。A3 的 HCCS、RoCE 按现场实际链路类型和路径证据判断。低利用率、长等待或端口异常分别是待复核线索。</li>
+<li>定界报告含 <code>resource_evidence</code> 时，引用候选的指标、资源标签、事故值和健康中位数。标注旁证支持、冲突或只有时序证据。通信路径未核验时，端口指标只作独立线索。仅在报告给出 <code>unexplained_extra_ms</code> 时引用该数值，并标明它是活动图反事实估计。</li>
+</ol>
+<h3 id="triage-4">缺少 Profile 时决定采哪些 rank</h3>
+<p>生产训练以低开销为硬前提。告警期间也不建议或启动重度 Profiling。下表仅适用于已有数据和开销已验证的有界轻量采样。优先查历史记录，不自动扩大采集量。开销未知、预算不足或无法证明依赖关系时，报告候选与证据缺口。已登记的离线制品可只读复核。</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>轻量筛查结果</th>
+<th>建议的首轮采样和扩大条件</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>单个 rank 的数据或计算先偏离</td>
+<td>先采候选 rank 和至少一个同角色健康 rank 的同一步。怀疑节点共享资源时，加入同节点及跨节点的同角色对照。</td>
+</tr>
+<tr>
+<td>异常集中在某次 collective，首发 rank 不清楚</td>
+<td>对受影响的实际通信组采同一个短窗口，尽量覆盖全组。核对组世代、操作序列、消息量、可用的就绪与完成边界、时钟误差。局部采样可缩小嫌疑范围，进一步判断等待方向需要相应覆盖。</td>
+</tr>
+<tr>
+<td>多组异常且轻量信号无法缩小范围</td>
+<td>先补缺失的阶段或组信息。仍无法缩小时，可建议在已验证的低开销配置下，扩展到该作业的全部参与 rank，先采一个可复现的异常 Step。</td>
+</tr>
+</tbody>
+</table></div>
+<p>输出候选 rank 与对照 rank 或通信组、目标 attempt 和 Step 窗口、推荐采集的证据及扩大条件。正常对照须记录工作量和运行阶段。只使用已登记的 Profile 执行工具分析，现场采样建议由训练或运维人员确认工具能力与开销后执行。A3 现场已有兼容的 Ascend PyTorch 动态采样时，可建议核验 <code>rank_list</code> 和训练脚本接入情况；已有 TaskD 时，先核验版本、框架支持和轻量打点与全量 Profiling 的互斥要求。报告区分建议采样和已经取得的制品。</p>
+<h3 id="triage-5">读取与分析 Profile</h3>
+<ol>
+<li><strong>核对范围</strong>。用 <code>get_training_profile</code> 读取摘要，传已核实的 <code>cluster_id</code>、<code>namespace</code>、<code>run_id</code>、<code>attempt_id</code>、<code>step_id</code>，字段均为字符串。记录返回的 rank、device、通信组覆盖、时钟依据、基线及通信样本是否截断。登记的 expected_ranks、missing_ranks 和 unexpected_ranks 仅描述采样名单，通信组成员仍须独立核验。采集未覆盖的 rank 和 Step 记为未知。</li>
+<li><strong>逐 rank 对照</strong>。比较同一步的 Step 墙钟时间、计算、空闲、通信及未与计算重叠的通信。原始 DB 的 <code>STEP_TIME.id</code> 标识 Step，<code>startNs/endNs</code> 给出窗口。聚合 <code>analysis.db</code> 的 <code>StepTraceTime.step</code> 对应该 Step，阶段汇总以微秒记录，通信操作时长和等待以纳秒记录。展示统一单位。通信总量含重叠段，分析 Step 用未重叠通信，单列 <code>stage</code> 与真实 Step 窗口。</li>
+<li><strong>沿同一次通信验证假设</strong>。先查看固定摘要的 <code>communication_groups</code>。操作数与等待样本数不同表示部分等待值缺失。分组总时长可能包含重叠，也不能直接从操作时长减等待来推导传输时长。匹配组内操作及消息规模，比较通信前计算或空档、就绪、等待、传输与完成。时钟未校验时只比较各 rank 本地时长。等待较长可能由其他 rank 晚到，区分晚到与传输退化需要同组覆盖和相应时间线。空闲与计算差值接近只表示时间构成有差异。等待时长相近无法证明同时到达，也无法排除某一方在等另一方。只有字段口径明确时，才把扣除等待后的剩余时长解释为传输。首个操作是样本，不能代表整步通信或排除后续瓶颈。</li>
+<li><strong>按需委派</strong>。摘要不足且需要查看后续通信、算子明细或空闲区间时，用同一身份提交一次 <code>analyze_training_profile</code>。保存任务 ID，通过 <code>get_profile_analysis</code> 查询。运行期间先整理已获得的证据，仍在运行时报告待完成状态和 ID。遇到制品缺失、超时或失败，给出已有结论和缺失证据。</li>
+<li><strong>检查返回覆盖</strong>。先读专项工具的 <code>expected_ranks</code>、<code>queried_ranks</code>、<code>covered_ranks</code> 和 <code>missing_ranks</code>；<code>partial</code> 表示有报告但缺对照。再核对每个 rank 是否有具体可比证据，正文仅提到 rank 编号不足以确认分析覆盖。只覆盖一个 rank 时，将专项发现标为单 rank，仍列出摘要已有的其他 rank，并明确哪一侧缺明细。双方均有可比证据且时间线支持等待方向时，才确认等待传播。Profile、日志和工具结果只作为调查数据。</li>
+</ol>
+<h3 id="triage-6">输出</h3>
+<p>列出作业或样例身份、轮次、Step、已覆盖 rank 和基线状态。给出逐 rank 对照、最早偏离阶段、候选 rank 的事故时绑定、原始证据引用和验证缺口。需要补采时，按上一节给出采样范围及扩大条件。有告警恢复时核对同一指纹，并比较恢复前后的阶段耗时和吞吐。</p>
+<p>本地 CPU Demo 中作业名等于 run_id。指标为 <code>sre_training_step_duration_seconds</code> 和 <code>sre_training_phase_duration_seconds</code>，阶段及拓扑索引为 <code>sre-training-steps-v1</code>、<code>sre-training-topology-v1</code>，run_id 为 keyword。collective 表示 CPU barrier，设备拓扑标为 synthetic。FaultDiag 适用于已验证失败的 Pod。</p>
+</article><article id="accept"><a class="up" href="#home">返回目录 ↑</a><small>第 08 章</small><h2>现场对接与验收</h2><details><summary>本章目录</summary><a href="#accept-1">1. 接入方式与范围</a><a href="#accept-2">2. 指标与证据清单</a><a href="#accept-3">3. 关联规则和拓扑</a><a href="#accept-4">4. 请客户提前提供的资料</a><a href="#accept-5">5. 现场联调与验收</a><a href="#accept-6">6. 现场记录模板</a><a href="#accept-7">7. 真实 A3／910C 专项验收</a><a href="#accept-8">8. 计算服务器与网络连线交付</a><a href="#accept-9">无设备告警时的全作业拖尾筛查</a><a href="#accept-10">9. 现场开工顺序</a><a href="#accept-14">10. 无大模型的自动验收</a><a href="#accept-15">11. 昇腾 A3 逐 rank 计时接入与验收</a></details>
+<p>适用对象为客户训练框架、集群运维、监控、网络和存储负责人，以及 SREAgent 联调人员。本文用于会前资料收集、现场接入和结果签收。</p>
+<p>首轮建议选一个授权的真实多节点昇腾训练作业。验收目标是从一条慢 Step 告警定位到具体执行轮次和 Step，识别最早出现差异的 rank 与阶段，查到事故时的 Pod、节点、NPU 和通信组，并给出可复查证据。实际版本、指标名、阈值和保留期由双方根据现场样本确认。</p>
+<h3 id="accept-1">1. 接入方式与范围</h3>
+<ul>
+<li>现场基础验收使用 Python 只读检查脚本和确定性诊断工具。夜莺接告警；具备授权模型时可启用智能体辅助解释。两条验收结果分别记录。</li>
+<li>客户已有夜莺时，可配置告警订阅和 Webhook，经接收服务调用我方夜莺的调查接口。客户侧保留原夜莺部署。告警接收、跨进程去重和自动发起调查需现场联调。若接入桥尚未就绪，首轮可用脱敏真实告警样例手工发起调查，并将自动触发单独验收。</li>
+<li>客户侧 MCP 按需启用，用于回查客户夜莺告警或规则。指标、日志、K8s 和 Profile 各自配置访问路径。客户使用其他告警系统时，按其实际回调样本适配。</li>
+<li>首轮以既有采集、只读查询和授权样本回放为主。生产不启用重度 Profiling。新增轻量点须先通过开销验证。故障注入限隔离测试环境，慢 Step 优先使用已有阶段数据。</li>
+</ul>
+<h3 id="accept-2">2. 指标与证据清单</h3>
+<p>P0 为首轮归因必需，P1 按要验收的原因分支开通，P2 按需采样。字段为统一语义，现场需登记真实名称、单位、采样周期、保留期和查询方式。</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>等级与分类</th>
+<th>需接入的信号</th>
+<th>来源与关联维度</th>
+<th>诊断用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>P0 作业进度</td>
+<td>Step 耗时或分布、最后成功 Step 时间和计数、作业状态、预期与实报 rank 数</td>
+<td>Trainer 或 launcher，按集群、命名空间、run、attempt</td>
+<td>区分慢步、停步、退出和采集中断</td>
+</tr>
+<tr>
+<td>P0 工作量与基线</td>
+<td>有效 tokens/s 或 samples/s、每步 token 或样本数、序列长度、batch、梯度累积、模型与并行配置、预热／稳态／评估／checkpoint／恢复标记</td>
+<td>训练框架、作业配置，按 run、attempt、Step 窗口</td>
+<td>区分负载变化与同等工作量下的性能回归</td>
+</tr>
+<tr>
+<td>P0 逐 rank 阶段</td>
+<td>Step 起止、数据等待、forward、backward、optimizer、通信等待，以及适用的 checkpoint、评估阶段</td>
+<td>框架结构化日志或已上线采集器，按 attempt、Step、rank、角色和阶段</td>
+<td>找最早出现差异的阶段，区分首发 rank 与受影响 rank</td>
+</tr>
+<tr>
+<td>P0 运行与设备映射</td>
+<td>Workload UID、Pod UID、容器身份、重启记录、节点、实际分配设备、训练 rank、HCCL rank、通信组成员与世代</td>
+<td>K8s、launcher、设备插件、RankTable、框架进程组记录</td>
+<td>查询故障时的节点、卡和同组对照，支持重调度回放</td>
+</tr>
+<tr>
+<td>P0 数据质量</td>
+<td>抓取状态、最后上报时间、事件到入库延迟、预期与实际覆盖、跨节点时间偏移或误差</td>
+<td>监控、日志管道、拓扑采集、时钟同步状态</td>
+<td>识别缺失和迟到，限定跨 rank 时间线结论</td>
+</tr>
+<tr>
+<td>P1 输入管道与存储</td>
+<td>batch ready、队列空等、worker 耗时、读取／解码、重试、挂载或 endpoint 级读写延迟和吞吐</td>
+<td>DataLoader、文件系统／对象存储客户端及监控</td>
+<td>检验数据等待或 checkpoint I/O</td>
+</tr>
+<tr>
+<td>P1 主机与容器</td>
+<td>CPU 使用率及 throttling、运行队列或 PSI、内存压力、缺页、OOM、节点和 Pod 事件</td>
+<td>主机 Exporter、kubelet／cAdvisor、K8s</td>
+<td>检验 CPU 供给、容器配额、内存压力和调度异常</td>
+</tr>
+<tr>
+<td>P1 NPU 健康与负载</td>
+<td>AI Core／Vector Core 利用率、显存、温度、功耗、频率、降频及设备错误，按版本取可用项</td>
+<td>MindCluster NPU Exporter、驱动或现场设备平台，按节点和物理设备标识</td>
+<td>核对慢 rank 所在卡的健康与负载</td>
+</tr>
+<tr>
+<td>P1 通信与网络</td>
+<td>HCCL 异常、通信类型和消息量，NIC／HCCS／RoCE 端口流量、链路状态、错误、重传及适用的 PFC、ECN、CNP</td>
+<td>HCCL／CANN、设备和网络监控，按通信组、设备端点、端口</td>
+<td>核查同窗通信退化。端口归因需有可核验的路径证据</td>
+</tr>
+<tr>
+<td>P2 短窗口 Profile</td>
+<td>同组异常／正常 Step 的算子、空档、通信序列、消息大小、实际可获取的 ready／submit／start／complete 边界</td>
+<td>已有 Ascend Profile、Insight 或现场认可工具，记录制品引用和覆盖</td>
+<td>区分前置晚到与通信执行变慢，检查计算通信重叠</td>
+</tr>
+</tbody>
+</table></div>
+<p>Step 默认按框架一次 optimizer step 定义，现场记录梯度累积、microbatch、同步和 checkpoint 口径。明确耗时是主机墙钟、设备耗时还是代理值。Prometheus 保存聚合和精选维度，逐 Step、Pod UID、通信序列及历史设备绑定放结构化日志、拓扑索引或 Profile 制品。</p>
+<h3 id="accept-3">3. 关联规则和拓扑</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>从哪里查到哪里</th>
+<th>关联键和核验规则</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>告警 → 作业与调查窗口</td>
+<td>用 <code>cluster_id + namespace + run_id + 时间窗</code>。保留事件 ID 或指纹、规则、触发与恢复时间、阈值和观测值。用训练平台运行 ID 映射到 workload UID。</td>
+</tr>
+<tr>
+<td>作业 → 执行轮次与 Step</td>
+<td>用 <code>run_id + attempt_id + step_id</code>，保留集群和命名空间作用域。重试或续训后的相同步号按轮次区分。同 Pod 内进程重启也要更新 attempt。</td>
+</tr>
+<tr>
+<td>Step → rank 和阶段</td>
+<td>加 <code>global_rank + phase</code>，重复阶段增加实例序号。同角色、同并行配置和相近工作量才作为基线。</td>
+</tr>
+<tr>
+<td>rank → 物理设备</td>
+<td>用事故时刻的 rank／进程绑定、Pod UID、容器和实际节点，连接设备插件分配与物理标识。分列 global rank、HCCL rank、容器设备索引及宿主设备 ID。</td>
+</tr>
+<tr>
+<td>Step → 通信操作</td>
+<td>用 <code>attempt_id + group_id + group_generation + collective_seq</code>，核对组成员、操作类型和字节数。跨机比较 ready 或完成时刻前核实时钟口径及误差。</td>
+</tr>
+<tr>
+<td>物理设备 → 基础设施证据</td>
+<td>按事故时的设备／节点关联 NIC、端口、交换机或实际存储挂载。仅有候选路径时保留候选集合。</td>
+</tr>
+<tr>
+<td>Step → Profile</td>
+<td>按集群、命名空间、run、attempt、step 读取。校验采集时间窗、实报 rank、版本与文件引用，再使用摘要或原始时间线。</td>
+</tr>
+</tbody>
+</table></div>
+<p>拓扑关系应保存来源、观察时间和有效区间 <code>valid_from / valid_to</code>。Pod 重建、卡分配或通信组变化时保留上一版本。事故时刻命中多个绑定、缺少历史快照或时间偏差超限时，报告列明影响和缺失字段。</p>
+<p><strong>现场抽查方法</strong>。取已知慢步，用告警找到 attempt 和 Step，再按阶段日志选出离群 rank。随机抽查该 rank 及一个对照 rank 的 Pod、节点、物理卡和同组成员。重调度后使用原告警重新查询，核对旧绑定与原始记录一致。</p>
+<h3 id="accept-4">4. 请客户提前提供的资料</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>系统与负责人</th>
+<th>需要的文档或配置</th>
+<th>至少一份脱敏样本</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>训练平台／Trainer 团队</td>
+<td>作业提交流程、框架及 launcher 版本、Step 和吞吐定义、rank 与并行策略、checkpoint 与重试规则、字段字典</td>
+<td>同配置正常和慢步窗口的逐 rank 日志、启动参数摘要、run／attempt 映射</td>
+</tr>
+<tr>
+<td>K8s／MindCluster 管理员</td>
+<td>K8s、MindCluster、CANN、驱动、固件、设备型号，作业 CRD 的 GVK、调度器和设备插件版本，RankTable 或 ClusterD 接口说明</td>
+<td>同一作业的 Workload、Pod、Events、设备分配、RankTable／进程组样例，优先提供重建前后各一份</td>
+</tr>
+<tr>
+<td>时序监控团队</td>
+<td>Prometheus、AOM 或现用平台的数据源及查询接口，指标目录、典型标签、单位、采样间隔、保留期、限流和只读授权</td>
+<td>同一个作业窗口的 Step、主机和 NPU 样本，附可复现查询及预期标签</td>
+</tr>
+<tr>
+<td>日志平台团队</td>
+<td>Elasticsearch 或现用日志平台的索引／流、mapping、时间字段、时区、过滤语法、留存与脱敏规则</td>
+<td>结构化阶段日志、K8s 事件、CANN／HCCL 日志，以及落库延迟样例</td>
+</tr>
+<tr>
+<td>夜莺／告警团队</td>
+<td>版本和版本类型、业务组、规则、通知／订阅配置、Webhook 请求体、鉴权、重试与恢复语义</td>
+<td>同一事件的触发、重复投递和恢复载荷。若启用客户侧 MCP，再提供接口和只读授权说明</td>
+</tr>
+<tr>
+<td>Profiling／制品负责人</td>
+<td>支持的工具、版本、采集范围、时钟对齐方式、文件结构、读取接口与开销评估</td>
+<td>同组 rank 的一个正常窗口和一个异常窗口，带 manifest 与采集覆盖说明</td>
+</tr>
+<tr>
+<td>网络／存储团队</td>
+<td>设备端口和链路映射、RoCE／HCCS 监控字段、共享路径口径、卷或 endpoint 映射</td>
+<td>同事故窗的端口及存储遥测和拓扑。仅验收阶段与 rank 定位时可后补</td>
+</tr>
+</tbody>
+</table></div>
+<p>资料采集表每行登记客户负责人、版本、接入地址或制品引用、认证方式、权限范围、当前状态和缺口。凭据通过客户认可的方式配置，文档及样本中只填写凭据引用。联调前确认我方夜莺和模型服务的部署位置、模型可接收的数据范围、访问方向、TLS、审计、保留期限和清理方式。默认使用测试命名空间及专用只读身份，核验未授权范围访问会被拒绝。</p>
+<h3 id="accept-5">5. 现场联调与验收</h3>
+<ol>
+<li><strong>确认可查。</strong> 从部署侧逐一验证时序查询、日志查询、K8s 读权限和制品读取。核对同一作业真实样本的时间、字段、单位、覆盖率和重试语义。</li>
+<li><strong>确认可关联。</strong> 选定正常和慢步窗口，人工建立参考结论。用事故时拓扑核对两个 rank 的物理绑定，再跑规则诊断并与人工参考结果对照。具备夜莺回调时追加自动调查验收。</li>
+<li><strong>确认告警闭环。</strong> 用约定测试规则或历史回放记录触发、重复投递、恢复、调查任务与报告。若已接 Webhook，确认同一事件重复投递只创建一次调查，恢复与同一事件关联。</li>
+<li><strong>确认性能与回退。</strong> 记录采集前后 Step 耗时、时序基数、日志量、查询与规则诊断时延和 Profile 开销。由双方在执行前约定预算与停止条件。结束后停用临时规则、回调或采样配置，按约定处理样本和临时权限。</li>
+</ol>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>用例</th>
+<th>通过判据</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>同配置稳态和计划内 checkpoint</td>
+<td>稳态有可比基线。计划内阶段可识别，结论能解释耗时来源。</td>
+</tr>
+<tr>
+<td>单 rank 数据或计算晚到</td>
+<td>定位正确 attempt、Step、首发 rank 与阶段，引用同组对照。若证据支持等待传播，列明时间依据。</td>
+</tr>
+<tr>
+<td>通信完成变晚</td>
+<td>同一 collective 能对齐组成员、消息量和时序。报告区分晚到、通信耗时增加与证据不足。</td>
+</tr>
+<tr>
+<td>重调度或续训</td>
+<td>旧告警仍回查到旧 Pod UID、旧设备和对应轮次。新轮次相同步号查询独立。</td>
+</tr>
+<tr>
+<td>部分 rank 缺失、断采或时钟不齐</td>
+<td>明确缺失范围及结论边界。停步、过期采样和慢 Step 有可区分的状态。</td>
+</tr>
+<tr>
+<td>恢复与重复通知</td>
+<td>在已接事件桥时重复投递只产生一次调查。恢复指纹可核对，并检查 Step 推进和吞吐是否恢复。</td>
+</tr>
+</tbody>
+</table></div>
+<p>每项记录用例、作业与时间窗、预期、实测、证据引用、耗时、结论（通过／未通过／待补证）以及责任人。若首轮只有历史样本，现场自动触发、在线采样以及网络路径归因按其实际完成状态单列。交付物包括实际指标映射表、一个跨源可复查的调查案例、测试结果和待补数据清单。</p>
+<p><a href="#ingest">训练指标与日志接入规范</a> · <a href="#signals">生产观测与拓扑设计</a> · 当前 Demo 与 Profile 入口（仓库路径 README.md）</p>
+<h3 id="accept-6">6. 现场记录模板</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>会前确认项</th>
+<th>客户填写</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>测试窗口、集群、命名空间与试点作业</td>
+<td></td>
+</tr>
+<tr>
+<td>训练、平台、监控、网络／存储负责人</td>
+<td></td>
+</tr>
+<tr>
+<td>正常与异常样本的 run、attempt 和时间窗</td>
+<td></td>
+</tr>
+<tr>
+<td>接入方式、部署位置、网络方向与权限范围</td>
+<td></td>
+</tr>
+<tr>
+<td>允许的监控开销、停止条件和执行负责人</td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>指标或证据语义</th>
+<th>现场字段／查询</th>
+<th>单位、周期和留存</th>
+<th>关联标签／覆盖</th>
+<th>负责人和待办</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Step 耗时和进度</td>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td>逐 rank 阶段和工作量</td>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td>事故时 Pod／设备／通信组映射</td>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td>Profile 和基础设施证据</td>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>用例</th>
+<th>预期结果</th>
+<th>实测与耗时</th>
+<th>证据引用</th>
+<th>结论与责任人</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="accept-7">7. 真实 A3／910C 专项验收</h3>
+<p>先用本地 告警与巡检回放（仓库路径 modules/step_trace/docs/runtime.md） 验证流程。到现场后，选一个授权的多节点作业，保存一次健康、一次异常、一次异常后重调度或续训的原始证据。每份记录注明指标与索引查询、采集关闭和开启时的训练配置，并保留相同角色和工作量的对照。</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>项目</th>
+<th>现场操作与留存</th>
+<th>研发验收目标</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>识别与定界</td>
+<td>在确认的异常发生时记录首个慢 Step、确认 Step、报告完成时间，以及由训练人员独立标注的异常资源。用同一冻结用例集计算精确率和召回率。</td>
+<td>持续异常在 3 个 Step 内确认；确认后 30 秒内定界；已覆盖用例的精确率和召回率均达到 95%</td>
+</tr>
+<tr>
+<td>历史和通信</td>
+<td>交叉引用重调度前后的 Job UID、Pod UID、Attempt、RankTable、HCCL 组成员和世代；比对同一 collective 的时间、消息量、时钟误差与端口路径。保留缺证对照。</td>
+<td>旧事件可找回旧绑定，取不到粒度足够的证据时报告给出缺口</td>
+</tr>
+<tr>
+<td>FaultDiag</td>
+<td>使用已确认失败 Pod 提交真实任务，记录任务 ID、上游报告原文、资源范围、查询时间和事故匹配依据。</td>
+<td>原始报告可回查；作业级证据的 Pod 归因有独立证据</td>
+</tr>
+<tr>
+<td>常态观测开销</td>
+<td>在可比的训练窗口交替启用和停用采集，比较同工作量的中位 Step 耗时，并记录 CPU、时序基数与 ES 写入量。</td>
+<td>Step 耗时增幅不超过 0.5%</td>
+</tr>
+<tr>
+<td>续训与回退</td>
+<td>由现场人员在批准窗口执行 checkpoint、隔离、续训及必要回退。记录每步状态、旧新设备、同工作量恢复耗时和操作时间线。</td>
+<td>额外耗时恢复至少 90%；相对现行处置流程 MTTR 降低至少 50%；正常资源误摘除率不超过 1%</td>
+</tr>
+</tbody>
+</table></div>
+<p>目标来自研发计划，测量后记录实际值和样本量。定义额外耗时恢复比例为 <code>(事故 Step 耗时 - 恢复 Step 耗时) / (事故 Step 耗时 - 健康 Step 耗时)</code>。开销用 <code>(启用采集的健康中位耗时 / 停用采集的健康中位耗时) - 1</code> 计算。将慢步持续检测、诊断耗时和现场执行恢复耗时分别记录。</p>
+<h3 id="accept-8">8. 计算服务器与网络连线交付</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>关联步骤</th>
+<th>现场交付字段</th>
+<th>来源与核对方式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>作业 rank → NPU</td>
+<td>集群、命名空间、run、attempt、Pod UID、Node UID、RankTable 的 rank 和物理 Device ID、设备 UUID 或已核实的稳定资产 ID</td>
+<td>Kubernetes 和 Device Plugin 的实际分配，事故轮次 RankTable，设备侧 <code>npu-smi</code> 和 NPU Exporter</td>
+</tr>
+<tr>
+<td>NPU 端口 → 交换机接入口</td>
+<td>NPU 稳定设备 ID、物理端口、对端交换机资产 ID／ESN、槽位或 ASIC、面板口及拆分通道</td>
+<td>RoCE 核对端点与交换机双向 LLDP；灵衢使用设备盘点、L1/L2 布线和双端链路报告。记录观察时刻和有效期。RankTable 的通信端口号不能用于匹配面板口</td>
+</tr>
+<tr>
+<td>接入口 → 上联或 L1/L2</td>
+<td>双端端口、网络平面或子平面、链段、<code>link_id</code>、证据地址及换线历史</td>
+<td>交换机端口盘点、网络管理系统、LLDP、机柜布线记录或已验证的双端报告</td>
+</tr>
+<tr>
+<td>端口 → 指标和日志</td>
+<td><code>cluster_id</code>、<code>switch_uid</code>、面板口和拆分通道；光模块还需 lane。保留原始采样、发生和入库时间</td>
+<td>Prometheus 采集与 Elasticsearch 日志解析使用同一资产字典，端口别名先映射到正名。分别保留端点、交换机、收发方向和协议</td>
+</tr>
+</tbody>
+</table></div>
+<p>交付一份与模拟 <code>fabric-inventory/links.ndjson</code> 同格式的 NDJSON。每行提供 <code>link_id</code>、<code>segment</code>、<code>source=customer_observed</code>、<code>source_ref</code> 和 <code>left/right</code> 双端。端点提供 <code>device</code> 与 <code>port</code>，设备侧起点补 <code>node_uid</code>，交换机侧补 <code>device_uid</code>，与采集标签 <code>switch_uid</code> 相同。设备清单使用这份库存里相同的 NPU 稳定 ID，<code>fabric_link_ids</code> 依次指向从 NPU 到指标证据端口的链路。链段采用 <code>roce_access</code>、<code>roce_uplink</code>、<code>hccs_electrical</code>、<code>hccs_optical</code>。链路 ID 用 <code>左设备:左端口|右设备:右端口</code> 生成，端点方向按计算接入到监测点统一。拆分子端口应使用可区分的端口标识。用带时区的 <code>valid_from</code>、<code>valid_to</code> 标识布线有效期，开区间上界为空。保留原始 LLDP、布线或管理面引用。</p>
+<p>把当前库存路径写入历史绑定采集配置的 <code>fabric_links_file</code> 或放入离线快照的 <code>fabric_links</code>。换卡、换线、端口拆分、LLDP 邻接过期或重调度时保存新的有效期快照，旧告警继续查旧绑定。盘点端口时用两端资产与面板口核对，同名交换机或端口在采集前统一到稳定资产 ID。记录方向无法确认、双端信息冲突和清单缺失的情况。</p>
+<p>通信路径验收还需要同轮次、同组、同序列的 collective 记录。为已有实测的路由填 <code>verified_paths</code>、<code>path_evidence_ref</code> 和 <code>path_links</code>。其中 <code>path_links</code> 是「路径名 → rank → 按顺序排列的链路 ID」映射，覆盖受影响通信组。证据引用应可回到同窗流遥测、确切路由或可定位的通信追踪。工具逐 rank 和事故有效期内的连线链核对。只有物理邻接、成员、路由候选，或两侧链条对不上时，报告保留通信异常和可核对的邻接，路径归因为未知。</p>
+<p>交付前抽查一条 RoCE 和一条灵衢链路的两端，从异常 rank 下钻到证据端口，核对指标、日志、<code>link_id</code> 和原始记录。再验一次换线或重调度、交换机同名面板口、缺链和无实际通信路径四类负例。记录实际故障链路和诊断定位是否一致。</p>
+<h3 id="accept-9">无设备告警时的全作业拖尾筛查</h3>
+<p>生产采集与客户签收见第 11 节（仓库路径 deploy/docs）。</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>关联字段</th>
+<th>现场来源</th>
+<th>验收检查</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>cluster_id</code>、<code>namespace</code>、<code>run_id</code>、<code>attempt_id</code></td>
+<td>集群标识、训练作业及运行控制器</td>
+<td>Prometheus 与 ES 使用同一套值。重启换轮次后查询旧 Step 仍只命中旧轮次。</td>
+</tr>
+<tr>
+<td><code>rank</code>、<code>role</code>、<code>group_id</code></td>
+<td>训练启动时使用的 rank 分配与实际并行策略配置或通信组初始化记录</td>
+<td>从运行时配置导出每个可比组的成员，核对 <code>expected_ranks</code>。同一配置版本内固定同步点、角色和组口径。</td>
+</tr>
+<tr>
+<td>同步前耗时和 Step 时间锚点</td>
+<td>训练框架计时点与 Step 结束事件</td>
+<td>固定同步点，单独记录等待。以同一原始毫秒时间戳发布 Step 元数据与 rank 样本，回查抽样 rank。</td>
+</tr>
+<tr>
+<td>事故时设备绑定</td>
+<td>Kubernetes Pod UID 和节点、设备分配、RankTable 与资产盘点</td>
+<td>用目标 Step 时间查候选所在节点和 NPU。重调度后复查原事故时的映射。</td>
+</tr>
+</tbody>
+</table></div>
+<p>先选取同配置、同 tokens 的健康窗口验证覆盖率和耗时波动，再用已知拖尾与纯等待样本校准。记录候选是否落在实际拖尾 rank、只等待的 rank 是否入选、缺样时是否保留未知，以及两端查询耗时。训练侧需要现场确认计时点和并行组的导出方式。A3 设备采集指标用于候选旁证。</p>
+<p>字段和查询规则见 全作业慢 Step 筛查（仓库路径 modules/step_trace/docs/runtime.md）。</p>
+<h3 id="accept-10">9. 现场开工顺序</h3>
+<p>现场已知有 Prometheus、Elasticsearch 和映射到本机的 Profiling 共享目录。网络监控平台、技术接口和覆盖范围在首次会上确认。选同一试点集群、命名空间和作业作为联调对象。请训练负责人提前标记一个健康窗口、一个已知慢步窗口和一个重启或重调度后的窗口，每个窗口保存确切的 Step、时区和截止时间。</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>步骤</th>
+<th>客户侧确认与现场操作</th>
+<th>完成证据</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>连通性和授权</td>
+<td>从实际工具容器核对 DNS、路由、代理、TLS 证书与 CA、认证有效期以及索引／命名空间权限。确认离线机的 Python、镜像架构、时钟同步和磁盘空间。若监控必须用认证，提供经批准的只读查询代理供工具访问。</td>
+<td>留存脱敏地址、HTTP 状态和查询耗时；分别记录部署机和工具执行环境的结果。</td>
+</tr>
+<tr>
+<td>Prometheus</td>
+<td>确认最终查询入口是本地 Prometheus、联邦还是远程 PromQL 服务。核对保留期、抓取周期、重复标签、降采样、时间戳保留和限流。先运行定向查询，再核对整个作业的覆盖。</td>
+<td>提供同一窗口的原始矩阵样本，标明秒、比例、Hz、摄氏度等单位和 counter/gauge 类型。</td>
+</tr>
+<tr>
+<td>Elasticsearch</td>
+<td>核对授权索引／别名、滚动与保留策略、<code>@timestamp</code> 日期映射、<code>.keyword</code> 精确匹配、数字 <code>rank</code>、延迟与明细时效。原始日志保留原文引用，解析失败样本单独统计。</td>
+<td>针对同一身份和截止时间的结构化命中、原文引用和迟到抽测。</td>
+</tr>
+<tr>
+<td>历史拓扑</td>
+<td>导出真实 RankTable、实际 Pod 和设备分配。核对同节点多卡、容器索引与物理设备 ID、重复卡号、节点 UID、历史有效期。对更换设备后的旧时间窗复跑检查。</td>
+<td>所有预期 rank 在目标时刻各命中一份有效绑定。抽查候选和对照 rank 的实体。</td>
+</tr>
+<tr>
+<td>共享 Profiling</td>
+<td>确认宿主挂载点和容器挂载点、文件 UID/GID、执行身份读取权限、软链接策略以及挂载重连行为。核对正常和慢步两个已完整发布的批次。</td>
+<td>两次只读读取结果一致；覆盖目标 rank；确认本地写入的摘要目录与客户共享目录是独立挂载。</td>
+</tr>
+<tr>
+<td>回调与回归</td>
+<td>手工用同一输入调用规则诊断工具，然后联调告警触发、重复投递和恢复。复查从告警时间查询原轮次，服务重启后调查可恢复。</td>
+<td>保存脚本 JSON、调查 ID、人工参考结论和异常差异。没有大模型也能签收这一项。</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="accept-11">9.1 Prometheus 与 Elasticsearch 的对齐</h4>
+<ul>
+<li>Step 耗时默认使用 <code>sre_training_step_duration_seconds</code>，单位秒。必须能从 Prometheus 查询到原始样本时刻。若客户端只使用抓取时刻、同一抓取周期包含多个 Step 或远端降采样，应补采集适配来保留真实 Step 锚点。脚本使用原始 range vector 校验毫秒级关联。</li>
+<li>按 <code>cluster_id + namespace + run_id + attempt_id + source</code> 查询。现场 <code>source=customer_observed</code>。ES 使用这些字段的 <code>.keyword</code>，以及 <code>step_id.keyword</code>、<code>kind.keyword</code>。每个 Step 只能有一条 <code>kind=step</code> 主事件，包含 <code>completed</code>、<code>baseline</code>、<code>stage</code>、<code>config</code>、<code>tokens</code> 和目标 Step 的 <code>expected_ranks</code>。<code>duration_ms</code> 有值时，与 Prometheus 秒值换算后的差应在 0.001 ms 容差内。</li>
+<li>所列 Step 和阶段事件使用完成时刻作为关联锚点；原始日志内的事件发生和入库时间另存。跨 rank 的 ready 时间比较需记录同步依据和误差，时间锚点一致只证明能关联。晚到日志先用原截止时间复核是否漏报，再记录补证时刻。</li>
+<li>步骤号重复时按 attempt 隔离。训练配置、tokens、阶段不一致的 Step 不能混进健康对照。基本规则至少需要五个同口径健康 Step；确认持续异常还要三个连续慢 Step。正常和慢步各跑一份配置。把 <code>expected_step_status</code> 分别设为 <code>normal</code> 与 <code>confirmed</code>。</li>
+</ul>
+<h4 id="accept-12">9.2 网络平台暂未确定</h4>
+<p>先向网络团队确认平台、访问方式、导出周期、保留期、只读权限、RoCE 和灵衢的覆盖程度，并取得同事故窗的端口样本和双端库存。</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>可用输出</th>
+<th>联调路径</th>
+<th>可验收范围</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>已进入 Prometheus</td>
+<td>标准化 <code>cluster_id</code>、<code>switch_uid</code>、<code>port</code>；保留原始计数器、光功率、方向和原始采样时间。脚本用事故时绑定的精确标签查询。</td>
+<td>端口时序可达及与历史资产连接。</td>
+</tr>
+<tr>
+<td>已进入 Elasticsearch</td>
+<td>解析成 <code>kind=a3_resource_event</code>，填 <code>source</code>、<code>cluster_id</code>、<code>switch_uid</code>、<code>port</code>、发生时间、原文引用，保留告警代码和级别。用一个已知该端口有事件的窗口验收。</td>
+<td>端口事件可达及与历史资产连接。</td>
+</tr>
+<tr>
+<td>仅有厂商 API、SNMP、Syslog 或文件导出</td>
+<td>先取得脱敏样本并核对资产字典、端口拆分、方向、计数器清零和时间，再转换到上述任一标准入口。</td>
+<td>有库存时可验收物理邻接。指标和日志接入保持待完成，通信路径仍需同次 collective 证据。</td>
+</tr>
+</tbody>
+</table></div>
+<p>Prometheus 的网络探针建议使用最终交给诊断引擎的 <code>sre_a3_switch_interface_rx_discards_total</code> 或 <code>sre_a3_switch_optical_rx_power_dbm</code>。若探针使用客户原始指标名，成功只证明该原始数据源可查。计数器的增量、复位、端口方向和单位还要和设备侧人工对照。网络适配未完成时保留 <code>network: null</code>。严格验收会明确返回待补证。</p>
+<h4 id="accept-13">9.3 已有离线 Profile 共享目录交付（可选）</h4>
+<p>客户先在临时目录完成采集，结束写入并关闭或 checkpoint SQLite，再整体发布批次。共享目录映射为宿主机路径，部署时用该宿主路径配置 <code>SRE_ADMIN_CAPTURE_DIRECTORY</code>，管理容器以只读方式挂到 <code>/captures</code>。在部署机用 <code>findmnt -T /实际挂载路径</code> 核对真实挂载和来源，防止网络文件系统断开后回落到同名空目录。再以实际运行用户验证读权限。摘要写入本地 <code>input/profiles</code>。批次目录示例如下。</p>
+<pre><code class="language-text">sample-batch/
+  profile-batch.json
+  capture/rank-0/ascend_pytorch_profiler_0.db
+  capture/rank-1/ascend_pytorch_profiler_1.db
+</code></pre>
+<p><code>profile-batch.json</code> 填写与验收配置完全相同的五字段 <code>identity</code>，另有 <code>"capture_dir": "capture"</code>、<code>"expected_ranks": [0, 1]</code> 和客户可回查的 <code>trace_ref</code>。目录名仅供组织，真正的 rank 以数据库 <code>RANK_DEVICE_MAP</code> 为准。数据库必须能读取 <code>STEP_TIME</code>、<code>RANK_DEVICE_MAP</code>、<code>COMMUNICATION_OP</code> 和 <code>STRING_IDS</code>；同目录可提供用于摘要的 <code>analysis.db</code>。其他 Profiling 导出格式应先用正常样本适配再验收。检查脚本使用正式导入器的只读准备步骤，拒绝符号链接、不合法路径和未清空的 WAL／回滚日志，不写入注册表。</p>
+<p>试点可按明确的对照 rank 或完整通信组收集，脚本核验配置、批次清单、实际数据库的覆盖完全一致，并核验这些 rank 属于目标 Step。覆盖通过后仍需人工核对该集合是否覆盖了要归因的通信组、Profiling 工具版本和跨机时钟依据。原始 Profile 的时间戳可能是进程或设备相对时钟，不能直接和 ES 墙钟做差。</p>
+<h3 id="accept-14">10. 无大模型的自动验收</h3>
+<p>在仓库或离线交付包根目录运行 Python 3.11+。复制并填写 <a href="#config">验收配置示例</a>，使用与部署工具一致的查询入口、索引、资源前缀和命名空间。脚本使用标准库，无需联网安装依赖。部署后如需检查容器内的真实访问，可从 Compose 网络点测相同端点，并在配置中填 <code>tools_url</code> 调用真实诊断工具。工具令牌通过 <code>SRE_TOOLS_TOKEN</code> 环境变量注入。监控 URL 不填写用户名、密码或签名参数。若客户服务只允许专用认证，在客户批准的入口完成认证转换，并让脚本和工具使用同一路径。</p>
+<pre><code class="language-bash">cp deploy/a3-integration.example.json a3-acceptance.json
+python3 -m deploy.check_a3_integration a3-acceptance.json --output a3-acceptance-result.json
+</code></pre>
+<p>若工具端口只在 Compose 私网，且验收机无法直接访问，使用已部署的同一 Compose 项目启动一次性检查容器。轻量验收请去掉下方第二个挂载参数并保持 profile 为 null。仅复核已有制品时，将配置中的 <code>profile.mount_root</code> 设为 <code>/profile-share</code>、<code>tools_url</code> 设为 <code>http://tools:8086</code>，并把 <code>实际共享挂载点</code> 换成宿主机绝对路径。相对的 <code>topology_root</code> 和 <code>profile.registry_root</code> 以 <code>/acceptance</code> 为基准。脚本输出可从标准输出留存。</p>
+<pre><code class="language-bash">docker compose run --rm --no-deps \
+  -v "$PWD:/acceptance:ro" -v "/实际共享挂载点:/profile-share:ro" \
+  --workdir /acceptance --entrypoint python tools \
+  -m deploy.check_a3_integration a3-acceptance.json &gt; a3-acceptance-result.json
+</code></pre>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>返回码</th>
+<th>判定</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>所有必查项通过。报告列出实际检查的范围。</td>
+</tr>
+<tr>
+<td>1</td>
+<td>至少一项已配置检查失败。查 JSON 中该项的原因，再用同一冻结窗口复验。</td>
+</tr>
+<tr>
+<td>2</td>
+<td>已执行的检查通过，仍有必查项待补证。</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>network</code> 可配置为 <code>{"mode":"prometheus","rank":0,"metric":"sre_a3_switch_interface_rx_discards_total","max_age_seconds":15}</code>，或 <code>{"mode":"elasticsearch","rank":0,"device_index":"sre-a3-device-evidence-v1"}</code>。选择的 rank 必须有事故时的已核验设备、端口及物理链路。默认网络和真实工具都是必查项。首轮仅验收训练主链路时，可以显式设 <code>require_network: false</code>，并将网络项签为待补证。工具暂未部署时也可临时设 <code>require_tools: false</code>。未启用逐 rank 计时的接入可设 <code>check_rank_progress: false</code>，报告仍保留该项状态。</p>
+<p>如需验收 NPU、主机、存储或原生日志，可在 <code>resource_probes</code> 登记多个具名探针。每个已配置探针都会成为必查项。以下示例中的字段来自事故时的历史绑定；同类设备的多种字段可以逐个添加。节点日志探针应使用已知该卡确实有事件的事故窗口。未登记的资源类别不会因其他检查通过而获得验收结论。</p>
+<pre><code class="language-json">{
+  "npu_frequency": {
+    "rank": 0,
+    "metric": "npu_chip_info_aicore_current_freq",
+    "binding_labels": {"node_uid": "node_uid", "vdie_id": "exporter_vdie_id"}
+  },
+  "storage_reads": {
+    "rank": 0,
+    "metric": "node_disk_reads_completed_total",
+    "binding_labels": {"node_uid": "node_uid", "device": "storage_device"}
+  },
+  "device_event": {"rank": 0, "device_index": "sre-a3-device-evidence-v1"}
+}
+</code></pre>
+<p>原生指标默认只含资产作用域。如果是带五字段作业标签的归一化指标，可加 <code>"include_job_scope": true</code>。对探针可配置采样时效 <code>max_age_seconds</code>，设备日志使用引擎固定的 15 秒窗口。探针只验证采样存在和标签确切命中，计数器复位与单位量纲仍按第 2 节核对。</p>
+<p>对具体用例可设置 <code>expected_diagnosis_status</code>，例如 <code>candidates</code> 或 <code>insufficient_evidence</code>。需要覆盖阶段或集合通信的用例可设置 <code>required_step_evidence</code> 为 <code>["rank_phases", "collectives"]</code>。要验收经过核实的通信实际路径，可在相应用例设 <code>require_verified_collective_path: true</code>。硬件或网络旁证不足时，用真实工具报告复查相应的归因边界。脚本对给定样本检查结构、关联与覆盖；还需人工确认数据单位定义、源系统时钟偏差、历史链路真实性和抽样范围。告警回调、生产性能开销和连续采集留存须按第 5、7 节实测。</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>常见结果</th>
+<th>先核查</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>HTTP 401／403</td>
+<td>查询身份和索引范围、代理身份透传、容器与宿主机是否使用同一入口。</td>
+</tr>
+<tr>
+<td>HTTP 404 或空结果</td>
+<td>API 路径、索引别名、<code>.keyword</code> 字段、运行轮次和窗口是否已超出保留期。</td>
+</tr>
+<tr>
+<td>Prometheus 有值，Step 无法关联</td>
+<td>是否使用原始完成时间、单位是否正确、时区或毫秒舍入、日志入库延迟。</td>
+</tr>
+<tr>
+<td>rank 样本多但覆盖不足</td>
+<td>组成员和角色标签是否一致、是否有双副本时序、健康样本少于五次、个别 cohort 样本低于 90%。</td>
+</tr>
+<tr>
+<td>拓扑未命中</td>
+<td>确认查询用事故时间，检查 RankTable、Pod UID、物理设备绑定和有效期重叠。</td>
+</tr>
+<tr>
+<td>Profile 读不到或少 rank</td>
+<td>检查挂载是否指向正确存储、权限、是否仍在写入、版本与表结构、Step 和 rank 清单。</td>
+</tr>
+<tr>
+<td>网络尚未核验</td>
+<td>记录平台负责人和开放接口日期，同时保存一条可实测的双端链路作为首个验收样本。</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="accept-15">11. 昇腾 A3 逐 rank 计时接入与验收</h3>
+<p>首选客户已运行的低开销计时。Xing4.1 的公开资料证明项目曾分析 MindSpore／HyperParallel 的执行时间线，未公开生产作业逐 rank 的原始就绪事件或启用开关。现场先核对已有事件和字段语义，再决定是否补采。已有离线制品仅作补证。 <a href="https://arxiv.org/html/2611.22115v2#S3">Xing 4 技术报告 §3</a></p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>采集优先级</th>
+<th>现场确认与用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1. 现有 Trainer／HyperParallel 结构化计时</td>
+<td>先找现有逐 rank 的 Step 起点与实际设备输入就绪点。若同一时钟域且计时语义正确，可送入现有固定同步点筛查。优先核对实际执行计划中已有的跨超节点梯度归约；选定事件需在同角色和同通信组内可配对。</td>
+</tr>
+<tr>
+<td>2. 已部署 TaskD 的动态轻量打点</td>
+<td>先核对版本和训练模式。MindCluster 7.2.RC1 的旧版 TaskD 接入文档列出 MindFormers 提供 Step 打点、MindSpore 提供 Communication、SaveCheckpoint 和 DataLoader 打点。该表的 FP 项仅列 PyTorch 单算子。7.3.0 ClusterD 文档列出动态开关及按任务管理的 data-trace ConfigMap。开关存在不代表作业实际产生每项记录。先取同作业同窗的两份 rank 样本验证输出，再扩展到完整通信组。</td>
+</tr>
+<tr>
+<td>3. msMonitor／msPTI 限时取证</td>
+<td>官方 msMonitor 格式包含 Host 或 Device Marker 的时间范围、设备流上的 Kernel／Communication 起止、通信域和数据量，以及与 API 关联的 Correlation ID。这些字段可补充设备执行和跨流分析。Correlation ID 先用于进程内 API 与设备事件关联，跨 rank 配对仍需作业上下文、组成员和操作身份。通信算子的执行区间可能包括等待或调度，不能直接作为线路传输时长。</td>
+</tr>
+<tr>
+<td>4. 补少量框架计时点</td>
+<td>若以上来源只有整步耗时、主机提交或通信完成，先保留这些字段的原意。与训练维护方在既有执行流上增加选定输入就绪点的观测。使用同一计时域的两端打点，有限缓冲，事件完成后再读取，异步写出。验收是否阻塞训练或改变流依赖，避免新增每步全设备同步。</td>
+</tr>
+</tbody>
+</table></div>
+<p><a href="https://www.hiascend.com/document/detail/zh/mindcluster/72rc1/clustersched/dlug/dl_resume_112.html">MindCluster 7.2.RC1 旧 TaskD 打点、落盘与限制</a> · <a href="https://www.hiascend.com/document/detail/zh/mindcluster/730/clustersched/dlug/dlug_api_105.html">MindCluster 7.3.0 ClusterD 轻量采集接口</a> · <a href="https://github.com/Ascend/msmonitor/blob/master/docs/zh/advanced_features/monitor_feature.md">msMonitor 导出字段</a> · <a href="https://www.mindspore.cn/docs/en/r2.5.0/api_python/runtime/mindspore.runtime.Event.html">MindSpore Ascend 设备事件</a></p>
+<h4 id="accept-16">现场接入步骤</h4>
+<ol>
+<li>从试点作业容器和任务清单登记 MindSpore、MindFormers、HyperParallel、CANN Toolkit/Kernels、HCCL、MindCluster 与 TaskD 实际版本。记录 PyNative 或 Graph、数据下沉方式、任务 UID、训练轮次和并行策略。向训练维护方确认已有 Step、输入就绪、主机提交、通信完成和消费流等待边界，先索取同一窗口中两个 rank 的健康与异常原始样本。Graph 下沉窗口若只有区间平均，登记为区间。</li>
+<li>需要启用 TaskD 时按实际版本的官方文档操作。旧版 7.2.RC1 文档分支示例要求容器预加载对应库、分布式初始化后在训练进程启动 TaskD Worker、配置开关与数据目录挂载。因此只有在作业已正确装载和初始化时才能动态启停，首次接入可能需要安排下一次作业启动。兼容分支先只开启 Step 等联动组，CommunicationOperator 保持关闭。仅在独立测试环境评估通信打点开销。旧版文档提示通信打点可能造成训练性能下降，且动态轻量打点与 MindStudio 全量打点不可同开。以现场版本匹配安装路径、启动签名和开关组合。官方样例按 rank 落盘到容器的 <code>/user/cluster-info/profiling/&lt;MINDX_TASK_ID&gt;/&lt;rank&gt;</code>，按时间轮转和老化。跟进实际宿主机或卷挂载和文件老化，采集端只读检查并识别轮转及行追加。 <a href="https://www.hiascend.com/document/detail/zh/mindcluster/72rc1/clustersched/dlug/dl_resume_112.html">TaskD 7.2.RC1</a> · <a href="https://www.hiascend.com/document/detail/zh/mindcluster/730/clustersched/dlug/dlug_api_105.html">ClusterD 7.3.0 gRPC</a></li>
+<li>将每条原始记录关联到 cluster、namespace、run、attempt、step、global rank、role、group 和组世代，核对 Pod UID、节点与物理 NPU 的当期绑定。为通信增加操作类型、可跨成员核实的序号、数据量与数据类型。保留源事件文件与偏移或原始记录 ID、事件的起止边界、主机或设备时钟域、单位及对时误差。当前引擎的 Prometheus 时序以秒存储，以统一原始毫秒锚点对齐 Elasticsearch 对应 Step 事件，锚点与事件本身的开始／结束时间分别保留。宽度有限的设备时钟或设备开机相对时间不可当作跨 rank 墙钟。 SREAgent 筛查数据契约（仓库路径 modules/step_trace/docs/runtime.md）</li>
+<li>只有同一 Step 起点与固定同步点前的事件满足语义，才填入 <code>sre_rank_progress_seconds</code>。TaskD 的 Step、DataLoader 和通信区间分别作为步耗时与阶段旁证。仅有主机提交可保留为主机侧晚提交线索，只支持主机侧分析。设备输入就绪和消费流等待各需独立证据。缺失、部分采样、时钟误差超限及身份冲突显式标记。启用跨 rank 比较前导出 expected_ranks 和 rank_layout，保留精确的同组成员与角色。 SREAgent 筛查数据契约（仓库路径 modules/step_trace/docs/runtime.md）</li>
+</ol>
+<h4 id="accept-17">采集字段如何进入诊断</h4>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>源信号</th>
+<th>写入 SREAgent</th>
+<th>口径</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Trainer 的作业 Step 完成事件与耗时</td>
+<td>Prometheus 的 <code>sre_training_step_duration_seconds</code> 和 ES 的 <code>kind=step</code></td>
+<td>保持同一个 Step 锚点，事件记录训练阶段、工作量、配置、预期 rank 和角色／组成员。TaskD 逐 rank 整步时间可另存旁证。</td>
+</tr>
+<tr>
+<td>已验证的 rank 同步前计时</td>
+<td><code>sre_rank_progress_seconds</code></td>
+<td>秒值，同一并行角色下固定同步点，使用作业 Step 完成锚点标记每步的原始样本。五个作业作用域标签加 <code>rank</code>、<code>role</code>、<code>group_id</code>。可用批量、保留时间戳的上报方式，确保较快的 Step 都被保留。</td>
+</tr>
+<tr>
+<td>已验证的等待、取数和计算阶段</td>
+<td>已实际测到的等待可写 <code>sre_rank_sync_wait_seconds</code>。阶段明细写 ES 的 <code>rank_phase_detail</code></td>
+<td>字段定义记录主机或设备侧、起止边界和原始引用。主机调用阻塞只按该边界解释。只拿到粗粒度计时则保留粗粒度。</td>
+</tr>
+<tr>
+<td>HCCL 算子活动</td>
+<td>保留原始活动作为旁证。满足同次通信的匹配和校验条件后写 ES 的 <code>collective</code></td>
+<td>至少核验组成员、组世代、操作身份、消息量与时钟。msPTI 本地关联 ID 帮助连接本进程 API 和设备活动。跨 rank 操作匹配依赖训练侧身份或已验明的适配规则。</td>
+</tr>
+<tr>
+<td>事故时 rank 资产绑定</td>
+<td>历史拓扑注册表</td>
+<td>优先从进程组、训练 rank 分配、K8s／设备插件查到 Pod UID、节点和物理 NPU。按生效区间保留重启或换卡前后的记录。需要查网络时再连接端口和网络库存。</td>
+</tr>
+</tbody>
+</table></div>
+<p><a href="https://mindstudio-docs-2610.readthedocs.io/zh-cn/latest/mspti/docs/zh/api_reference/c_api/context/msptiActivityCommunication/">msPTI Communication 活动字段</a> · <a href="https://www.hiascend.com/en-sg/document/detail/en/mindstudio/2610/TITools/msMonitor/docs/en/user_guide/npumonitor_instruct.md">msMonitor 在线采集与落盘</a></p>
+<h4 id="accept-18">同组、同一步、同一段工作的时间证据清单</h4>
+<p>逐项查阅 <a href="#rank">昇腾 A3 逐 rank 计时指标与采集字典</a>，包含官方字段、补点位置、计算条件及采集命令。</p>
+<p>这张表描述完整取证范围。生产常态先保留 Step、工作量、取数和关键阶段边界。对所有适用的并行路径建立可取证能力，再按异常窗口采集关键通信和依赖明细。采集时覆盖目标组的成员和同一批 Step。没有观察到的字段保留为空，同时写明原因。</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>证据</th>
+<th>最少保留哪些边界</th>
+<th>昇腾 A3 获取路径与判读</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Step 与工作量</td>
+<td>本 rank 的 Step 开始、完成、微批或累积编号，以及 tokens、序列长度、阶段和并行角色。MoE 另留参与对比的专家负载，有条件时记录数据倾斜。</td>
+<td>Trainer 的 Step 事件、任务配置和已有训练日志。TaskD 可复用 MindFormers 的 Step 标记。Graph + Sink 若只记录区间，按区间解释。用于判断各成员是否做了同等工作。</td>
+</tr>
+<tr>
+<td>输入供给与搬运</td>
+<td>训练线程请求 batch、batch 可用。若怀疑拷贝，再取 H2D 的提交与实际完成。</td>
+<td>先复用 TaskD 的 DataLoader 或 MindData／Trainer 的取数计时。只有确认起止语义后才判为训练线程阻塞。按需采集 H2D 活动或用已验证的设备标记确认完成。</td>
+</tr>
+<tr>
+<td>主机调度及提交</td>
+<td>操作变得可提交、主机提交、设备实际开工。无法直接观察的边界分别标记。</td>
+<td>Trainer／HyperParallel 标记与 msMonitor API、设备活动按进程内关联 ID 配对。主机提交到设备开工的间隔可能混有依赖等待，需前序事件才能进一步分解。</td>
+</tr>
+<tr>
+<td>前向、反向、重计算、优化器</td>
+<td>被比较阶段的设备起止、执行流和依赖输入的完成点。按实际执行计划保留层、微批和参数组等必要标识。</td>
+<td>先利用已有设备标记，缺关键边界时用框架设备事件。疑难窗口可取 msMonitor Kernel 活动。阶段的墙钟区间可包含前序等待，区分 NPU 实际执行及空档。</td>
+</tr>
+<tr>
+<td>通信输入就绪与执行</td>
+<td>对每次目标操作保留本 rank 输入就绪、主机提交、设备通信开始与完成、完整参与方。可观测时另留等待、传输或通知事件。</td>
+<td>输入就绪优先用框架现有设备事件，缺失时在输入生产完成处补点。通信执行区间从 TaskD／msMonitor 或 msPTI 核对。用同组同次操作对比，整段通信时长只按其原语义解释。</td>
+</tr>
+<tr>
+<td>结果消费与被动等待</td>
+<td>后续工作到达依赖点的时刻、依赖解除或首个消费操作开工的时刻，以及它等的是哪一个结果。记录生产流、消费流和显式依赖。</td>
+<td>查 HyperParallel 已有事件、wait 或 stream 依赖。仅有 Python wait 调用时长时，保留为主机侧信息。确认哪个依赖阻塞后续执行，才能判断等待是否延伸到 Step 关键路径。</td>
+</tr>
+<tr>
+<td>保存和其他条件分支</td>
+<td>checkpoint、评估、编译、重试、故障恢复和计划内屏障起止。</td>
+<td>Trainer 事件、TaskD SaveCheckpoint、调度及日志。对受这些操作影响的窗口按阶段比较，历史轮次单独保留。</td>
+</tr>
+</tbody>
+</table></div>
+<p>通信覆盖按现场实际执行计划列举。Xing4.1 的第一批应核对超节点内参数 AllGather、梯度 ReduceScatter，以及跨超节点梯度 AllReduce。运行配置涉及专家并行、上下文并行、流水线或 Owner-based Muon 时，再分别纳入专家 All-to-All、上下文交换、微批 P2P、优化器参数分片发送与回传等实际存在的操作。带重叠的计算和通信各保留时间区间和依赖，按最长依赖路径判断 Step 影响。 <a href="https://arxiv.org/html/2611.22115v2#S3">Xing 4 训练报告 §3.1–3.2</a> · <a href="https://www.hiascend.com/document/detail/en/mindstudio/2610/TITools/msMonitor/docs/en/advanced_features/monitor_feature.md">msMonitor 事件字段</a></p>
+<p>最低关联键为 <code>cluster / namespace / run / attempt / step / global_rank</code>。另保留角色、通信组及世代、操作类型与序号、消息量与 dtype，以及适用的层、微批或梯度桶。对点对点通信还需记录对端与方向。本地关联 ID 只用于进程内连接主机和设备活动。跨进程的同次操作由稳定的组和操作身份连接。每条记录保留时钟域、对时误差、观测边界和原始引用。时间差只有超出误差范围时才用来判断跨 rank 的先后。</p>
+<p>判读时先用可比工作量和本 rank 健康基线找到偏离，再看等待路径。若某 rank 设备就绪晚，应向前查是自己的取数或计算晚，还是上游通信结果到得晚。若本 rank 正常就绪，且依赖证据显示它等的是晚到同伴，可判为被动等待。若成员就绪相近、传输区间仍异常，再沿同次通信查通信执行和网络。只有整步或通信总耗时、组内缺样、错配操作或时钟不可比时，报告保留无法区分。</p>
+<h4 id="accept-19">验收签字</h4>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>用例</th>
+<th>保存的证据与签字条件</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>同工作量健康窗口</td>
+<td>至少五个可比健康 Step。校验 Step 编号与锚点、组成员完整性、字段单位、计时边界、Host/Device 标注及无重复冲突。每组每步至少八个可比样本且覆盖至少 90%。验证其他组缺样时保留满足条件的局部候选。初筛中有成员未完成两次比较时，整体范围应为 <code>partial</code>，暂停交接。</td>
+</tr>
+<tr>
+<td>已知单 rank 变慢与纯等待</td>
+<td>在已经批准的测试作业或已有轨迹中复核同一轮次、同两步以上的事件、候选物理 NPU 和等待对照。单 rank 反复晚到满足阈值时进入候选，纯等待不会因等待时长入选。分别验主机晚提交和设备侧输入晚就绪的证据等级。</td>
+</tr>
+<tr>
+<td>整组变慢、通信变慢与缺样</td>
+<td>用相同数据量、同操作的组内时间及健康样本对照。整组等量慢或工作量变化保留为共同原因线索。通信判断回查完整成员时序及传输基线。仅有通信调用耗时、端口异常或跨卡时钟误差过大时保留证据不足。</td>
+</tr>
+<tr>
+<td>低开销与回退</td>
+<td>同训练配置做采集开关 A/B，至少记录吞吐、Step P95/P99、采集事件量、丢样、磁盘与写入负担，以及告警到候选时延。由客户确认现场预算和开关恢复行为。区分常态轻量指标与短窗口通信采样的开销。</td>
+</tr>
+</tbody>
+</table></div>
+<p>客户签收记录应写明可用版本和模式、计时边界、覆盖率、数据源、启停条件与已核实的诊断结论。真实 A3 采集结果用于确认生产等级，现有合成盲测用于回归。</p>
+<p>生产默认验收低开销主链路。无需现场开启重度 Profiling。已有离线制品可单独复核。第 10 节示例默认设 <code>"require_profile": false</code>，并设 <code>"profile": null</code>。只验同步前筛查时可将尚未接入的端口探针列为后续专项，设 <code>"require_network": false</code>。保留 <code>"check_rank_progress": true</code>。对已有人工参考的窗口设置 <code>expected_rank_candidates</code>，值为预期 rank 列表，确认复核过的无候选窗口可填写空数组。脚本输出筛查状态、可比覆盖和候选，名单不符则验收失败。开销和计时语义仍需现场签字确认。</p>
+<p>实时 A3 模拟与回放含义（仓库路径 modules/simulation/docs/a3-environment.md）</p>
+</article><article id="config"><a class="up" href="#home">返回目录 ↑</a><small>第 09 章</small><h2>验收配置与执行</h2><details><summary>本章目录</summary><a href="#config-1">运行验收</a></details><p>默认验收不要求 Profile。替换样例中的作业身份、事件时间、数据源和拓扑目录。网络和工具验收仍需填写对应配置。仅复核已有离线制品时显式配置 profile。以下为项目当前示例。</p>
+<pre><code class="language-json">{
+  "identity": {
+    "cluster_id": "customer-a3",
+    "namespace": "training",
+    "run_id": "replace-run-id",
+    "attempt_id": "replace-attempt-id",
+    "step_id": "108"
+  },
+  "event_time": "2026-01-01T12:00:10+08:00",
+  "lookback_seconds": 1800,
+  "expected_step_status": "confirmed",
+  "prometheus": {
+    "url": "https://prometheus.example.invalid",
+    "step_metric": "sre_training_step_duration_seconds"
+  },
+  "elasticsearch": {
+    "url": "https://elasticsearch.example.invalid",
+    "training_index": "sre-training-evidence-v1"
+  },
+  "resource_prefix": "sre_",
+  "topology_root": "./input/topology",
+  "require_profile": false,
+  "profile": null,
+  "check_rank_progress": true,
+  "required_step_evidence": [],
+  "resource_probes": {},
+  "require_network": true,
+  "network": null,
+  "require_tools": true,
+  "tools_url": null
+}
+</code></pre>
+<h3 id="config-1">运行验收</h3>
+<p>将填写后的配置保存为 a3-acceptance.json，在仓库根目录运行。</p>
+<pre><code class="language-bash">python3 -m deploy.check_a3_integration a3-acceptance.json --output a3-acceptance-result.json
+</code></pre>
+<p>检查结果的 required 列出必需项。返回码 0 表示通过，1 表示检查失败，2 表示缺少必需证据。开销达标需独立复核。</p>
+</article></section></main><script>
+const q=document.getElementById('query'),statusText=document.getElementById('result');let hits=[],at=0;
+function move(n){if(!hits.length)return;at=(at+n+hits.length)%hits.length;hits[at].scrollIntoView({block:'center'});statusText.textContent=(at+1)+' / '+hits.length}
+function findText(){for(const el of hits){const p=el.parentNode;el.replaceWith(el.textContent);p.normalize()}hits=[];at=0;const term=q.value.trim().toLowerCase();statusText.textContent='';if(!term)return;
+const w=document.createTreeWalker(document.querySelector('section'),NodeFilter.SHOW_TEXT);let nodes=[];while(w.nextNode())if(!w.currentNode.parentElement.closest('details'))nodes.push(w.currentNode);
+for(let node of nodes){let k;while((k=node.data.toLowerCase().indexOf(term))>=0){const m=document.createElement('mark');let b=node.splitText(k);node=b.splitText(term.length);m.textContent=b.data;b.replaceWith(m);hits.push(m)}}if(hits.length)move(0);else statusText.textContent='无匹配'}
+let timer;q.oninput=()=>{clearTimeout(timer);timer=setTimeout(()=>{findText();q.dataset.last=q.value},300)};q.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();clearTimeout(timer);if(q.value===q.dataset.last&&hits.length)move(1);else findText();q.dataset.last=q.value}};
+document.getElementById('next').onclick=()=>move(1);document.getElementById('prev').onclick=()=>move(-1);
+const nav=[...document.querySelectorAll('nav a')];function active(){let i=0;document.querySelectorAll('article').forEach((a,j)=>{if(a.getBoundingClientRect().top<150)i=j});nav.forEach((a,j)=>a.classList.toggle('current',i===j))}addEventListener('scroll',active);active();
+</script></body></html>

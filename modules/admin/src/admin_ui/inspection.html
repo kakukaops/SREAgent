@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>巡检配置 · SREAgent</title>
+<link rel="stylesheet" href="inspection.css">
+<script defer src="inspection.js"></script>
+<header><div><a href="/">← 管理后台首页</a><h1>巡检配置</h1></div><a id="simulation" hidden href="simulation.html">故障模拟 →</a><span>夜莺 9.4　/　规则与适配</span></header>
+<main>
+<section class="library">
+<div class="line"><h2>指标规则库</h2><span id="version"></span><button class="light" id="read">重新读取</button></div>
+<p>162 项指标均有规则，其中 87 项支持按登记范围查询历史并与同组比较。已登记的现场判据和同类基线优先。窗内变化只作复核线索，辅助证据不重复计为故障。模拟字段仍需确认能否接入现场。</p>
+<div id="totals"></div>
+<div class="line"><label>查看范围<select id="scope"><option value="all">全部指标</option><option value="current">当前计划</option></select></label>
+<label>巡检计划<select id="plan"></select></label><label>规则类型<select id="kind"></select></label><label>搜索<input id="search" type="search" placeholder="频率、ECC、网卡…"></label></div>
+<p id="matches"></p><div id="rules"></div>
+<div class="line"><button class="light" id="prev">上一页</button><span id="page"></span><button class="light" id="next">下一页</button></div>
+</section>
+<section><h2>计划使用的规则</h2><p id="plan-info"></p>
+<div id="effective"></div><h3>日志匹配与频率判据</h3><div id="logs"></div></section>
+<p id="message" role="status">正在读取规则库和当前登记…</p>
+<details id="advanced"><summary>高级设置 · 现场通用阈值、计划例外与发布</summary>
+<p>同一指标优先采用计划例外，其次使用现场通用值，最后采用内置候选规则。内置直接信号不被阈值覆盖。任何修改都先保存在草稿中。</p>
+<div class="columns"><section>
+<h2>现场接入与计划草稿</h2>
+<label>导入本地草稿<input id="file" type="file" accept=".json"></label>
+<p>用于调整数据源 ID、库存、时间范围、标签映射和预算。无需把内置规则复制进计划。</p>
+<textarea id="json" aria-label="登记 JSON" spellcheck="false" rows="26"></textarea>
+<div class="line"><button id="parse" class="light">刷新计划列表</button><button id="preview">校验并预估查询量</button></div>
+</section>
+<div><section><h2>策略编辑</h2>
+<div class="line"><label>阈值作用域<select id="level"><option value="site">现场通用</option><option value="plan">当前计划例外</option></select></label><label>策略版本<input id="revision" placeholder="如 ops-v2"></label></div>
+<h3>阈值</h3><label>标准指标<select id="metric"></select></label>
+<div class="line"><label>比较<select id="op"><option value="ge">≥</option><option value="gt">＞</option><option value="le">≤</option><option value="lt">＜</option><option value="ne">≠ 预期值</option></select></label>
+<label>阈值<input type="number" step="any" id="limit"></label>
+<label>连续次数<input type="number" min="1" max="100" value="1" id="samples"></label></div>
+<p>需在计划中配置 max_gap_ms。区间比率和计数增量仅支持一次。ECC 开关和在位状态使用 ≠ 预期值。HBM 已用容量按同期总量的百分比判断。</p>
+<button id="threshold" class="light">写入阈值草稿</button> <button class="light" id="inherit">删除覆盖，恢复继承</button>
+<h3>当前计划的错误码知识</h3><p>选择“当前计划例外”后可更新版本化说明。</p>
+<label>码族<input id="family" placeholder="cann.error_code"></label>
+<div class="line"><label>错误码<input id="code"></label><label>产品版本<input id="product"></label></div>
+<label>复核建议<textarea rows="2" id="check"></textarea></label>
+<button id="knowledge" class="light">写入知识草稿</button>
+</section></div></div>
+<section><h2>预检与发布</h2><div id="summary"></div>
+<div class="line"><label>发布说明<input id="reason" maxlength="160" placeholder="记录修改原因或回滚依据"></label><button id="publish" disabled>发布已校验版本</button></div></section>
+<section><h2>发布历史</h2><p>选择历史版本仅载入草稿。回滚也需重新校验、填写说明并发布。载入草稿会覆盖当前编辑。</p><div id="history"></div></section>
+</details></main></html>

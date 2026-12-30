@@ -10,7 +10,7 @@ A3 与 CPU 取证环境的统一启动入口见 [A3 模拟环境](../modules/sim
 
 ### 1. 构建夜莺并启动依赖
 
-将 `N9E_SOURCE` 设置为独立的夜莺 v9.4.0 源码目录。安装脚本将工具接入、中断调查 Skill 和慢 Step 调查 Skill 复制到源码目录，并修改路由初始化。
+将 `N9E_SOURCE` 设置为独立的夜莺 v9.4.0 源码目录。安装脚本将工具接入及巡检、中断、灰障、离线 Profile 四个 Skill 复制到源码目录，并修改路由初始化。
 
 ```bash
 export N9E_SOURCE=/absolute/path/to/nightingale-v9.4.0
@@ -56,7 +56,7 @@ KUBECONFIG="$SRE_READER_CONFIG" SRE_TOOLS_DATABASE="$SRE_DEMO_STATE/tasks.sqlite
 docker compose -p sreagent-demo -f modules/simulation/environment/compose.yaml --profile assistant up -d nightingale
 ```
 
-登录后点击左侧 **Nightingale AI**，或直接打开 `http://127.0.0.1:17086/nightingale-ai`。配置支持工具调用的模型。可运行 `python modules/assistant/src/provision_datasources.py` 自动注册两项数据源，也可将 `http://127.0.0.1:19090` 和 `http://127.0.0.1:19200` 分别添加为 Prometheus 和 Elasticsearch 数据源。[中断调查 Skill](../modules/assistant/src/skills/training-interruption/SKILL.md) 已随改造版内置。
+登录后点击左侧 **Nightingale AI**，或直接打开 `http://127.0.0.1:17086/nightingale-ai`。配置支持工具调用的模型。可运行 `python modules/assistant/src/provision_datasources.py` 自动注册两项数据源，也可将 `http://127.0.0.1:19090` 和 `http://127.0.0.1:19200` 分别添加为 Prometheus 和 Elasticsearch 数据源。[中断调查 Skill](../modules/cluster_inspection/skills/training-interruption/SKILL.md) 已随改造版内置。
 
 使用 `demos/scenario.py` 输出的任务名提问，要求区分重试 Pod，查指标和日志后触发诊断。查看工具轨迹和报告，确认引用真实数据源结果，诊断结果带 synthetic 标记。
 
@@ -84,7 +84,7 @@ KUBECONFIG="$SRE_ADMIN_CONFIG" python -m demos.slow_demo --state "$SRE_DEMO_STAT
 
 每次生成独立 run_id。状态目录中保存告警、恢复和关联验收结果，有模型调查时另保存调查报告。两个 rank 位于同一 CPU Pod，NPU 拓扑为明确标注的合成快照。
 
-慢 Step 告警提交的请求携带事件上下文并指定使用 [training-slow-step Skill](../modules/assistant/src/skills/training-slow-step/SKILL.md)。
+慢 Step 告警提交的请求携带事件上下文并指定使用 [training-slow-step Skill](../modules/step_trace/skills/training-slow-step/SKILL.md)。
 运行中可查看状态目录的 `<run_id>-result.json`，其中记录告警、会话、调查状态和恢复，调查成功后可按其中的报告文件名回查结论。
 已有昇腾 Profile 时，可在启动工具服务的环境设置 `SRE_PROFILE_ROOT`。登记格式、归因边界和验收场景见[训练接入规范](../modules/observability/docs/%E8%AE%AD%E7%BB%83%E6%8C%87%E6%A0%87%E4%B8%8E%E6%97%A5%E5%BF%97%E6%8E%A5%E5%85%A5%E8%A7%84%E8%8C%83.md#慢-step-skill-与-profile-取证)。
 

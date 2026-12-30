@@ -1,0 +1,28 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Xing4.1 · 通信流完成证明</title><link rel="stylesheet" href="../../../modules/step_trace/docs/style.css"><main>
+<a href="../../../modules/step_trace/docs/research-status.html">进展表</a> · <a href="natural-boundary.html#bridge">已有同步与线程交接</a>
+<h1>消费流的同步能证明哪次通信已经完成？</h1><p><a href="timing-contract.html">计时条件更新</a>　仅直接同步记录流进入计时候选，跨流证明只用于进度。</p>
+<p class="lead">2026-12-25　T06 · 普通 PyNative AllGather。在同一实例、同一事件代次、真实等待成功及目标流覆盖均成立时，可以推断通信流已执行到 B。仅有 Python wait 返回、组名、内存管理记录或 Step 回调均不够。</p>
+<h2>最小依赖链</h2>
+<pre>通信流 P    A → AllGather → B → 原有事件 E 记录
+                                     │
+消费流 Q                   原有等待 W(E) → 后续操作 → 梯度裁剪回读同步成功
+                                     │                       │
+主机                             发布已提交位 ─→ 同步前取快照 → 只确认快照内的位</pre>
+<p>B 在 E 之前，W 等待同代 E。若 Q 在 W 成功入流后才开始原有同步且返回 ACL_SUCCESS，Q 已越过 W，故 P 已越过 B。该结论只覆盖 P 的这个前缀，无法推出后续预取、其他组或其他 Rank 的完成时刻。若 P 与 Q 相同，改用直接同流规则。</p>
+<h2>框架 C++ 改动位置与证据</h2>
+<p>固定 MindSpore dde43509。以下均为拟插入点，未修改训练框架。</p>
+<table><tr><th>环节</th><th>已查源码与采集规则</th></tr>
+<tr><td>确认 P</td><td><a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/ops/kernel/ascend/hccl/pyboost/comm_common.cc#L81-L161">通信下发</a>可选公共通信流、算子流或按组流。普通分支先执行 launch_func 再调用 CommHandle::RecordEvent。B 插在成功下发之后、原有记录之前。按实际流与代次匹配，模拟执行、图绕行和其他分支不套用。</td></tr>
+<tr><td>绑定 E</td><td><a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/ccsrc/pynative/utils/pyboost/comm_handle.cc#L38-L81">句柄</a>创建 CreateRuntimeEvent(true,false)，<a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/ccsrc/plugin/ascend/res_manager/ascend_res_manager.cc#L1664-L1677">对应 ACL_EVENT_SYNC</a>。析构可销毁 E。只保存事先绑定的实例票号、句柄序号、记录代次，在设备下发线程原调用成功后登记。禁止把 E 当计时事件、按地址回查或延长其寿命。</td></tr>
+<tr><td>排除同名接口</td><td><a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/ccsrc/include/backend/common/device_address_utils.h#L178-L194">跨流地址管理</a>也调用 RecordEvent。<a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/ccsrc/runtime/hardware_abstract/stream/multi_stream_controller.cc#L248-L264">控制器</a>收到非空事件时直接传给资源管理器，该分支没有再次向流记录。内存登记和释放均不作为执行证据。</td></tr>
+<tr><td>确认 W 和 Q</td><td><a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/ccsrc/pynative/forward/pyboost/comm_handle_py.cc#L31-L49">Python 等待入口</a>按流去重，可有多个消费流。<a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/ops/kernel/ascend/hccl/pyboost/dist_comm_all_gather_into_tensor.cc#L49-L64">非异步分支</a>也调用 Wait。统一在<a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/ccsrc/plugin/ascend/res_manager/event/ascend_event.cc#L158-L174">实际 aclrtStreamWaitEvent</a>成功后记录预选 Q。空事件、跳过的重复调用、其他流的等待均不计。</td></tr>
+<tr><td>确认覆盖</td><td>复用既有回读同步前的快照。同步晚于 W 的提交，且原始返回码成功才确认。同步期间才提交的等待延至下次。若等待前重录、复位、销毁或代次不明，放弃该样本。</td></tr></table>
+<h2>每 Rank 的一次性实验预算</h2>
+<table><tr><th>三个预选步，每步同组一次实例</th><th>新增计时事件</th><th>可提供的证据</th></tr>
+<tr><td>通信 A/B 加原有等待链</td><td>6 个</td><td>通信结束点的间接完成证明。无法量化暴露等待。</td></tr>
+<tr><td>同时在 W 两侧记录 C/D</td><td>12 个</td><td>额外保留消费流等待区间。D 需要单独证明覆盖。区间重叠不能相加。</td></tr></table>
+<p>两种预算均以真实计时获许可为前提。完成证明本身不需要新增消费流事件。若算法需要等待时长，仍需 C/D 或等价证据。每窗口最多三个依赖标识、两个原子位图及拒绝标记。仅处理预选实例，无新增设备等待、集合通信或热路径输出。原有 Trace、工作量 Metric、成员拓扑和组内对照仍共同决定能否定界。</p>
+<h2>验证边界</h2>
+<p>probe/cross_stream.h 和 probe/test_slot.c 使用 CPU 假后端。验证早于 B 的记录、实例票号不符、句柄或代次改变、重复记录、错误消费流、等待失败、快照后才提交、同步失败、成功覆盖及撤销。三对通信事件共六次模拟记录，未查询设备或读取时间。前提是调用侧正确绑定实例、完整观察事件生命周期、单一下发者及单一同步观察者。未覆盖其他内存池实现和真实并发销毁。</p>
+<p>公开接口已核查，仍需核对目标 SDK 对跨流间接完成后读取同流 A/B 时间的要求。若只认可直接同步，则仅使用已有直接覆盖，间接证明保留为进度证据。不得补做同步。按组选中实例后仍需在隔离 A3 上验证覆盖、延迟和开销。生产保持关闭。</p></main></html>

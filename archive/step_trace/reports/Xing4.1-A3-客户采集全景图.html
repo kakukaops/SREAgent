@@ -1,0 +1,226 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Xing4.1 · 8,192 卡 A3 集群的 Step Trace</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#edf2f6;color:#18334c;font:16px/1.55 system-ui,sans-serif}main{max-width:1180px;margin:auto;background:white;padding:3%}header{background:#102e48;color:white;border-radius:18px;padding:22px 28px}small{color:#92dedb;letter-spacing:1px}h1{font-size:clamp(24px,3vw,36px);margin:6px 0}p{margin:4px 0}nav{display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin:14px 0}i{display:inline-block;font: bold 13px/1.7 system-ui;padding:1px 8px;border-radius:5px;background:#d6f3e9;color:#005c4d;margin-right:5px}.cfg{background:#dceaff;color:#174f96}.dev{background:#ffebce;color:#87420a}b{color:#073f64}a{color:#006a69}nav a{margin-left:auto}.wide{padding:12px 18px;border-radius:12px;text-align:center;background:#e4effc;border:1px solid #c0d6ed}.arrow{text-align:center;color:#357692;font-size:21px;line-height:1.2}.row,.labels{display:grid;grid-template-columns:22% 36% 1fr;gap:18px;align-items:stretch}.labels{font-size:14px;font-weight:bold;color:#42637a;text-align:center;margin-bottom:6px}.row{margin-bottom:12px}.row>div{position:relative;background:#f0f5f9;padding:11px 14px;border-radius:10px;display:flex;flex-direction:column;justify-content:center}.row>div:first-child{background:#164866;color:white;font-weight:bold}.row>div:first-child:after{content:"↓";position:absolute;bottom:-17px;left:48%;line-height:20px;color:#367594}.row>div+div:before{content:"→";position:absolute;left:-17px;color:#5785a1;top:calc(50% - 12px)}.row>div:last-child{background:#f0f7f5}.row span{font-size:13px;font-weight:400;color:#c8e5ec}.row p{margin:2px 0}.focus{border:2px solid #ecb96d;border-radius:14px;padding:8px;margin:0 -10px 12px;background:#fffcf7}.focus .row{margin:0}.focus .row>div:first-child{background:#096c6a}.focus .row>div:first-child:after{display:none}.tracks{display:grid;grid-template-columns:100px repeat(12,1fr);gap:4px;font-size:14px;text-align:center;margin-top:9px}.tracks>*{border-radius:5px;padding:4px 0}.teal{background:#bde7e2;color:#074f4b}.blue{background:#d2e4fa}.gold{background:#ffdda9;color:#713900}.note{color:#475f73;font-size:14px;text-align:center}.trip{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.trip div{padding:12px;border-radius:10px;background:#e6f4f1}.end{background:#12334c;color:white;padding:14px;border-radius:12px;text-align:center}footer{font-size:14px;color:#37546d;margin-top:16px}footer p{margin:8px 0}
+@media(max-width:720px){.row,.trip{grid-template-columns:1fr;gap:3px}.labels,.row>div:before,.row>div:after{display:none}.row>div:last-child{border-left:3px solid #67a59b}.focus{margin:0 0 10px}.tracks{grid-template-columns:55px repeat(12,1fr);font-size:11px;gap:1px}.tracks>*{align-content:center}.row>div:first-child{flex-direction:row;justify-content:space-between;align-items:center}nav a{margin:0}}
+@page{size:A3 portrait;margin:10mm}@media print{*{print-color-adjust:exact}body{background:white;font-size:14px}main{padding:0;max-width:none}.row>div{padding:8px 12px}nav a,footer a{display:none}.row,.focus{break-inside:avoid}}
+.atlas{font-size:15px}.atlas h2{margin:8px 0 12px;font-size:clamp(20px,2.3vw,27px)}.eyebrow{letter-spacing:1px;color:#05695f;font-weight:bold;border-top:1px solid #b4ccd4;padding-top:16px;margin:24px 0 10px}.model,.layer,.journey,.split,#modes{display:flex;align-items:center;justify-content:center;gap:10px}.model,.journey{text-align:center}.model strong,.journey strong,.layer strong{color:#427fa0;font-size:22px}.batch,.stack,.layer>div,.tree>div,.nested,.why,.journey>div,.peer{border-radius:12px;padding:14px;background:#edf4fb}.batch{flex:1}.stack{flex:3;background:#d5e9f3;box-shadow:0 5px white,0 9px #a7c9db;margin-bottom:10px}.layer{margin:9px 0}.layer>div{background:white;flex:1}.split{margin:6px 0;align-items:stretch}.split em,.formula span{flex:1;border-radius:6px;background:#d7f1e9;padding:5px;color:#0a594d;font-style:normal;text-align:center}.atlas small{display:block;color:inherit;letter-spacing:0}.weight span{font-size:23px}.back{text-align:center;color:#446983;padding:9px}.tree,.twoway{display:grid;grid-template-columns:1fr 1fr;gap:12px}.nested{background:white;margin-top:8px;border-left:4px solid #167568}.tree>div+div .nested{border-color:#ba6a21}.tree>div+div em,.remote,.journey .remote,#two,.mesh button.remote{background:#ffedd7;color:#84400b}.atlas .note{margin:12px auto;text-align:left}.why{background:#f5f7f9;margin-top:12px}.why .twoway{margin-top:9px}.formula{padding:9px 0}.atlas button{font:inherit;font-weight:bold;cursor:pointer;color:#173e58;background:white;border:1px solid #bccdd9;border-radius:9px;padding:10px}.atlas button:hover{outline:2px solid #5e90b0}#modes{margin:16px 0;flex-wrap:wrap}.mesh{display:grid;grid-template-columns:15% repeat(4,1fr);gap:5px 10px;background:#f1f6fa;border-radius:15px;padding:14px;text-align:center;align-items:center}.mesh small{font-weight:400;font-size:13px}#axis{grid-column:1/-1;padding-bottom:10px}.pod,#pick{font-weight:bold}.bridge{font-size:21px;color:#688399}.bridge.on{color:#9c5018;font-weight:bold;background:#ffe9d1}.mesh button.local,.journey .local,#one{background:#d8f3eb;color:#05554b}.atlas button[aria-pressed=true]{background:#103550;color:white}#pick{text-align:center;margin:10px}#collect{padding:12px;background:#f4f7fa;margin-top:8px}.journey>div{flex:1;align-self:stretch}.atlasTable>div{display:grid;grid-template-columns:16% 38% 46%;border-bottom:1px solid #d6e2e8}.atlasTable>div>*{padding:9px}.atlasTable>div:first-child{background:#e4eef7}.atlasTable{margin-top:15px}
+@media(max-width:760px){.model,.journey{flex-direction:column}.model>strong,.journey>strong{transform:rotate(90deg)}.batch,.stack{width:100%}.tree,.twoway{grid-template-columns:1fr}.mesh{gap:4px;padding:6px}.mesh button{padding:7px 1px;min-width:0}.mesh small,.pod{font-size:11px}.atlasTable>div{grid-template-columns:20% 37% 43%;font-size:13px;overflow-wrap:anywhere}.atlasTable>div>*{padding:4px}.layer>div{padding:6px}.atlas{font-size:14px}}
+@media print{.atlas{font-size:13px}.atlas .eyebrow:last-child{break-before:page}.atlas .mesh,.tree,.journey,.model,.atlasTable{break-inside:avoid}.atlas .eyebrow{margin:10px 0;padding-top:8px}.atlas h2{font-size:19px}.atlas .note{font-size:12px;margin:6px}.atlas .why,.atlas .nested,.atlas .batch,.atlas .layer>div,.atlas .tree>div,.atlas .journey>div{padding:7px}}
+
+.tracebox{overflow:auto;border:1px solid #cad9e3;border-radius:14px;margin:12px 0;background:#f8fbfd}
+.tracebox svg{display:block;width:100%;min-width:930px;font:15px system-ui,sans-serif;fill:#153651}
+.tracebox text{text-anchor:middle;dominant-baseline:central}
+.tracebox .label{text-anchor:start;font-weight:600}
+.tracebox .bar text{fill:white;font-weight:600}
+.tracebox .bar{cursor:pointer}
+.tracebox .bar:hover rect,.tracebox .bar:focus rect{stroke:#132d46;stroke-width:3}
+.tracebox .bar:focus{outline:none}
+.tracebox .dim{opacity:.17}
+.tracekey{display:flex;gap:12px;flex-wrap:wrap;font-size:14px;align-items:center}
+.tracekey span:before{content:'';display:inline-block;background:var(--k);width:11px;height:11px;border-radius:3px;margin-right:5px}
+.tracekey button{margin-left:auto;padding:5px 12px}
+#readout{padding:12px 16px;background:#e8f1fa;border-left:4px solid #346b99;margin-bottom:14px}
+#readout:focus{outline:2px solid #27688b}
+details summary{background:#e6eff8;cursor:pointer;font-weight:bold;padding:12px;margin:12px 0}
+@media print{.tracebox svg{min-width:0}.tracebox{break-inside:avoid}.tracebox .dim{opacity:1}.tracekey button{display:none}.atlas .eyebrow:last-child{break-before:auto}}
+
+.capacity,.domains{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center}.capacity div,.domains div{padding:12px;background:#edf4fb;border-radius:10px}.capacity strong{display:block;font-size:clamp(18px,2vw,26px);color:#125579}.scaleBar{display:grid;grid-template-columns:63fr 1fr;gap:2px;text-align:center;background:white;color:white;margin-top:10px}.scaleBar div{background:repeating-linear-gradient(to right,#10766c 0 calc(100% / 21 - 2px),#90cfc3 calc(100% / 21 - 2px) calc(100% / 21));font-weight:bold}.scaleBar div+div{background:#bc5c21}.domains{margin-top:10px}.domains div{background:#e0f3ef}.domains div:last-child{background:#f1f3f6}
+@media(max-width:700px){.capacity,.domains{grid-template-columns:1fr}}
+@media print{.scale{break-inside:avoid}}
+</style></head><body><main>
+<header><small>昇腾 A3　 /　 MindSpore　 /　 客户现场对接</small>
+<aside style="padding:14px;background:#fff0ce;color:#563815">历史版本，仅供追溯。<a href="../../../modules/step_trace/docs/index.html">查看当前灰色故障方案</a></aside><h1>Xing4.1 · 8,192 卡集群的 Step Trace</h1>
+<p>横向读一次更新，纵向看哪些计算和通信同时执行。点击色块，查看参与的 Rank、依赖和采集方法。</p></header>
+<nav><a href="../../../modules/step_trace/docs/capability.html">按已有数据查看故障定界能力 ↗</a><span><i>已有</i>只读现有数据</span><span><i class="cfg">配置</i>已接入工具，需验证开关</span><span><i class="dev">补点</i>缺失时需研发配合</span><a href="Xing4.1-A3-%E5%AE%A2%E6%88%B7%E7%8E%B0%E5%9C%BA%E6%95%B0%E6%8D%AE%E7%A1%AE%E8%AE%A4%E4%B8%8E%E8%A1%A5%E9%87%87.html">填写现场核对表 ↗</a></nav><section class="atlas scale">
+<div class="eyebrow">00　从 8,192 卡集群下钻到一次更新</div>
+<div class="capacity">
+<div><small>现场集群规模</small><strong>8,192 卡</strong>单次作业分配量待核</div>
+<div><small>Atlas 900 A3 物理超节点</small><strong>最多 384 卡</strong>单域容量上限</div>
+<div><small>按 8,192 张物理卡计算</small><strong>至少 22 个物理域</strong>实际数量看资产与调度清单</div>
+</div>
+<div class="scaleBar"><div>21 × 384 = 8,064</div><div></div></div>
+<p class="note">上图只演示紧凑装满的容量算术。末段橙色为余下 128 卡。若配齐 22 个满规格超节点，总容量为 8,448 卡，差额 256 卡。不能由此认定现场最后一个域只用了 128 卡。</p>
+<details><summary>为何不能直接按每 384 个 Rank 切组？</summary>
+<p><a href="https://e.huawei.com/cn/products/computing/ascend/atlas-900-a3-superpod">华为 A3 产品规格</a>列出 16、32、64、128、256、384 卡逻辑超节点。例如 32 × 256 也能表示 8,192 卡，但要有相应的物理资源和划分配置。逻辑域数、物理域数和训练副本数需分别核对。</p>
+<p><a href="https://arxiv.org/html/2611.22115v2#S3">Xing 4 训练报告 §3</a> 记录了 8,192 张 910C 卡的生产预训练，性能对比采用 1,024 NPU。报告未给出本现场的卡位、建组表或每个物理域的占用。不能照搬实验组大小和步耗时。</p>
+<p>请平台导出同一启动轮次的物理超节点 ID、逻辑域、主机、物理卡与设备映射；训练侧导出 RankTable 或启动分配、实际分片组及副本组成员。按历史绑定关联，分别去重统计物理卡、进程和组成员。详见<a href="../../../docs/references/a3/%E6%98%87%E8%85%BE%20A3%20%E7%BB%84%E7%BD%91%E4%B8%8E%E6%95%85%E9%9A%9C%E8%AF%8A%E6%96%AD.html">A3 组网图</a>。</p></details>
+<div class="arrow">↓</div>
+<div class="wide"><b>本轮作业 · 选一个参数分片，看它跨哪些域同步</b><br>从组表定位一个复制组，再查各成员对应的域内分片组。下图只展开两个代表域。</div>
+<div class="domains"><div><b>域 A · 分片组 Sₐ</b><br>成员 a 与组内伙伴<br>AG 聚合权重 · RS 归约梯度</div><div><b>域 B · 分片组 Sᵦ</b><br>成员 b 与组内伙伴<br>AG 聚合权重 · RS 归约梯度</div><div><b>其余参与域 · 如有</b><br>各自执行域内计算与通信<br>在下图中折叠</div></div>
+<div class="arrow">↘　　　↓　　　↙</div>
+<div class="end">同一分片的复制组 G　｜　a、b、… 共同参与融合 AllReduce<br>排查收尾等待时要核对 G 的全部成员。任一未展开成员都可能是迟到方。</div>
+</section>
+<section class="atlas">
+<div class="eyebrow">01　一次成功更新　/　从取数到参数写回</div>
+<p><b>公开布局</b>　超节点内分片，超节点间复制，不设 PP 流水段。图中 a、b 为复制组 G 的两个代表 Rank，分别来自 A、B。组内轨道画的是一次集合操作，不能据此推断每组有 384 个成员。</p>
+<p class="note">按 Xing4.1 模型卡与 Xing 4 系列报告图 4 重绘的教学时序。时间、编号和融合边界均为示例，未采集客户数据。假设一次更新只有一个微批，省略其余同构通信组。</p>
+<div class="tracekey"><span style="--k:#107c76">前向</span><span style="--k:#15557f">反向</span><span style="--k:#5264ba">AG 聚合权重</span><span style="--k:#814da5">RS 分片归约</span><span style="--k:#ad5225">AR 跨域归约</span><span style="--k:#ac3545">暴露等待</span><span style="--k:#136a50">参数更新</span><button id="resetTrace">显示全部</button></div><div class="tracebox"><svg viewBox="0 0 1380 544" role="group" aria-label="一轮更新的主机、计算、组内通信和组间通信轨道"><title>一轮更新的主机、计算、组内通信和组间通信轨道</title><rect x="160" y="8" width="98" height="32" rx="5" fill="#dfeaf4"/><text x="210.0" y="24" class="">① 输入</text><rect x="260" y="8" width="348" height="32" rx="5" fill="#dfeaf4"/><text x="435.0" y="24" class="">② 前向 · 第 1 → 45 层</text><rect x="610" y="8" width="58" height="32" rx="5" fill="#dfeaf4"/><text x="640.0" y="24" class="">③ 损失</text><rect x="670" y="8" width="458" height="32" rx="5" fill="#dfeaf4"/><text x="900.0" y="24" class="">④ 反向 · 第 45 → 1 层</text><rect x="1130" y="8" width="108" height="32" rx="5" fill="#dfeaf4"/><text x="1185.0" y="24" class="">⑤ 收尾</text><rect x="1240" y="8" width="118" height="32" rx="5" fill="#dfeaf4"/><text x="1300.0" y="24" class="">⑥ 更新</text><path d="M160 63 L160 496" stroke="#c8d8e4" stroke-dasharray="4 3" fill="none"/><text x="160" y="53" class="">0</text><path d="M260 63 L260 496" stroke="#c8d8e4" stroke-dasharray="4 3" fill="none"/><text x="260" y="53" class="">100</text><path d="M610 63 L610 496" stroke="#c8d8e4" stroke-dasharray="4 3" fill="none"/><text x="610" y="53" class="">450</text><path d="M670 63 L670 496" stroke="#c8d8e4" stroke-dasharray="4 3" fill="none"/><text x="670" y="53" class="">510</text><path d="M1130 63 L1130 496" stroke="#c8d8e4" stroke-dasharray="4 3" fill="none"/><text x="1130" y="53" class="">970</text><path d="M1240 63 L1240 496" stroke="#c8d8e4" stroke-dasharray="4 3" fill="none"/><text x="1240" y="53" class="">1080</text><path d="M1360 63 L1360 496" stroke="#c8d8e4" stroke-dasharray="4 3" fill="none"/><text x="1360" y="53" class="">1200</text><text x="12" y="53" class="label">示例时间 / ms</text><text x="10" y="88" class="label">Host · 训练入口</text><text x="10" y="139" class="label">A · a 计算</text><text x="10" y="183" class="label">A · Sₐ AG</text><text x="10" y="227" class="label">A · Sₐ RS</text><text x="10" y="290" class="label">B · b 计算</text><text x="10" y="334" class="label">B · Sᵦ AG</text><text x="10" y="378" class="label">B · Sᵦ RS</text><text x="10" y="441" class="label">G · a,b,… AR</text><text x="10" y="486" class="label">更新依赖</text><path d="M8 110 L1360 110" stroke="#91aabe" stroke-dasharray="4 3" fill="none"/><path d="M8 256 L1360 256" stroke="#91aabe" stroke-dasharray="4 3" fill="none"/><path d="M8 407 L1360 407" stroke="#91aabe" stroke-dasharray="4 3" fill="none"/><g class="bar" tabindex="0" role="button" aria-label="取数" data-key="io"><rect x="160" y="73" width="58" height="30" rx="5" fill="#586c82"/><text x="189.0" y="88" class="">取数</text></g><g class="bar" tabindex="0" role="button" aria-label="搬运" data-key="io"><rect x="220" y="73" width="38" height="30" rx="5" fill="#586c82"/><text x="239.0" y="88" class="">搬运</text></g><g class="bar" tabindex="0" role="button" aria-label="预取下一批 · 可重叠" data-key="io"><rect x="270" y="73" width="228" height="30" rx="5" fill="#586c82"/><text x="384.0" y="88" class="">预取下一批 · 可重叠</text></g><g class="bar" tabindex="0" role="button" aria-label="记录准备*" data-key="save"><rect x="1240" y="73" width="118" height="30" rx="5" fill="#586c82"/><text x="1299.0" y="88" class="">记录准备*</text></g><g class="bar" tabindex="0" role="button" aria-label="Embedding" data-key="fw"><rect x="260" y="124" width="108" height="30" rx="5" fill="#107c76"/><text x="314.0" y="139" class="">Embedding</text></g><g class="bar" tabindex="0" role="button" aria-label="注意力 / MoE" data-key="fw"><rect x="370" y="124" width="138" height="30" rx="5" fill="#107c76"/><text x="439.0" y="139" class="">注意力 / MoE</text></g><g class="bar" tabindex="0" role="button" aria-label="后续层" data-key="fw"><rect x="510" y="124" width="98" height="30" rx="5" fill="#107c76"/><text x="559.0" y="139" class="">后续层</text></g><g class="bar" tabindex="0" role="button" aria-label="Loss" data-key="loss"><rect x="610" y="124" width="58" height="30" rx="5" fill="#495e76"/><text x="639.0" y="139" class="">Loss</text></g><g class="bar" tabindex="0" role="button" aria-label="高层梯度" data-key="bw"><rect x="670" y="124" width="138" height="30" rx="5" fill="#15557f"/><text x="739.0" y="139" class="">高层梯度</text></g><g class="bar" tabindex="0" role="button" aria-label="中间层 · 放大见下" data-key="bw"><rect x="810" y="124" width="178" height="30" rx="5" fill="#15557f"/><text x="899.0" y="139" class="">中间层 · 放大见下</text></g><g class="bar" tabindex="0" role="button" aria-label="低层梯度" data-key="bw"><rect x="990" y="124" width="138" height="30" rx="5" fill="#15557f"/><text x="1059.0" y="139" class="">低层梯度</text></g><g class="bar" tabindex="0" role="button" aria-label="等末组梯度" data-key="wait"><rect x="1130" y="124" width="108" height="30" rx="5" fill="#ac3545"/><text x="1184.0" y="139" class="">等末组梯度</text></g><g class="bar" tabindex="0" role="button" aria-label="参数更新" data-key="update"><rect x="1240" y="124" width="118" height="30" rx="5" fill="#136a50"/><text x="1299.0" y="139" class="">参数更新</text></g><g class="bar" tabindex="0" role="button" aria-label="AG" data-key="ag"><rect x="225" y="168" width="33" height="30" rx="5" fill="#5264ba"/><text x="241.5" y="183" class="">AG</text></g><g class="bar" tabindex="0" role="button" aria-label="预取" data-key="ag"><rect x="275" y="168" width="85" height="30" rx="5" fill="#5264ba"/><text x="317.5" y="183" class="">预取</text></g><g class="bar" tabindex="0" role="button" aria-label="预取 …" data-key="ag"><rect x="390" y="168" width="98" height="30" rx="5" fill="#5264ba"/><text x="439.0" y="183" class="">预取 …</text></g><g class="bar" tabindex="0" role="button" aria-label="AG" data-key="ag"><rect x="616" y="168" width="52" height="30" rx="5" fill="#5264ba"/><text x="642.0" y="183" class="">AG</text></g><g class="bar" tabindex="0" role="button" aria-label="AG …" data-key="ag"><rect x="700" y="168" width="89" height="30" rx="5" fill="#5264ba"/><text x="744.5" y="183" class="">AG …</text></g><g class="bar" tabindex="0" role="button" aria-label="AG i−1" data-key="ag"><rect x="834" y="168" width="97" height="30" rx="5" fill="#5264ba"/><text x="882.5" y="183" class="">AG i−1</text></g><g class="bar" tabindex="0" role="button" aria-label="AG …" data-key="ag"><rect x="1011" y="168" width="75" height="30" rx="5" fill="#5264ba"/><text x="1048.5" y="183" class="">AG …</text></g><g class="bar" tabindex="0" role="button" aria-label="高层" data-key="rs"><rect x="748" y="212" width="70" height="30" rx="5" fill="#814da5"/><text x="783.0" y="227" class="">高层</text></g><g class="bar" tabindex="0" role="button" aria-label="RS i+1" data-key="rs"><rect x="825" y="212" width="99" height="30" rx="5" fill="#814da5"/><text x="874.5" y="227" class="">RS i+1</text></g><g class="bar" tabindex="0" role="button" aria-label="RS …" data-key="rs"><rect x="991" y="212" width="82" height="30" rx="5" fill="#814da5"/><text x="1032.0" y="227" class="">RS …</text></g><g class="bar" tabindex="0" role="button" aria-label="末组" data-key="rs"><rect x="1130" y="212" width="38" height="30" rx="5" fill="#814da5"/><text x="1149.0" y="227" class="">末组</text></g><g class="bar" tabindex="0" role="button" aria-label="Embedding" data-key="fw"><rect x="260" y="275" width="108" height="30" rx="5" fill="#107c76"/><text x="314.0" y="290" class="">Embedding</text></g><g class="bar" tabindex="0" role="button" aria-label="注意力 / MoE" data-key="fw"><rect x="370" y="275" width="138" height="30" rx="5" fill="#107c76"/><text x="439.0" y="290" class="">注意力 / MoE</text></g><g class="bar" tabindex="0" role="button" aria-label="后续层" data-key="fw"><rect x="510" y="275" width="98" height="30" rx="5" fill="#107c76"/><text x="559.0" y="290" class="">后续层</text></g><g class="bar" tabindex="0" role="button" aria-label="Loss" data-key="loss"><rect x="610" y="275" width="58" height="30" rx="5" fill="#495e76"/><text x="639.0" y="290" class="">Loss</text></g><g class="bar" tabindex="0" role="button" aria-label="高层梯度" data-key="bw"><rect x="670" y="275" width="138" height="30" rx="5" fill="#15557f"/><text x="739.0" y="290" class="">高层梯度</text></g><g class="bar" tabindex="0" role="button" aria-label="中间层 · 放大见下" data-key="bw"><rect x="810" y="275" width="178" height="30" rx="5" fill="#15557f"/><text x="899.0" y="290" class="">中间层 · 放大见下</text></g><g class="bar" tabindex="0" role="button" aria-label="低层梯度" data-key="bw"><rect x="990" y="275" width="138" height="30" rx="5" fill="#15557f"/><text x="1059.0" y="290" class="">低层梯度</text></g><g class="bar" tabindex="0" role="button" aria-label="等末组梯度" data-key="wait"><rect x="1130" y="275" width="108" height="30" rx="5" fill="#ac3545"/><text x="1184.0" y="290" class="">等末组梯度</text></g><g class="bar" tabindex="0" role="button" aria-label="参数更新" data-key="update"><rect x="1240" y="275" width="118" height="30" rx="5" fill="#136a50"/><text x="1299.0" y="290" class="">参数更新</text></g><g class="bar" tabindex="0" role="button" aria-label="AG" data-key="ag"><rect x="225" y="319" width="33" height="30" rx="5" fill="#5264ba"/><text x="241.5" y="334" class="">AG</text></g><g class="bar" tabindex="0" role="button" aria-label="预取" data-key="ag"><rect x="275" y="319" width="85" height="30" rx="5" fill="#5264ba"/><text x="317.5" y="334" class="">预取</text></g><g class="bar" tabindex="0" role="button" aria-label="预取 …" data-key="ag"><rect x="390" y="319" width="98" height="30" rx="5" fill="#5264ba"/><text x="439.0" y="334" class="">预取 …</text></g><g class="bar" tabindex="0" role="button" aria-label="AG" data-key="ag"><rect x="616" y="319" width="52" height="30" rx="5" fill="#5264ba"/><text x="642.0" y="334" class="">AG</text></g><g class="bar" tabindex="0" role="button" aria-label="AG …" data-key="ag"><rect x="700" y="319" width="89" height="30" rx="5" fill="#5264ba"/><text x="744.5" y="334" class="">AG …</text></g><g class="bar" tabindex="0" role="button" aria-label="AG i−1" data-key="ag"><rect x="834" y="319" width="97" height="30" rx="5" fill="#5264ba"/><text x="882.5" y="334" class="">AG i−1</text></g><g class="bar" tabindex="0" role="button" aria-label="AG …" data-key="ag"><rect x="1011" y="319" width="75" height="30" rx="5" fill="#5264ba"/><text x="1048.5" y="334" class="">AG …</text></g><g class="bar" tabindex="0" role="button" aria-label="高层" data-key="rs"><rect x="748" y="363" width="82" height="30" rx="5" fill="#814da5"/><text x="789.0" y="378" class="">高层</text></g><g class="bar" tabindex="0" role="button" aria-label="RS i+1" data-key="rs"><rect x="825" y="363" width="111" height="30" rx="5" fill="#814da5"/><text x="880.5" y="378" class="">RS i+1</text></g><g class="bar" tabindex="0" role="button" aria-label="RS …" data-key="rs"><rect x="991" y="363" width="94" height="30" rx="5" fill="#814da5"/><text x="1038.0" y="378" class="">RS …</text></g><g class="bar" tabindex="0" role="button" aria-label="末组" data-key="rs"><rect x="1130" y="363" width="50" height="30" rx="5" fill="#814da5"/><text x="1155.0" y="378" class="">末组</text></g><g class="bar" tabindex="0" role="button" aria-label="融合 AR ①" data-key="ar"><rect x="842" y="426" width="111" height="30" rx="5" fill="#ad5225"/><text x="897.5" y="441" class="">融合 AR ①</text></g><g class="bar" tabindex="0" role="button" aria-label="融合 AR ②" data-key="ar"><rect x="965" y="426" width="124" height="30" rx="5" fill="#ad5225"/><text x="1027.0" y="441" class="">融合 AR ②</text></g><g class="bar" tabindex="0" role="button" aria-label="末组" data-key="ar"><rect x="1182" y="426" width="56" height="30" rx="5" fill="#ad5225"/><text x="1210.0" y="441" class="">末组</text></g><g class="bar" tabindex="0" role="button" aria-label="RS" data-key="wait"><rect x="1130" y="471" width="50" height="30" rx="5" fill="#ac3545"/><text x="1155.0" y="486" class="">RS</text></g><g class="bar" tabindex="0" role="button" aria-label="AR" data-key="wait"><rect x="1182" y="471" width="56" height="30" rx="5" fill="#ac3545"/><text x="1210.0" y="486" class="">AR</text></g><g class="bar" tabindex="0" role="button" aria-label="可更新" data-key="update"><rect x="1240" y="471" width="118" height="30" rx="5" fill="#136a50"/><text x="1299.0" y="486" class="">可更新</text></g><path d="M884 119 L884 137" stroke="#113348" stroke-dasharray="4 3" fill="none"/><path d="M884 399 L884 417" stroke="#113348" stroke-dasharray="4 3" fill="none"/><text x="760" y="522" class="">同一横坐标表示同时发生。假设其余成员均已就绪，末组 52 ms + 58 ms = 110 ms，两个 Rank 的等待不能重复相加。</text></svg></div>
+<div id="readout" aria-live="polite"><b>读图提示</b>　先沿成员 a 读绿色和深蓝色，再竖看 720 ms。红色从反向计算结束持续到最后一组梯度可用。点色块可突出同类活动。</div>
+<p class="note">AG = AllGather，RS = ReduceScatter，AR = AllReduce。首层 AG 示意权重分片已驻留时与搬运重叠。* 图中 Host 仅示意记录准备，成功计数在更新后确认；保存只在指定步触发，后台写入可跨步。</p>
+<div class="eyebrow">02　放大 650–830 ms　/　一层反向计算与三种通信重叠</div>
+<p>第 i 层计算需要的权重已就绪。此刻正在聚合的是更低的第 i−1 层权重，正在归约的是已算完的第 i+1 层梯度。更早一批梯度已可跨超节点同步。</p><div class="tracebox"><svg viewBox="0 0 1380 270" role="group" aria-label="成员 a 反向期间的三路通信重叠"><title>成员 a 反向期间的三路通信重叠</title><path d="M160.0 36 L160.0 242" stroke="#c8d8e4" stroke-dasharray="4 3" fill="none"/><text x="160.0" y="21" class="">650</text><path d="M360.0 36 L360.0 242" stroke="#c8d8e4" stroke-dasharray="4 3" fill="none"/><text x="360.0" y="21" class="">680</text><path d="M626.6666666666667 36 L626.6666666666667 242" stroke="#c8d8e4" stroke-dasharray="4 3" fill="none"/><text x="626.6666666666667" y="21" class="">720</text><path d="M893.3333333333334 36 L893.3333333333334 242" stroke="#c8d8e4" stroke-dasharray="4 3" fill="none"/><text x="893.3333333333334" y="21" class="">760</text><path d="M1160.0 36 L1160.0 242" stroke="#c8d8e4" stroke-dasharray="4 3" fill="none"/><text x="1160.0" y="21" class="">800</text><path d="M1360.0 36 L1360.0 242" stroke="#c8d8e4" stroke-dasharray="4 3" fill="none"/><text x="1360.0" y="21" class="">830</text><text x="12" y="21" class="label">示例时间 / ms</text><text x="10" y="64" class="label">成员 a 计算</text><g class="bar" tabindex="0" role="button" aria-label="第 i 层反向 · 计算本层梯度" data-key="bw"><rect x="160.0" y="49" width="1198.0" height="30" rx="5" fill="#15557f"/><text x="759.0" y="64" class="">第 i 层反向 · 计算本层梯度</text></g><text x="10" y="114" class="label">A · 权重预取</text><g class="bar" tabindex="0" role="button" aria-label="AG i−1 → 供下一层反向使用" data-key="ag"><rect x="320.0" y="99" width="658.0" height="30" rx="5" fill="#5264ba"/><text x="649.0" y="114" class="">AG i−1 → 供下一层反向使用</text></g><text x="10" y="164" class="label">A · 梯度分片</text><g class="bar" tabindex="0" role="button" aria-label="RS i+1 → 写入对应梯度分片" data-key="rs"><rect x="260.0" y="149" width="671.3333333333334" height="30" rx="5" fill="#814da5"/><text x="595.6666666666667" y="164" class="">RS i+1 → 写入对应梯度分片</text></g><text x="10" y="214" class="label">G · 跨域副本</text><g class="bar" tabindex="0" role="button" aria-label="融合 AR ① · 来自更早已完成的高层梯度" data-key="ar"><rect x="373.33333333333337" y="199" width="751.3333333333333" height="30" rx="5" fill="#ad5225"/><text x="749.0" y="214" class="">融合 AR ① · 来自更早已完成的高层梯度</text></g><path d="M626.67 35 L626.67 234" stroke="#f2ad39" stroke-dasharray="4 3" fill="none"/><text x="627" y="251" class="">720 ms · 计算与三路通信同时在途</text></svg></div>
+<div class="why"><b>沿一份梯度追，而不是把四条轨道相加。</b>　例如第 i+1 层先完成本地梯度，再参与 A 内 RS。对应分片在 复制组 G 全部成员都就绪且满足融合条件后，进入后面的 AR ②。它与屏幕上同时出现的 AR ① 属于不同批次。</div>
+<div class="eyebrow">03　放大前向与更新边界　/　哪些活动会重复</div>
+<div class="journey"><div>输入与嵌入</div><strong>→</strong><div class="local">MLA + DSA<br>注意力与索引</div><strong>→</strong><div class="local">MoE 层<br>路由 → 专家计算 → 合并</div><strong>→</strong><div>后续层 → Loss<br>反向逆序执行</div></div>
+<p>上图把 45 层压缩为连续区间。若配置了 EP，专家分发与回收发生在 MoE 层内部；TP、CP 也按实际层内算子展开。每段可与其他层预取重叠。重算会在反向中再次执行选定前向操作。实际组成员和启用策略请以客户建组记录为准。</p>
+<p><b>若每步累积 K 个微批</b>　取数、前向、损失和反向会重复。梯度同步可按框架策略延迟或分批执行，最后一次成功更新才是本图的结束边界。保存若阻塞下一步，另记阻塞区间。</p>
+<p class="note">资料依据　<a href="https://huggingface.co/XingChen-AGI/Xing4.1-Preview-MindSpore">Xing4.1-Preview 模型卡</a> · <a href="https://arxiv.org/html/2611.22115v2#S3">Xing 4 系列训练报告 §3.1 图 4</a>。系列报告的实验并行度不能直接套到客户作业。</p>
+<details><summary>教学附图 · 独立的 8 Rank 小例子，非现场分组</summary><div class="eyebrow">模型结构　/　先看切分对象</div>
+<h2>前向和反向描述执行顺序。并行策略决定哪些 Rank 一起做。</h2>
+<div class="model">
+<div class="batch"><b>一批样本</b><div class="split"><em>样本 A</em><em>样本 B</em></div>DP 分配不同数据</div>
+<strong>→</strong>
+<div class="stack"><b>45 层主干 · 放大其中一个 MoE 层</b>
+<div class="layer"><div><b>注意力</b><br>MLA + DSA<br><small>CP 可切上下文</small></div><strong>→</strong><div><b>路由 → 专家</b><div class="split"><em>专家组 α</em><em>专家组 β</em></div><small>EP 可分配专家</small></div></div>
+<div class="weight">层内权重矩阵　<span>▥</span>　TP 可切矩阵计算</div></div>
+<strong>→</strong><div class="batch"><b>损失</b><p>反向沿层返回</p><b>梯度同步</b><p>优化器更新</p></div></div>
+<div class="back">←　反向传播　·　每个参与的 Rank 都可能执行计算和通信　←</div>
+<div class="tree">
+<div><b>数据并行 DP</b>　各自处理不同样本<div class="nested">混合分片数据并行 HSDP<div class="split"><em>超节点内<br>分片轴</em><em>超节点间<br>复制轴</em></div></div></div>
+<div><b>模型并行 MP</b>　广义上拆分模型工作<div class="nested">可组合的切分方式<div class="split"><em>TP<br>层内矩阵</em><em>EP<br>不同专家</em><em>PP<br>不同层段</em></div></div></div>
+</div>
+<p class="note">这里的 MP 是教学分类。一些配置里的 model_parallel 只指层内张量并行。CP 沿序列切上下文，可能与其他轴组合。EP 也可能复用部分 DP 成员。不要把所有缩写相乘来算卡数。</p>
+<div class="why"><b>同一块权重，为什么有两种“分片”？</b>
+<div class="twoway"><div>HSDP · 分开存，按需聚合<div class="formula"><span>W₀</span> + <span>W₁</span> → <span>完整 W</span></div>各 Rank 可用聚合后的权重计算各自样本。</div>
+<div>TP · 一次矩阵计算分开做<div class="formula">X × <span>W₀</span>　∥　X × <span>W₁</span></div>同一个输入的不同输出分块由多个 Rank 协作计算。</div></div></div>
+<p class="note">依据 <a href="https://huggingface.co/XingChen-AGI/Xing4.1-Preview-MindSpore">Xing4.1-Preview 模型卡</a> 的 45 层、稀疏 MoE、MLA 与 DSA，以及<a href="https://arxiv.org/html/2611.22115v2#S3"> Xing 4 系列训练报告 §3.1</a> 的 HSDP 通信机制。图中仅展开一个示意层，不代表每层结构相同。</p>
+<div class="eyebrow">通信拓扑　/　点选任意 Rank，再切换视角</div>
+<h2>同一张卡，为什么要跟不同的伙伴通信？</h2>
+<p>把两个超节点各缩成 4 个 Rank。默认图演示公开的分片策略。其余视角分别演示替代布局，不叠加在默认图上。编号、组大小及映射均为教学假设。</p>
+<div id="modes"><button data-mode="hs" aria-pressed="true">HSDP · 公开策略示意</button><button data-mode="tp">DP × TP · 假设</button><button data-mode="ep">EP · 假设</button><button data-mode="pp">PP · 假设</button></div>
+<div class="mesh">
+<div id="axis">横向看同一超节点的参数分片　·　纵向看同一分片的副本</div>
+<div class="pod">超节点 A</div>
+<button data-r="0">R0<small>W₀</small></button><button data-r="1">R1<small>W₁</small></button><button data-r="2">R2<small>W₂</small></button><button data-r="3">R3<small>W₃</small></button>
+<div></div><div class="bridge">↕</div><div class="bridge">↕</div><div class="bridge">↕</div><div class="bridge">↕</div>
+<div class="pod">超节点 B</div>
+<button data-r="4">R4<small>W₀</small></button><button data-r="5">R5<small>W₁</small></button><button data-r="6">R6<small>W₂</small></button><button data-r="7">R7<small>W₃</small></button>
+</div>
+<div aria-live="polite">
+<div id="pick">选中 R1</div>
+<div class="twoway"><div class="peer" id="one"></div><div class="peer" id="two"></div></div>
+<div id="collect"></div></div>
+<noscript>R1 与 R0、R2、R3 在超节点 A 内聚合权重，与 R5 在超节点间同步对应梯度。切换布局需启用浏览器脚本。</noscript>
+<p class="note">深蓝为选中成员，绿色与橙色分别对应下方两组。颜色只标组关系，不代表链路或故障。Rank 是进程身份，物理卡绑定需按启动轮次核实。</p>
+<div class="eyebrow">把分组放回时间线　/　固定看 HSDP 示例中的 R1</div>
+<h2>一份参数从前向到更新，比较对象会切换</h2>
+<div class="journey">
+<div class="local"><b>① 前向前 · 聚合权重</b><br>R0、R1、R2、R3<br>AllGather → 层计算</div><strong>→</strong>
+<div class="local"><b>② 反向 · 分片归约</b><br>R0、R1、R2、R3<br>梯度就绪 → ReduceScatter</div><strong>→</strong>
+<div class="remote"><b>③ 跨超节点 · 同步</b><br>R1、R5<br>对应梯度分片归约</div><strong>→</strong>
+<div><b>④ 本地更新</b><br>R1 负责的分片<br>依赖释放 → 更新结束</div>
+</div>
+<div class="why"><b>如果 R5 在第③段等了很久，先查谁？</b>　先比 R1 和 R5 的输入就绪。若 R1 迟到，再回到第②段检查 R0～R3。若 R2 的同等工作先变慢，R1 也可能在等 R2。缺少同一步的前序记录时，结论停在 R1 迟到。</div>
+<div class="atlasTable"><div><b>取证位置</b><b>同一操作要拿到什么</b><b>优先从哪里采</b></div>
+<div><b>建组时</b><span>分片与复制组成员、参数分片 ID、角色、物理绑定</span><span>框架建组记录和调度快照。缺失时在建组或变更时导出一次</span></div>
+<div><b>① ② 组内</b><span>参数 ID、操作序号、数据量、输入就绪、完成及消费者等待</span><span>已有通信摘要和生产流事件。仅有通信起止时无法判断谁先慢</span></div>
+<div><b>③ 跨组</b><span>对应分片、归约组、前序依赖、就绪差及跨域链路对照</span><span>框架关联记录和网管。缺边界时评估抽样 Event，跨卡时间需误差界</span></div>
+<div><b>④ 更新</b><span>分片大小、实际更新责任、结束时间、跳步</span><span>优化器已有统计和日志。按同角色对照，不能跨分工直接排名</span></div></div>
+<p class="note">这是逻辑依赖图。多层可以预取、重算或重叠通信。聚合粒度、跨域归约算法、是否采用按责任人更新，以客户实际配置和事件为准。</p>
+</details><div class="eyebrow">04　客户采集清单　/　沿一次更新逐段核对</div>
+</section>
+
+<div class="wide"><b>作业全局　｜　确认每次成功更新用了多久</b><br>日志区间耗时、成功更新数、有效 tokens、最后进度、训练阶段<br><i>已有</i>训练日志 / MindFormers 回调输出　<i class="dev">补点</i>缺字段时按原打印周期补主机计数</div>
+<div class="arrow">↓</div>
+<div class="wide"><b>把所有记录对齐到同一次工作</b>　作业 → 启动轮次 → 更新号 → 微批 → 通信组 → 操作序号 → 桶或分块 → Rank<br>确认梯度累积、下沉区间和跳步。只有区间均值时保留区间，不能还原单个 Step。</div>
+<div class="arrow">↓</div>
+<div class="labels"><div>训练走到哪里</div><div>请提供哪些数据</div><div>从哪里取 · 缺了怎么补</div></div>
+<div class="row"><div>01　取数与搬运<span>训练是否在等数据？</span></div><div>取数请求与返回、输入可用时刻、有效序列长度和 tokens</div><div><p><i>已有</i>数据加载日志、装箱统计</p><p><i class="cfg">配置</i>TaskD DataLoader　<i class="dev">补点</i>取数调用前后计时，仅代表主机阻塞</p></div></div>
+<div class="row"><div>02　前向与路由<span>各 Rank 的工作量相当吗？</span></div><div>微批、流水段、前向边界；如有专家路由，取每 Rank 实际分配量和分块数</div><div><p><i>已有</i>并行配置、路由与负载摘要</p><p><i class="dev">补点</i>复用主机已有计数；设备边界用 MindSpore Event，不逐步回读张量</p></div></div>
+<div class="row"><div>03　反向与重算<span>谁先完成本地工作？</span></div><div>重算范围、梯度桶编号、可比起点 E0、桶内最后一份梯度写完 E1</div><div><p><i>已有</i>框架已有生产流事件</p><p><i class="dev">补点</i>在真实生产流记录 Event。多流写入需找到已有汇合点</p></div></div>
+<div class="focus">
+<div class="row"><div>04　通信与计算重叠<span>哪些等待拖慢了后续？</span></div><div>组成员、通信类型、序号、起止、上游依赖；消费者需要结果 E2、解除等待 E3</div><div><p><i>已有</i>TaskD / msMonitor / msPTI 已有通信摘要，核实时间含义</p><p><i class="dev">补点</i>在消费者流原有等待前后记录 Event，保留关联操作 ID</p></div></div>
+<div class="tracks" role="img" aria-label="示例中梯度就绪后通信与剩余计算并行，消费者只被最后一段阻塞">
+<b>计算流</b><div class="teal" style="grid-column:2/6">E0 → 计算 → E1</div><div class="teal" style="grid-column:6/10">继续算下一桶</div><div class="gold" style="grid-column:10/12">E2 等待</div><div class="teal" style="grid-column:12/14">E3 使用</div>
+<b>通信流</b><div class="blue" style="grid-column:6/12">输入就绪后发起归约 → 结果可用</div>
+</div><p class="note">示意时间向右。蓝色与计算重叠的部分不重复计时。仅当 E2 到 E3 之间只有该依赖时，黄色才近似实际阻塞。</p>
+</div>
+<div class="row"><div>05　更新参数<span>梯度齐了还慢吗？</span></div><div>最后依赖释放、更新起止、分片责任、溢出、是否成功更新</div><div><p><i>已有</i>优化器状态和训练回调</p><p><i class="dev">补点</i>选定更新段记录设备事件；若只见主机提交，明确标注</p></div></div>
+<div class="row"><div>06　按需保存<span>是否只在保存步慢？</span></div><div>保存标记、调用区间、后台完成及训练实际阻塞、存储写延迟</div><div><p><i>已有</i>Checkpoint 日志、存储监控</p><p><i class="cfg">配置</i>TaskD SaveCheckpoint。异步写入需另查后台完成记录</p></div></div>
+<p class="note">微批会重复，通信可穿插前向和反向，保存仅部分更新发生。以上是观察位置，实际顺序以客户并行策略为准。</p>
+<div class="wide"><b>贯穿全程的三条证据线　｜　与上面每一段按时间和身份关联</b></div>
+<div class="arrow">↙　　　↓　　　↘</div>
+<div class="trip"><div><b>训练拓扑 · 谁和谁比较</b><p>DP / TP / PP / EP 实际成员、角色与版本</p><i>已有</i>启动与建组记录<br><i class="dev">补点</i>建组或重建时导出一次</div>
+<div><b>物理拓扑 · 当时在哪台机器</b><p>Rank → Pod UID → 主机 → 物理 NPU → 端口与对端</p><i>已有</i>调度、设备插件和网管，按绑定变化保留历史</div>
+<div><b>设施对照 · 是否为共享异常</b><p>卡健康与频率、CPU 限流、存储延迟、HCCS / RoCE 错误和拥塞</p><i>已有</i>设备、主机 Exporter 和网管，沿用原周期</div></div>
+<div class="arrow">↘　　　↓　　　↙</div>
+<div class="end">诊断引擎　｜　检查成员与时钟 → 对比同工作量基线 → 沿依赖回溯 → 对照设备告警<br>仅有日志可确认慢窗口　·　缺上游依赖只列迟到候选　·　绑定和独立证据齐全后提交人工复核</div>
+<footer><p><b>客户首轮只需提供已有样本。</b> 请保留时间单位、时钟域、丢样情况和一组完整成员。不同卡的事件时间不能直接相减。工具名称表示候选来源，需核实实际版本与输出。TaskD 未接入时可能需要改启动入口。仅在实际使用 HyperParallel 且没有可用钩子时评估框架改动。</p>
+<p><b>图中各点按需选取。</b> 新增点默认关闭。隔离测试可先每 20 次更新同组选 1 次、1 微批、1 桶，每命中 Rank 最多 4 个事件。异步读有界缓存，满则丢样。验证吞吐、P99、内存、输出量与丢样后再启用。超预算退回已有信号。禁止强制同步、额外集合通信、阻塞写盘和全量跟踪。</p>
+<a href="Xing4.1-A3-Step-Trace%E5%85%A8%E6%99%AF%E5%9B%BE.html">查看完整阶段与能力矩阵</a>　<a href="Xing4.1-%E8%AF%8A%E6%96%AD%E4%BD%93%E7%B3%BB%E5%85%A8%E6%99%AF%E4%B8%8E%E9%AA%8C%E8%AF%81.html">查看跨组传播示例</a></footer>
+</main><script>const byId=id=>document.getElementById(id);
+const ranks=[...document.querySelectorAll('[data-r]')];
+const modes=[...document.querySelectorAll('[data-mode]')];
+const names=group=>group.map(n=>'R'+n).join('、');
+const sub='₀₁₂₃';
+function layout(mode,n){
+ const row=n<4?[0,1,2,3]:[4,5,6,7], col=[n%4,n%4+4];
+ const pair=[n&~1,(n&~1)+1], parity=[n%2,n%2+2,n%2+4,n%2+6];
+ if(mode==='hs')return {
+  axis:'横向 · 超节点内不同分片　｜　纵向 · 跨超节点的相同分片',
+  label:i=>'权重 W'+sub[i%4],a:row,b:col,
+  first:'分片组 · 聚合权重与归约梯度',second:'复制组 · 同步对应梯度分片',
+  tip:'两组交于 R'+n+'。查组内 ReduceScatter 时看绿色伙伴，查跨域梯度归约时看橙色伙伴。两组都属于 HSDP。'};
+ if(mode==='tp')return {
+  axis:'每两个相邻 Rank 算一个样本组 · 4 路数据并行 × 2 路张量并行',
+  label:i=>'批'+(1+Math.floor(i/2))+' · W'+sub[i%2],a:pair,b:parity,
+  first:'TP 组 · 同一批数据，各算半个矩阵',second:'DP 组 · 不同批数据，同一矩阵分块',
+  tip:'R'+n+' 在层内与 TP 伙伴协作，反向后与 DP 伙伴同步对应梯度。分别看层内通信和梯度同步，不能把两者混成一个耗时。'};
+ if(mode==='ep')return {
+  axis:'每行一份专家集合 · 每个 Rank 持有一组专家，另一行复制相同分工',
+  label:i=>'专家组 '+'αβγδ'[i%4],a:row,b:col,
+  first:'EP 组 · 按路由分发和回收 token',second:'专家副本组 · 同一组专家的梯度同步',
+  tip:'先查分发与回收的数据量、实际收到的 token 数，再比同类专家计算。专家繁忙可能来自路由倾斜。非专家参数应另查其分组。'};
+ return {
+  axis:'假设按层切成两段 · A 运行前段，B 运行后段，纵向传激活与梯度',
+  label:i=>(i<4?'前段':'后段')+' · 批'+(1+i%4),a:row,b:col,
+  first:'同段 DP 组 · 比较相同层段',second:'PP 相邻段 · 交接同一微批',
+  tip:'按微批核对发送与接收，前后段算量可能不同。公开 Xing4.1 方案用混合分片替代 PP，此处仅解释 PP 的含义。'};
+}
+let current='hs',selected=1;
+function render(){
+ const g=layout(current,selected);
+ byId('axis').textContent=g.axis;
+ byId('pick').textContent='R'+selected+' 同时属于下面两组';
+ byId('one').textContent=g.first+'　｜　'+names(g.a);
+ byId('two').textContent=g.second+'　｜　'+names(g.b);
+ byId('collect').textContent=g.tip;
+ modes.forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===current));
+ ranks.forEach((b,i)=>{
+  b.querySelector('small').textContent=g.label(i);
+  b.className=i===selected?'':g.a.includes(i)?'local':g.b.includes(i)?'remote':'';
+  b.setAttribute('aria-pressed',i===selected);
+ });
+ document.querySelectorAll('.bridge').forEach((b,i)=>{
+  b.textContent=current==='tp'?'': '↕';
+  b.classList.toggle('on',current!=='tp'&&i===selected%4);
+ });
+}
+ranks.forEach(b=>b.onclick=()=>{selected=Number(b.dataset.r);render()});
+modes.forEach(b=>b.onclick=()=>{current=b.dataset.mode;render()});
+render();
+const traceInfo={
+ io:'输入与搬运｜核对取数阻塞、有效 tokens 和输入可用时刻。优先看训练日志、已有 TaskD DataLoader。主机返回不等于搬运完成。',
+ fw:'前向｜成员 a 和 b 分别处理自己的数据。查微批、序列长度、DSA 分块与专家负载。复用装箱和路由统计，不能默认两卡算量相等。',
+ loss:'损失｜从已有训练回调查损失计算边界、掩码与有效 tokens。缺设备边界时保留主机阶段，不回读张量。',
+ bw:'反向｜同角色对照重算范围和梯度最后写完时刻。优先复用生产流事件，缺失时在测试作业评估 MindSpore Event。',
+ ag:'AllGather｜A 内 Sₐ、B 内 Sᵦ 各自聚合权重。对照参数 ID、字节数、可用时刻与使用时刻。优先查已有通信摘要及消费流事件。',
+ rs:'ReduceScatter｜在同一超节点内比较同一参数各成员的梯度就绪和分片产出。已有通信时间缺少输入边界时，不能按耗时选故障卡。',
+ ar:'融合 AllReduce｜复制组 G 的所有成员同步对应分片。查融合批次、各域 RS 完成和 AR 结束。复用组表、已有 msPTI 或 msMonitor 摘要及依赖记录。',
+ wait:'暴露等待｜示例中 970 ms 开始需要结果，1080 ms 解除阻塞。复用消费流已有等待前后事件；缺失时按组抽样验证 E2、E3。等待长无法证明本机慢。',
+ update:'更新｜检查优化器分片分工、跳步、更新完成和成功计数。优先取已有优化器统计及回调日志，按相同责任比较。',
+ save:'按需保存｜复用 Checkpoint 日志、已有 TaskD SaveCheckpoint 与存储延迟。区分异步写入和下一步实际阻塞。'
+};
+const bars=[...document.querySelectorAll('.tracebox .bar')];
+const tip=byId('readout'),initial=tip.textContent;
+function highlight(k){
+ bars.forEach(el=>{el.classList.toggle('dim',!!k&&el.dataset.key!==k);el.setAttribute('aria-pressed',el.dataset.key===k)});
+ tip.textContent=traceInfo[k]||initial;
+}
+bars.forEach(el=>{
+ el.onclick=()=>highlight(el.dataset.key);
+ el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();el.onclick()}};
+});
+byId('resetTrace').onclick=()=>highlight('');
+</script></body></html>

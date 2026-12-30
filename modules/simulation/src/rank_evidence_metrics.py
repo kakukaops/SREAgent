@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 import sqlite3
 
-PREFIX = "sre_sim_rank_evidence_"
+from modules.observability.src.metric_names import RANK_EVIDENCE_PREFIX as PREFIX
 RECENT = 10
 
 
@@ -59,6 +59,8 @@ def points(plot, report):
         "no_localized_regression": "未发现达到筛查条件的局部拖尾。可结合等待或组级证据继续排查。",
         "insufficient_coverage": "可比样本不足，暂不能确认或排除局部拖尾。",
     }.get(screening["status"], status)
+    if screening["status"] == "candidates" and screening["comparable_ranks"] < screening["expected_ranks"]:
+        conclusion = "可比成员中发现反复拖尾的 rank。仍有成员缺证，整体范围未闭合。"
     incident_steps = screening.get("incident_steps") or plot["steps"]
     yield "conclusion", {
         "conclusion": conclusion,

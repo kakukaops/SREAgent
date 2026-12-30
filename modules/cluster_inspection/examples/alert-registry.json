@@ -1,0 +1,457 @@
+{
+  "namespace": "training",
+  "plans": [
+    {
+      "users": [
+        "operator"
+      ],
+      "plan": {
+        "inspection_id": "workload-demo",
+        "cluster_id": "lab-a3",
+        "source": "synthetic",
+        "start_ms": 1767225600000,
+        "end_ms": 1767225900000,
+        "groups": [
+          {
+            "inventory": [
+              {
+                "node_uid": "node-a",
+                "vdie_id": "0"
+              },
+              {
+                "node_uid": "node-a",
+                "vdie_id": "1"
+              },
+              {
+                "node_uid": "node-b",
+                "vdie_id": "0"
+              },
+              {
+                "node_uid": "node-b",
+                "vdie_id": "1"
+              }
+            ],
+            "metrics": [
+              "npu_chip_info_health_status",
+              "npu_chip_info_network_status"
+            ]
+          },
+          {
+            "inventory": [
+              {
+                "switch_uid": "sw-1",
+                "port": "p1"
+              },
+              {
+                "switch_uid": "sw-1",
+                "port": "p2"
+              },
+              {
+                "switch_uid": "sw-1",
+                "port": "p3"
+              },
+              {
+                "switch_uid": "sw-1",
+                "port": "p4"
+              }
+            ],
+            "metrics": [
+              "sre_a3_switch_interface_rx_discards_total"
+            ]
+          }
+        ],
+        "max_gap_ms": 60000,
+        "network_inventory": {
+          "cluster_id": "lab-a3",
+          "source": "synthetic",
+          "revision": "inventory-01",
+          "bindings": [
+            {
+              "node_uid": "node-a",
+              "exporter_vdie_id": "0",
+              "physical_npu": "node-a-card-0",
+              "switch": "leaf-1",
+              "switch_uid": "sw-1",
+              "port": "p1",
+              "physical_links": [
+                {
+                  "source": "synthetic",
+                  "source_ref": "inventory-01",
+                  "valid_from": "2026-01-01T00:00:00Z",
+                  "valid_to": "2026-01-01T00:06:00Z",
+                  "segment": "roce_access",
+                  "left": {
+                    "device": "node-a-card-0",
+                    "port": "nic0",
+                    "node_uid": "node-a"
+                  },
+                  "right": {
+                    "device": "leaf-1",
+                    "device_uid": "sw-1",
+                    "port": "p1"
+                  },
+                  "link_id": "node-a-card-0:nic0|leaf-1:p1"
+                }
+              ]
+            },
+            {
+              "node_uid": "node-a",
+              "exporter_vdie_id": "1",
+              "physical_npu": "node-a-card-1",
+              "switch": "leaf-1",
+              "switch_uid": "sw-1",
+              "port": "p2",
+              "physical_links": [
+                {
+                  "source": "synthetic",
+                  "source_ref": "inventory-01",
+                  "valid_from": "2026-01-01T00:00:00Z",
+                  "valid_to": "2026-01-01T00:06:00Z",
+                  "segment": "roce_access",
+                  "left": {
+                    "device": "node-a-card-1",
+                    "port": "nic0",
+                    "node_uid": "node-a"
+                  },
+                  "right": {
+                    "device": "leaf-1",
+                    "device_uid": "sw-1",
+                    "port": "p2"
+                  },
+                  "link_id": "node-a-card-1:nic0|leaf-1:p2"
+                }
+              ]
+            },
+            {
+              "node_uid": "node-b",
+              "exporter_vdie_id": "0",
+              "physical_npu": "node-b-card-0",
+              "switch": "leaf-1",
+              "switch_uid": "sw-1",
+              "port": "p3",
+              "physical_links": [
+                {
+                  "source": "synthetic",
+                  "source_ref": "inventory-01",
+                  "valid_from": "2026-01-01T00:00:00Z",
+                  "valid_to": "2026-01-01T00:06:00Z",
+                  "segment": "roce_access",
+                  "left": {
+                    "device": "node-b-card-0",
+                    "port": "nic0",
+                    "node_uid": "node-b"
+                  },
+                  "right": {
+                    "device": "leaf-1",
+                    "device_uid": "sw-1",
+                    "port": "p3"
+                  },
+                  "link_id": "node-b-card-0:nic0|leaf-1:p3"
+                }
+              ]
+            },
+            {
+              "node_uid": "node-b",
+              "exporter_vdie_id": "1",
+              "physical_npu": "node-b-card-1",
+              "switch": "leaf-1",
+              "switch_uid": "sw-1",
+              "port": "p4",
+              "physical_links": [
+                {
+                  "source": "synthetic",
+                  "source_ref": "inventory-01",
+                  "valid_from": "2026-01-01T00:00:00Z",
+                  "valid_to": "2026-01-01T00:06:00Z",
+                  "segment": "roce_access",
+                  "left": {
+                    "device": "node-b-card-1",
+                    "port": "nic0",
+                    "node_uid": "node-b"
+                  },
+                  "right": {
+                    "device": "leaf-1",
+                    "device_uid": "sw-1",
+                    "port": "p4"
+                  },
+                  "link_id": "node-b-card-1:nic0|leaf-1:p4"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "snapshot": {
+        "start_ms": 1767225600000,
+        "end_ms": 1767225900000,
+        "source": "synthetic",
+        "cluster_id": "lab-a3",
+        "revision": "inventory-01",
+        "capabilities": {
+          "die": [
+            "npu_chip_info_health_status",
+            "npu_chip_info_network_status"
+          ],
+          "port": [
+            "sre_a3_switch_interface_rx_discards_total"
+          ]
+        },
+        "assets": [
+          {
+            "profile": "die",
+            "labels": {
+              "node_uid": "node-a",
+              "vdie_id": "0"
+            }
+          },
+          {
+            "profile": "die",
+            "labels": {
+              "node_uid": "node-a",
+              "vdie_id": "1"
+            }
+          },
+          {
+            "profile": "die",
+            "labels": {
+              "node_uid": "node-b",
+              "vdie_id": "0"
+            }
+          },
+          {
+            "profile": "die",
+            "labels": {
+              "node_uid": "node-b",
+              "vdie_id": "1"
+            }
+          },
+          {
+            "profile": "port",
+            "labels": {
+              "switch_uid": "sw-1",
+              "port": "p1"
+            }
+          },
+          {
+            "profile": "port",
+            "labels": {
+              "switch_uid": "sw-1",
+              "port": "p2"
+            }
+          },
+          {
+            "profile": "port",
+            "labels": {
+              "switch_uid": "sw-1",
+              "port": "p3"
+            }
+          },
+          {
+            "profile": "port",
+            "labels": {
+              "switch_uid": "sw-1",
+              "port": "p4"
+            }
+          }
+        ]
+      },
+      "budget": {},
+      "verified_prom": false,
+      "workload": {
+        "cluster_id": "lab-a3",
+        "source": "synthetic",
+        "namespace": "training",
+        "job_uid": "job-uid-42",
+        "run_id": "run-3",
+        "attempt_id": "try-2",
+        "revision": "alloc-12",
+        "inventory_revision": "inventory-01",
+        "world_size": 1,
+        "segments": [
+          {
+            "job_uid": "job-uid-42",
+            "run_id": "run-3",
+            "attempt_id": "try-2",
+            "start_ms": 1767225600000,
+            "end_ms": 1767225609999,
+            "source_ref": "allocation-a",
+            "members": [
+              {
+                "rank": 0,
+                "pod_uid": "pod-a",
+                "node_uid": "node-a",
+                "physical_npu": "node-a-card-0",
+                "vdie_id": "0"
+              }
+            ]
+          },
+          {
+            "job_uid": "job-uid-42",
+            "run_id": "run-3",
+            "attempt_id": "try-2",
+            "start_ms": 1767225610000,
+            "end_ms": 1767225900000,
+            "source_ref": "allocation-b",
+            "members": [
+              {
+                "rank": 0,
+                "pod_uid": "pod-b",
+                "node_uid": "node-b",
+                "physical_npu": "node-b-card-0",
+                "vdie_id": "0"
+              }
+            ]
+          }
+        ]
+      },
+      "workflow": {
+        "job_name": "train-a",
+        "datasource": "TRAINING",
+        "window_seconds": 300,
+        "max_steps": 4,
+        "token_budget": 4096,
+        "rule_id": "42",
+        "automation_user": "operator"
+      },
+      "alert_scan": {
+        "sources": [
+          {
+            "endpoint": "TRAINING",
+            "group_id": 7,
+            "datasource_id": 9,
+            "verified": false,
+            "rules": true,
+            "labels": {
+              "node_uid": "host"
+            }
+          }
+        ],
+        "page_size": 100,
+        "max_pages": 4,
+        "seconds": 5,
+        "history_seconds": 86400
+      }
+    },
+    {
+      "users": [
+        "operator"
+      ],
+      "plan": {
+        "inspection_id": "daily",
+        "cluster_id": "lab-a3",
+        "source": "synthetic",
+        "start_ms": 1767225600000,
+        "end_ms": 1767225900000,
+        "groups": [
+          {
+            "inventory": [
+              {
+                "node_uid": "node-a",
+                "vdie_id": "0"
+              },
+              {
+                "node_uid": "node-b",
+                "vdie_id": "0"
+              }
+            ],
+            "metrics": [
+              "npu_chip_info_health_status",
+              "npu_chip_info_network_status"
+            ]
+          }
+        ]
+      },
+      "verified_prom": false,
+      "budget": {},
+      "site_mapping": {
+        "revision": "demo-v1",
+        "labels": {
+          "cluster_id": "cluster",
+          "node_uid": "host_uid",
+          "vdie_id": "die",
+          "source": "origin"
+        },
+        "metrics": {
+          "npu_chip_info_health_status": {
+            "name": "site_chip_fault",
+            "healthy": 0
+          },
+          "npu_chip_info_network_status": {
+            "name": "site_network_ok",
+            "healthy": 1
+          }
+        },
+        "logs": {
+          "index": "demo-device-events",
+          "keyword_suffix": "",
+          "fields": {
+            "cluster_id": "cluster",
+            "node_uid": "host_uid",
+            "source": "origin",
+            "kind": "event_kind",
+            "@timestamp": "event_time",
+            "namespace": "ns",
+            "component": "module"
+          }
+        }
+      },
+      "snapshot": {
+        "revision": "inventory-01",
+        "cluster_id": "lab-a3",
+        "source": "synthetic",
+        "start_ms": 1767225600000,
+        "end_ms": 1767225900000,
+        "capabilities": {
+          "die": [
+            "npu_chip_info_health_status",
+            "npu_chip_info_network_status"
+          ]
+        },
+        "assets": [
+          {
+            "profile": "die",
+            "labels": {
+              "node_uid": "node-a",
+              "vdie_id": "0"
+            }
+          },
+          {
+            "profile": "die",
+            "labels": {
+              "node_uid": "node-b",
+              "vdie_id": "0"
+            }
+          }
+        ]
+      },
+      "workflow": {
+        "datasource": "TRAINING",
+        "window_seconds": 300,
+        "max_steps": 4,
+        "token_budget": 4096,
+        "interval_seconds": 300,
+        "automation_user": "operator",
+        "valid_from_ms": 1767225600000,
+        "valid_to_ms": 1767311999999
+      },
+      "alert_scan": {
+        "sources": [
+          {
+            "endpoint": "TRAINING",
+            "group_id": 7,
+            "datasource_id": 9,
+            "verified": false,
+            "rules": true,
+            "labels": {
+              "node_uid": "host"
+            }
+          }
+        ],
+        "page_size": 100,
+        "max_pages": 4,
+        "seconds": 5,
+        "history_seconds": 86400
+      }
+    }
+  ]
+}

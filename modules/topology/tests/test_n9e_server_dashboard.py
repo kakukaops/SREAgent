@@ -1,6 +1,6 @@
 import unittest
 
-from modules.fault_isolation.src.fault_isolation import analyze_window
+from modules.step_trace.src.isolation.fault_isolation import analyze_window
 from modules.simulation.src.generate_training_topology import CASES, scenario, topology
 from modules.simulation.src.npu_telemetry import METRICS
 from modules.topology.src.n9e_server_dashboard import CARD_SECTIONS, CARD_METRIC, HOST_METRIC, SWITCH_METRIC, card_dashboard, definitions, status_metrics

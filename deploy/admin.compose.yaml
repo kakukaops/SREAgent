@@ -5,18 +5,30 @@ services:
     restart: unless-stopped
     entrypoint: ["python", "-m", "modules.admin.src.profile_admin"]
     environment:
+      SRE_ADMIN_INSPECTION_ROOT: ${SRE_ADMIN_INSPECTION_ROOT:-/inspection}
       SRE_ADMIN_BIND: 0.0.0.0
       SRE_ADMIN_CAPTURE_ROOT: /captures
-      SRE_ADMIN_TOKEN: ${SRE_ADMIN_TOKEN:-}
+      SRE_ADMIN_INVESTIGATION_DB: /investigation-state/tools.sqlite3
+      SRE_ADMIN_HANDOFF_ROOT: /handoff-input
+      SRE_ADMIN_HANDOFF_DB: /handoff-state/journal.sqlite3
+      SRE_ADMIN_HANDOFF_MAX_AGE_SECONDS: ${SRE_ADMIN_HANDOFF_MAX_AGE_SECONDS:-30}
+      SRE_ADMIN_RECOVERY_STEPS: ${SRE_ADMIN_RECOVERY_STEPS:-5}
+      SRE_ADMIN_RECOVERY_STEP_RATIO: ${SRE_ADMIN_RECOVERY_STEP_RATIO:-1.10}
+      SRE_ADMIN_RECOVERY_THROUGHPUT_RATIO: ${SRE_ADMIN_RECOVERY_THROUGHPUT_RATIO:-0.90}
+      SRE_ADMIN_RECOVERY_MAX_AGE_SECONDS: ${SRE_ADMIN_RECOVERY_MAX_AGE_SECONDS:-60}
+      SRE_ADMIN_RECOVERY_SLA_SECONDS: ${SRE_ADMIN_RECOVERY_SLA_SECONDS:-0}
       SRE_ADMIN_NIGHTINGALE_URL: ${SRE_ADMIN_NIGHTINGALE_URL:-http://127.0.0.1:17086/nightingale-ai}
-      SRE_TOOLS_TOKEN: ${SRE_TOOLS_TOKEN:?set SRE_TOOLS_TOKEN}
       SRE_PROFILE_ROOT: /registry
       SRE_TOOLS_NAMESPACE: ${SRE_TOOLS_NAMESPACE:?set SRE_TOOLS_NAMESPACE}
     ports:
       - "127.0.0.1:${SRE_ADMIN_HTTP_PORT:-18090}:8090"
     volumes:
+      - tools-data:/investigation-state:ro
+      - handoff-data:/handoff-state
+      - ./input/inspection:/inspection
+      - ./input/handoff:/handoff-input:ro
       - type: bind
-        source: ${SRE_ADMIN_CAPTURE_DIRECTORY:?set the mounted capture directory}
+        source: ${SRE_ADMIN_CAPTURE_DIRECTORY:-./input/captures}
         target: /captures
         read_only: true
         bind:
@@ -26,3 +38,6 @@ services:
         target: /registry
         bind:
           create_host_path: false
+volumes:
+  tools-data:
+  handoff-data:

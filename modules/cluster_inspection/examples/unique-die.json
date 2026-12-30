@@ -1,0 +1,89 @@
+{
+  "inspection_id": "fleet-001",
+  "cluster_id": "lab-a3",
+  "source": "synthetic",
+  "start_ms": 1767225600000,
+  "end_ms": 1767225900000,
+  "groups": [
+    {
+      "metrics": [
+        "npu_chip_info_health_status",
+        "npu_chip_info_network_status",
+        "npu_chip_info_temperature",
+        "npu_chip_info_power",
+        "npu_chip_info_voltage",
+        "npu_chip_info_aicore_current_freq",
+        "npu_chip_info_hbm_used_memory",
+        "npu_chip_info_hbm_total_memory"
+      ],
+      "inventory": [
+        {
+          "node_uid": "node-0000",
+          "vdie_id": "uid-00000000"
+        },
+        {
+          "node_uid": "node-0000",
+          "vdie_id": "uid-00000001"
+        },
+        {
+          "node_uid": "node-0000",
+          "vdie_id": "uid-00000002"
+        },
+        {
+          "node_uid": "node-0000",
+          "vdie_id": "uid-00000003"
+        },
+        {
+          "node_uid": "node-0000",
+          "vdie_id": "uid-00000004"
+        },
+        {
+          "node_uid": "node-0000",
+          "vdie_id": "uid-00000005"
+        },
+        {
+          "node_uid": "node-0000",
+          "vdie_id": "uid-00000006"
+        },
+        {
+          "node_uid": "node-0000",
+          "vdie_id": "uid-00000007"
+        },
+        {
+          "node_uid": "node-0001",
+          "vdie_id": "uid-00000008"
+        },
+        {
+          "node_uid": "node-0001",
+          "vdie_id": "uid-00000009"
+        },
+        {
+          "node_uid": "node-0001",
+          "vdie_id": "uid-00000010"
+        },
+        {
+          "node_uid": "node-0001",
+          "vdie_id": "uid-00000011"
+        },
+        {
+          "node_uid": "node-0001",
+          "vdie_id": "uid-00000012"
+        },
+        {
+          "node_uid": "node-0001",
+          "vdie_id": "uid-00000013"
+        },
+        {
+          "node_uid": "node-0001",
+          "vdie_id": "uid-00000014"
+        },
+        {
+          "node_uid": "node-0001",
+          "vdie_id": "uid-00000015"
+        }
+      ]
+    }
+  ],
+  "vdie_id_scope": "cluster",
+  "max_gap_ms": 60000
+}

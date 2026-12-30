@@ -5,9 +5,9 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
-from modules.fault_isolation.src.fault_isolation import analyze_window, read_fault_window
-from modules.fault_isolation.src.observed_window import LOOKBACK, build_window, fetch_device_events
-from modules.fault_isolation.src.resource_evidence import compare_resources
+from modules.step_trace.src.isolation.fault_isolation import analyze_window, read_fault_window
+from modules.step_trace.src.evidence.observed_window import LOOKBACK, build_window, fetch_device_events
+from modules.step_trace.src.evidence.resource_evidence import compare_resources
 from modules.observability.src.a3_switch_telemetry import switch_samples
 from modules.simulation.src.diagnosis_acceptance import validate_report
 from modules.simulation.src.generate_fault_telemetry import CASES, METRICS, generate
@@ -110,6 +110,17 @@ class FaultTelemetryTests(unittest.TestCase):
         self.assertEqual(counts, sorted(counts))
         self.assertGreater(counts[-1], 0)
 
+    def test_node_scope_of_simulated_incidents(self):
+        for case, expected in (("dual-npu-throttle", ["a", "b"]), ("host-contention", ["b"]),
+                               ("npu-throttle", ["b"]), ("missing-clock", []),
+                               ("network-slow", []), ("unknown-path", []), ("hccs-crc", [])):
+            with self.subTest(case=case):
+                scope = self.report(case)["diagnosis"]["node_scope"]
+                self.assertEqual(scope["review_node_uids"], [f"sim-{case}-node-{node}" for node in expected])
+                self.assertFalse(scope["eviction_authorized"])
+                if case == "host-contention":
+                    self.assertEqual(scope["nodes"][0]["ranks"], [2, 3])
+
     def test_native_exporter_joins_only_fresh_incident_device_samples(self):
         case = self.cases["npu-throttle"]
         case_dir = self.root / case["case"]
@@ -173,7 +184,7 @@ class FaultTelemetryTests(unittest.TestCase):
                 def device_events(incident, bindings):
                     unrelated = [dict(row, node_uid="wrong-node", switch_uid="wrong-switch") for row in device_rows]
                     hits = {"hits": {"hits": [{"_source": row} for row in device_rows + unrelated]}}
-                    with patch("modules.fault_isolation.src.observed_window.api", return_value=hits):
+                    with patch("modules.step_trace.src.evidence.observed_window.api", return_value=hits):
                         return fetch_device_events("http://example.invalid", "fixture", scope, incident, bindings)
 
                 lookup = lambda args: read_topology(self.root / "input/topology", "training", args)
@@ -362,6 +373,25 @@ class FaultTelemetryTests(unittest.TestCase):
             for file in ("prometheus.prom", "metric-index.ndjson", "elasticsearch.bulk.ndjson"):
                 self.assertEqual((self.root / "network-slow" / file).read_bytes(),
                                  (other / "network-slow" / file).read_bytes())
+
+    def test_observed_health_reference_uses_existing_effective_token_counts(self):
+        case = "network-slow"
+        identity = self.cases[case]["identity"]
+        scope = {key: val for key, val in identity.items() if key != "step_id"}
+        scope["source"] = "customer_observed"
+        end = datetime.fromisoformat(self.cases[case]["event_time"])
+        events = [dict(row, source=scope["source"], valid_tokens=80)
+                  for row in lines(self.root / case / "elasticsearch.bulk.ndjson")[1::2]
+                  if row["kind"] == "step" and int(row["step_id"]) <= 8]
+        durations = {row["timestamp_ms"]: row["value"] * 1000
+                     for row in lines(self.root / case / "metric-index.ndjson")
+                     if row["metric"] == "sre_sim_training_step_duration_seconds"}
+        window, _ = build_window(identity, scope, end - LOOKBACK, end, events, durations,
+                                 lambda args: {"status": "not_found"})
+        reference = analyze_window(window)["recovery_baseline"]
+        self.assertEqual(reference["first_slow_at"], next(r["@timestamp"] for r in events if r["step_id"] == "6"))
+        self.assertAlmostEqual(reference["valid_tokens_per_s"],
+                               400000 / sum(r["duration_ms"] for r in events if r["baseline"]))
 
     def test_observed_windows_match_registered_model_results(self):
         for case, manifest in self.cases.items():

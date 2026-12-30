@@ -130,6 +130,17 @@ class A3FabricTests(unittest.TestCase):
         self.assertIn("# TYPE sre_sim_a3_trend_ecn_marks_total counter", rendered)
         self.assertIn("# TYPE sre_sim_a3_trend_optical_rx_power_dbm gauge", rendered)
 
+    def test_packet_counters_integrate_traffic_and_bits_remain_binary(self):
+        seeds = trend_seeds(metric_rows(self.selected), COUNTERS)
+        packets = next(s for s in seeds if "packet_rates" in s and s["packet_rates"]["baseline"]>s["packet_rates"]["incident"])
+        bit = next(s for s in seeds if s["metric"].endswith("_alarm") and s["incident"])
+        self.assertEqual({trend_value(bit,t) for t in range(120)},{0,1})
+        delta = lambda t: trend_value(packets,t+1)-trend_value(packets,t)
+        self.assertGreater(delta(40),0)
+        self.assertGreater(delta(10),delta(40))
+        self.assertAlmostEqual(delta(110),delta(10),delta=1)
+        self.assertGreater(delta(119),0)
+
     def test_live_inventory_includes_all_leaf_ports_and_fault_changes_same_series(self):
         ports = [row for row in live_port_inventory(self.inventory) if row["device"] == "A3-02-leaf-03"]
         self.assertEqual(len(ports), 50)

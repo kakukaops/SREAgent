@@ -1,0 +1,71 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Xing4.1 ｜专家负载与计算退化</title>
+<style>
+*{box-sizing:border-box}body{font:16px/1.75 system-ui;color:#18364a;background:#f5f8f7;margin:32px auto;max-width:960px;padding:0 4%}h1,h2{line-height:1.35}h1{font-size:clamp(26px,4vw,38px);margin:10px 0}b,a,small{color:#00655c}small{font-weight:bold}section,details{padding:20px;background:white;border:1px solid #d7e3df;border-radius:12px}button{font:inherit;cursor:pointer;background:#e9eff2;color:inherit;padding:6px 12px;border:0;border-radius:8px;margin:0 5px 7px 0}button[aria-pressed=true]{background:#075952;color:white}
+.bar{display:flex;align-items:center;background:#eef3f3;border-radius:7px;overflow:hidden;height:36px;margin:2px 0 14px}.bar span{line-height:36px;text-align:center;color:white;font-weight:bold}.base{background:#375971}.load{background:#007b70}.extra{background:#aa4517}aside{border-left:4px solid #08766c;padding-left:15px}code{overflow-wrap:anywhere}pre{overflow:auto;padding:12px;border-radius:8px;color:white;background:#192f40}td,th{padding:9px;border-bottom:1px solid #cddbd8;text-align:left;vertical-align:top}table{width:100%;border-collapse:collapse}summary{cursor:pointer;font-weight:700}footer{margin:24px 0}
+</style>
+<nav aria-label="诊断文档" style="display:flex;flex-wrap:wrap;gap:6px 20px;margin-bottom:18px;font-size:15px"><a href="xing.html">六阶段诊断目录</a><a href="xing-domains.html">上一篇 · 对照物理故障域</a></nav>
+<small>昇腾 A3　/　Xing4.1　/　训练慢步诊断　06</small>
+<h1>多出来的 50 ms，有多少和工作量有关？</h1>
+<p>在合成回放中，R138 处理 128 个专家 Token 时通常用 60 ms，处理 256 个时通常用 90 ms。第 11、12 步各处理了 256 个，实际用时均为 110 ms。<b>其中 30 ms 与历史负载差相符，余下 20 ms 需要继续排查。</b></p>
+<section><div id="buttons"></div>
+<div aria-live="polite"><p id="caption"></p>
+<div>参考负载 · 128 Token</div><div class="bar" id="ref"></div>
+<div id="matched"></div><div class="bar" id="expected"></div>
+<div id="observed"></div><div class="bar" id="actual"></div>
+<aside><b id="decision"></b><p id="explain"></p></aside><code id="status"></code></div>
+</section>
+<p>以上为 1024 卡候选网格中的 12 个合成成员。图中蓝色是参考计算时间，绿色是两档健康中位数的差，橙色是同负载下额外耗时。灰色表示历史不足。所有数字均取自离线回放，耗时单位为毫秒。</p>
+<h2>如何读出多种同时发生的变化</h2>
+<table><tr><th>证据</th><th>保留的结论</th></tr>
+<tr><td>负载变化</td><td>先按 Rank、操作、专家布局和工作量匹配健康记录。同负载中位数减参考中位数，得到预计变化。直接按 Token 比例缩放会把示例中的健康时间估为 120 ms，漏掉实际偏离。</td></tr>
+<tr><td>额外计算</td><td>实际耗时减同负载健康中位数。计算和输入就绪进度均须在每个异常步达到阈值。使用较大的那个阈值，5 ms 或 6 × 1.4826 × 各自历史中位绝对偏差。上游等待增量达 5 ms 则先回查依赖。</td></tr>
+<tr><td>空间范围</td><td>把同负载偏差交给同机、异机和跨超节点对照。默认至少 2 个异常步，保留原始事件时间。物理绑定缺失时仍可保留 Rank 证据。</td></tr>
+<tr><td>设备监控</td><td>仅用相同专家 Token 数的健康步匹配设备监控。同一采样时刻去重。降频与额外耗时同时出现只支持复核，不能将 20 ms 直接归因于降频。</td></tr></table>
+<p>该拆分描述单个专家计算阶段。通信与计算可能重叠，不能把增量直接累加到全局 Step。即使专家 Token 总量相同，各专家分布、补齐和调度仍可能不同。</p>
+<h2>何时能判断路由不均</h2>
+<p>本例只有分片组，不能从 R138 的变化推断完整 EP 组的分布。只有提供外部 EP 成员表和全员本地计数后，才逐步输出峰值、峰值成员、总量及最大值与均值之比。均值为零时比值留空。它描述该组的工作量集中程度，不说明路由策略是否有错。</p>
+<h2>离线复现</h2>
+<pre>python3 -m modules.step_trace.lab.xing.xing_workload_demo modules/step_trace/fixtures/xing/config.json both &gt; case.json
+python3 -m modules.step_trace.lab.xing.xing_domains case.json &gt; review.json
+python3 -m unittest discover -s modules/step_trace/tests</pre>
+<p>在仓库根目录运行。可把 both 换为 load、residual、wait、unseen 或 no_telemetry。查看 review.json 中的 workload.domains、rank_analysis、physical_review 和 ep_distribution。顶层仍输出原有严格比较，看到 work_changed 时请分别核对两条路径。</p>
+<details><summary>现场输入与开销边界</summary>
+<p>沿用第五阶段的输入文件，config 中增加以下可选配置。省略 workload 即关闭该分析。</p>
+<pre>"workload": {"min_history":5, "reference_tokens":128}</pre>
+<p>参考 Token 数是演示选择，现场应按训练阶段调整。省略时使用每个 Rank 唯一最常见的健康负载。并列或样本不足时只报告可计算的同负载偏差。当前只支持正整数 Token 数完全匹配，不做插值或外推。</p>
+<ul><li>每个操作窗口标明 expert_tokens_scope 为 rank_local、compute_scope 为 expert。每行 expert_layout 填实际专家归属和执行布局版本。必须先确认本地实际处理量和计时边界，缺字段不做推断。</li>
+<li>复用现有路由计数及设备阶段记录。有效 Token 数、序列分桶、重算、Muon 职责和 DSA 分桶须保持可比。布局变化按版本切窗，禁止拼接不同步的依赖。</li>
+<li>同一档至少 5 个健康样本。数据缺失或工作量档次稀疏时报告不足。沿用原有采样频率，每个入选操作、成员、步一条记录，分组统计按 EP 组和步输出。没有在线事件、额外集合通信、张量回读或阻塞写盘。</li>
+<li>当前只验证了离线合成回放。新增采集默认关闭，若有需要，在测试任务上验证吞吐、尾延迟、内存、队列和输出量后再决定。</li></ul></details>
+<footer><a href="xing-domains.html">物理组对照</a>　<a href="xing-physical.html">设备复核</a>　<a href="xing-dependency.html">阻塞依赖</a></footer>
+<script>
+const data={"load":{"point":{"step":11,"expert_tokens":256,"matched_samples":5,"observed_ms":90,"reference_tokens":128,"expected_ms":90,"residual_ms":0,"threshold_ms":5,"progress_residual_ms":0,"wait_residual_ms":0,"reference_ms":60,"load_delta_ms":30,"observed_delta_ms":30,"load_shift":true,"state":"control"},"reason":"load_shift","pattern":"no_repeated_shift","physical":null},"residual":{"point":{"step":11,"expert_tokens":128,"matched_samples":5,"observed_ms":80,"reference_tokens":128,"expected_ms":60,"residual_ms":20,"threshold_ms":5,"progress_residual_ms":20,"wait_residual_ms":0,"reference_ms":60,"load_delta_ms":0,"observed_delta_ms":20,"load_shift":false,"state":"affected"},"reason":"residual","pattern":"device_pattern","physical":"repeated_association"},"both":{"point":{"step":11,"expert_tokens":256,"matched_samples":5,"observed_ms":110,"reference_tokens":128,"expected_ms":90,"residual_ms":20,"threshold_ms":5,"progress_residual_ms":20,"wait_residual_ms":0,"reference_ms":60,"load_delta_ms":30,"observed_delta_ms":50,"load_shift":true,"state":"affected"},"reason":"load_and_residual","pattern":"device_pattern","physical":"repeated_association"},"wait":{"point":{"step":11,"expert_tokens":256,"matched_samples":5,"observed_ms":90,"reference_tokens":128,"expected_ms":90,"residual_ms":0,"threshold_ms":5,"progress_residual_ms":20,"wait_residual_ms":20,"reference_ms":60,"load_delta_ms":30,"observed_delta_ms":30,"load_shift":true,"state":"upstream_wait"},"reason":"upstream_wait","pattern":"insufficient_controls","physical":null},"unseen":{"point":{"step":11,"expert_tokens":384,"matched_samples":0,"observed_ms":110,"reference_tokens":128,"state":"insufficient_history"},"reason":"insufficient_history","pattern":"insufficient_controls","physical":null},"no_telemetry":{"point":{"step":11,"expert_tokens":256,"matched_samples":5,"observed_ms":110,"reference_tokens":128,"expected_ms":90,"residual_ms":20,"threshold_ms":5,"progress_residual_ms":20,"wait_residual_ms":0,"reference_ms":60,"load_delta_ms":30,"observed_delta_ms":50,"load_shift":true,"state":"affected"},"reason":"load_and_residual","pattern":"device_pattern","physical":"phase_only"}};
+const copy={
+both:['负载与额外耗时','两种变化同时出现','计算从 60 增至 110。相同负载历史给出的预计值为 90。两次不同采样时刻的频率均从 1000 MHz 降至 700 MHz，优先复核 R138。'],
+load:['只有负载变化','符合当前负载的历史表现','计算增加 30 ms，同负载偏差为零。没有持续计算退化的证据。'],
+residual:['只有额外耗时','负载未变，计算变慢','处理量仍为 128。计算和进度均增加 20 ms，继续检查同机设备与频率。'],
+wait:['上游等待','等待不计入计算退化','同负载计算没有额外耗时。上游等待增加 20 ms，先沿明确记录的依赖回查。'],
+unseen:['未见负载','没有 384 Token 的健康历史','只能报告实际计算耗时。不能外推 256 Token 的历史，也不能据此判断设备性能。'],
+no_telemetry:['缺少监控','保留同负载偏差，原因待查','R138 比同负载健康基线多用 20 ms。没有独立监控证据支持硬件归因。']};
+const el=id=>document.getElementById(id);
+function bar(id,values){
+ const box=el(id);box.replaceChildren();
+ if(!values){box.textContent='　无可比基线';return}
+ values.forEach((v,i)=>{if(!v)return;const part=document.createElement('span');part.className=['base','load','extra'][i];part.style.width=v/1.2+'%';part.textContent=v;box.append(part)});
+}
+function show(key){
+ const {point:p,reason,pattern,physical}=data[key],known=p.expected_ms!==undefined;
+ for(const b of el('buttons').children)b.setAttribute('aria-pressed',String(b.value===key));
+ el('caption').textContent='R138 · 第 11 步， 第 12 步结果相同 · 同负载健康样本 '+p.matched_samples+' 个';
+ el('matched').textContent='同负载预期 · '+p.expert_tokens+' Token';
+ el('observed').textContent='实际计算 · '+p.observed_ms+' ms';
+ bar('ref',[60]);bar('expected',known?[p.reference_ms,p.load_delta_ms]:null);
+ bar('actual',known?[p.reference_ms,p.load_delta_ms,p.residual_ms]:null);
+ if(!known)el('actual').textContent='　实测 '+p.observed_ms+' ms，未拆分';
+ el('decision').textContent=copy[key][1];el('explain').textContent=copy[key][2];
+ el('status').textContent=[reason,pattern,physical].filter(Boolean).join(' · ');
+}
+for(const key of Object.keys(copy)){const b=document.createElement('button');b.textContent=copy[key][0];b.value=key;b.onclick=()=>show(key);el('buttons').append(b)}
+show('both');
+</script></html>

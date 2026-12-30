@@ -1,6 +1,22 @@
 # 数据模拟与回放
 
-命令在仓库根目录执行。
+[客户演示 · Docker Compose 离线部署](../../../deploy/docs/a3-demo-deploy.html)
+
+[当前千卡环境](../../topology/docs/scale.html) · [原六节点端口级故障验证](inspection-live.html#wiring)
+
+[智能巡检实时模拟操作指南](inspection-live.html) · [管理后台首页](http://127.0.0.1:18090/)
+
+巡检组使用 19090 和 19200 两个已有演示数据源，按 synthetic-a3-1024 隔离。原拓扑 29090 与 29200 保留为历史实验入口，默认暂停。
+
+命令在仓库根目录执行。模拟服务由两条路线共用，运行时依赖与诊断模块分开维护。
+
+| 验证范围 | 入口 |
+| --- | --- |
+| 设备事件、NPU 和网络信号 | `npu_telemetry.py`、`a3_fabric_telemetry.py`、`a3_fabric_exporter.py`、`observability_events.py` |
+| 训练进度和诊断窗口 | `generate_fault_telemetry.py`、`generate_blind_replay.py`、`live_rank_replay.py`、`xing_replay.py` |
+| 环境、身份和拓扑 | `environment/`、`generate_training_topology.py`、`topology_backend_replay.py` |
+| 灰障研究实验 | [专题索引](../../step_trace/docs/research/index.html) 和 [验收索引](../../step_trace/docs/validation/index.html) |
+
 
 [A3 模拟环境](a3-environment.md)负责启动 Kubernetes 取证、工具服务、夜莺和观测后端。本页介绍合成数据的生成与回放。
 
@@ -11,7 +27,7 @@
 ```bash
 python -m modules.simulation.src.generate_fault_telemetry /tmp/sre-fault-dataset --seed 42
 python -m unittest -v modules.simulation.tests.test_generate_fault_telemetry
-python -m modules.fault_isolation.src.fault_isolation /tmp/sre-fault-dataset/input/fault-windows/synthetic-a3/training/network-slow/attempt-1/8.json
+python -m modules.step_trace.src.isolation.fault_isolation /tmp/sre-fault-dataset/input/fault-windows/synthetic-a3/training/network-slow/attempt-1/8.json
 ```
 
 输出目录使用新路径。重复传入 `--case` 可生成单个或多个场景。每份输出标记 `synthetic`，包括：
@@ -60,7 +76,7 @@ python -m unittest -v modules.simulation.tests.test_generate_training_topology
 export SRE_REPLAY_DATA=/tmp/sre-topology-fixtures
 python -m modules.simulation.src.generate_training_topology "$SRE_REPLAY_DATA" --include-fixture-replay
 docker compose -p sreagent-topology-replay -f modules/simulation/topology-replay.compose.yaml up -d
-# 在配置后台 http://127.0.0.1:18090/ 中打开“A3 模拟数据”，点击“启动模拟”。
+# 在配置后台 http://127.0.0.1:18090/ 中进入“故障模拟”并打开“A3 模拟数据”，点击“启动模拟”。
 # 等待 Elasticsearch 的 /_cluster/health 可用，运行回放。
 python -m modules.simulation.src.topology_backend_replay "$SRE_REPLAY_DATA" /tmp/sre-topology-joined
 ```

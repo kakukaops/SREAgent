@@ -5,42 +5,12 @@ from pathlib import Path
 
 from modules.topology.src.presentation import devices, project, write_page
 from modules.topology.src.fabric_links import bind_chain, link_id
-from modules.fault_isolation.src.fault_isolation import analyze_window
+from modules.step_trace.src.isolation.fault_isolation import analyze_window
 from modules.common.json_file import save_json
 from modules.simulation.src.npu_telemetry import INCIDENT_VALUES, snapshot_exposition, trend_samples
 
 CASES = ("switch-fault", "lingqu-fault", "card-slow", "unknown-path", "healthy")
-SNAPSHOT = "2026-01-01T00:00:16+00:00"
-
-
-def topology():
-    pods = []
-    rank = 0
-    for pod_index in range(1, 5):
-        pod = {"id": f"A3-{pod_index:02}", "switches": []}
-        pod["lingqu_switches"] = [
-            {"id": f"{pod['id']}-lingqu-{index:02}", "path": f"lingqu/{pod['id']}/{index:02}",
-             "fabric": "灵衢", "switch_ids": []}
-            for index in range(1, 5)
-        ]
-        for switch_index in range(1, 9):
-            switch = f"{pod['id']}-leaf-{switch_index:02}"
-            lingqu = pod["lingqu_switches"][(switch_index - 1) // 2]
-            lingqu["switch_ids"].append(switch)
-            hosts = []
-            for host_index in range(1, 7):
-                host = f"{switch}-host-{host_index:02}"
-                devices = []
-                for card in range(8):
-                    devices.append({"id": f"{host}/npu-{card}", "rank": rank})
-                    rank += 1
-                hosts.append({"id": host, "devices": devices})
-            pod["switches"].append({"id": switch, "path": f"roce/{switch}", "fabric": "RoCE",
-                                    "lingqu": lingqu["id"], "hosts": hosts,
-                                    "uplinks": ["sim-spine-a", "sim-spine-b"]})
-        pods.append(pod)
-    return {"version": "synthetic-a3-four-pods-v2", "source": "synthetic", "captured_at": SNAPSHOT,
-            "spines": ["sim-spine-a", "sim-spine-b"], "pods": pods}
+from modules.topology.src.a3_wiring import SNAPSHOT, topology
 
 
 def indexed_fabric():

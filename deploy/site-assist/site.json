@@ -1,0 +1,31 @@
+{
+  "source":"synthetic","namespace":"training","cluster_id":"sample-a3","revision":"lab-v1",
+  "plan_id":"site","users":["sre-pilot"],"nightingale":{"prom":7,"es":9},
+  "inspect_metrics":["site_chip_fault","site_network_ok","node_load1"],
+  "raw_index":"training-raw","discovery_selector":{"cluster":"sample-a3"},
+  "start_ms":1767225600000,"end_ms":1767225900000,"max_gap_ms":30000,
+  "binding":{"from_ms":1767225600000,"until_ms":1767225900001},
+  "node_key":"ip","instance_suffix":":9100",
+  "stages":{"pilot":["worker-01"],"rack":["worker-01","worker-02"],"all":["*"]},
+  "node_profile":"host",
+  "profiles":{"host":["node_load1","node_memory_MemAvailable_bytes"],"die":["npu_chip_info_health_status","npu_chip_info_network_status"],"disk":["node_disk_read_time_seconds_total","node_disk_reads_completed_total"]},
+  "labels":{"cluster_id":"cluster","node_uid":"instance","source":"origin","vdie_id":"die","device":"device"},
+  "metrics":{
+    "npu_chip_info_health_status":{"name":"site_chip_fault","healthy":0},
+    "npu_chip_info_network_status":{"name":"site_network_ok","healthy":1},
+    "node_load1":{"name":"node_load1"},
+    "node_disk_read_time_seconds_total":{"name":"site_disk_read_ms","scale":0.001},
+    "node_disk_reads_completed_total":{"name":"node_disk_reads_completed_total"}
+  },
+  "verified_prom":false,
+  "budget":{"prom_requests":16,"es_requests":8,"size":32,"seconds":30},
+  "logs":{"index":"site-events","keyword_suffix":"","fields":{"cluster_id":"cluster_id","node_uid":"node_uid","source":"source","namespace":"namespace","@timestamp":"@timestamp","kind":"kind"}},
+  "node_logs":[{"name":"kernel","index":"site-events","verified":false,
+    "cohort":{"role":"worker","stage":"train","load":"batch-64","sampling":"full"},
+    "rules":[{"id":"oom","mode":"signal","match":{"template":"oom-kill","action":"raise"}}]}],
+  "normalize":{
+    "verified_stream":false,
+    "fields":{"@timestamp":"@timestamp","host":"host.name","kind":"type","message":"message","action":"event.action","origin_id":"event.id","expected":"maintenance","pod_uid":"kubernetes.pod.uid","pod":"kubernetes.pod.name","namespace":"kubernetes.namespace","source":"origin","cluster_id":"cluster","log_source":"stream","role":"role","stage":"stage","load":"load","sampling":"sampling","code":"code","component":"component","code_family":"code_family","product_version":"product_version","template":"template"},
+    "phrases":{"Out of memory: Killed process":"oom-kill"}
+  }
+}

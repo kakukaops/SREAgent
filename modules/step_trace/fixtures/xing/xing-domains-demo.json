@@ -1,0 +1,254 @@
+{
+  "version": "synthetic-xing-table7-hsdp-example-v1",
+  "paths": [
+    {
+      "step": 6,
+      "path": [
+        {
+          "window": "shard-10",
+          "rank": 138,
+          "axis": "shard",
+          "group": "10",
+          "source": "candidate",
+          "progress_delta_ms": 20,
+          "wait_delta_ms": 0,
+          "review": [
+            "compute_ms"
+          ]
+        }
+      ],
+      "stop": "phase_candidate"
+    },
+    {
+      "step": 7,
+      "path": [
+        {
+          "window": "shard-10",
+          "rank": 138,
+          "axis": "shard",
+          "group": "10",
+          "source": "candidate",
+          "progress_delta_ms": 20,
+          "wait_delta_ms": 0,
+          "review": [
+            "compute_ms"
+          ]
+        }
+      ],
+      "stop": "phase_candidate"
+    }
+  ],
+  "skipped": [],
+  "groups": [
+    {
+      "axis": "shard",
+      "scope": {
+        "cluster_id": "demo",
+        "namespace": "train",
+        "run_id": "xing",
+        "attempt_id": "a1",
+        "group_id": "10",
+        "generation": 1,
+        "role": "shard",
+        "operation": "AllGather",
+        "config": "fixture",
+        "microbatch": 2,
+        "layer": 9,
+        "bucket": 3,
+        "op_seq": 1,
+        "dtype": "bf16",
+        "message_bytes": 4096,
+        "anchor": "device_step_begin"
+      },
+      "source": "candidate",
+      "compared_groups": 6,
+      "peaks_ms": {
+        "6": 20,
+        "7": 20
+      },
+      "limits_ms": {
+        "6": 5,
+        "7": 5
+      }
+    }
+  ],
+  "common_shift": [],
+  "physical_review": [
+    {
+      "window": "shard-10",
+      "rank": 138,
+      "phase": "compute_ms",
+      "steps": [
+        6,
+        7
+      ],
+      "topology": "shard",
+      "source": "candidate",
+      "status": "repeated_association",
+      "signals": [
+        {
+          "metric": "npu_clock_hertz",
+          "phase": "compute",
+          "asset": {
+            "node": "demo-17",
+            "device": "demo-npu138"
+          },
+          "sample_time_ms": 1700000006000,
+          "incident_value": 700000000,
+          "healthy_median": 1000000000,
+          "healthy_samples": 5,
+          "measurement": "gauge",
+          "relation": "supports",
+          "source_metric": "npu_chip_info_aicore_current_freq",
+          "sample_age_ms": 0,
+          "step": 6,
+          "phase_match": true
+        },
+        {
+          "metric": "npu_clock_hertz",
+          "phase": "compute",
+          "asset": {
+            "node": "demo-17",
+            "device": "demo-npu138"
+          },
+          "sample_time_ms": 1700000007000,
+          "incident_value": 700000000,
+          "healthy_median": 1000000000,
+          "healthy_samples": 5,
+          "measurement": "gauge",
+          "relation": "supports",
+          "source_metric": "npu_chip_info_aicore_current_freq",
+          "sample_age_ms": 0,
+          "step": 7,
+          "phase_match": true
+        }
+      ],
+      "binding": {
+        "node": "demo-17",
+        "node_uid": "demo-host17",
+        "physical_npu": "demo-npu138"
+      },
+      "independent_samples": {
+        "npu_clock_hertz": 2
+      }
+    }
+  ],
+  "domain_policy": {
+    "min_devices": 2,
+    "min_hosts": 2,
+    "min_superpods": 2,
+    "min_steps": 2
+  },
+  "domains": [
+    {
+      "axis": "shard",
+      "source": "candidate",
+      "phase": "compute_ms",
+      "scope": {
+        "cluster_id": "demo",
+        "namespace": "train",
+        "run_id": "xing",
+        "attempt_id": "a1",
+        "generation": 1,
+        "role": "shard",
+        "operation": "AllGather",
+        "config": "fixture",
+        "microbatch": 2,
+        "layer": 9,
+        "bucket": 3,
+        "op_seq": 1,
+        "dtype": "bf16",
+        "message_bytes": 4096,
+        "anchor": "device_step_begin"
+      },
+      "incident_steps": [
+        6,
+        7
+      ],
+      "pattern": "device_pattern",
+      "hosts": [
+        {
+          "node_uid": "demo-host1",
+          "superpod": "demo-pod0",
+          "devices": 2,
+          "control_ranks": [
+            10,
+            11
+          ],
+          "logical_groups": 2,
+          "affected": 0
+        },
+        {
+          "node_uid": "demo-host17",
+          "superpod": "demo-pod0",
+          "devices": 2,
+          "control_ranks": [
+            139
+          ],
+          "logical_groups": 2,
+          "affected": 1
+        },
+        {
+          "node_uid": "demo-host33",
+          "superpod": "demo-pod1",
+          "devices": 2,
+          "control_ranks": [
+            266,
+            267
+          ],
+          "logical_groups": 2,
+          "affected": 0
+        },
+        {
+          "node_uid": "demo-host49",
+          "superpod": "demo-pod1",
+          "devices": 2,
+          "control_ranks": [
+            394,
+            395
+          ],
+          "logical_groups": 2,
+          "affected": 0
+        },
+        {
+          "node_uid": "demo-host65",
+          "superpod": "demo-pod2",
+          "devices": 2,
+          "control_ranks": [
+            522,
+            523
+          ],
+          "logical_groups": 2,
+          "affected": 0
+        },
+        {
+          "node_uid": "demo-host81",
+          "superpod": "demo-pod2",
+          "devices": 2,
+          "control_ranks": [
+            650,
+            651
+          ],
+          "logical_groups": 2,
+          "affected": 0
+        }
+      ],
+      "world_size": 1024,
+      "sampled": 12,
+      "comparable": 12,
+      "affected": [
+        {
+          "rank": 138,
+          "node_uid": "demo-host17",
+          "physical_npu": "demo-npu138",
+          "group": "10",
+          "phase_delta_ms": [
+            20,
+            20
+          ]
+        }
+      ],
+      "excluded": {}
+    }
+  ]
+}

@@ -23,7 +23,7 @@ python -m modules.profiling.src.import_training_profile \
 传入与登记一致的五个身份字段。导入时可重复传入 `--expected-rank`，让摘要报告实采、缺失和名单外的 rank。工具直接返回原始 SQLite 表提取的摘要与文件引用。
 摘要包含各 rank 的 Step 窗口、设备、阶段汇总、首个通信操作和按 Step 窗口分组的操作数、等待样本数及累计时间。总时长可能包含重叠；传输时长依现场工具的字段口径另行取证。
 报告应区分观测到的时间差与因果判断，并说明通信组覆盖和时钟对齐情况。
-[慢 Step Skill](../../assistant/src/skills/training-slow-step/SKILL.md) 也可直接接收离线样例身份，先做逐 rank 摘要对照，再按需进入专项分析。
+[慢 Step Skill](../../step_trace/skills/training-slow-step/SKILL.md) 也可直接接收离线样例身份，先做逐 rank 摘要对照，再按需进入专项分析。
 
 ## Profile 摘要登记规范
 
@@ -57,3 +57,5 @@ python -m modules.profiling.src.import_training_profile \
 `get_profile_analysis` 接收任务 ID，返回运行状态或结果。已查询并在返回报告中出现的 rank 计为覆盖，缺少预期 rank 时返回 `partial`，并保留报告和缺失列表。该检查用于筛查漏 rank，仍需复核逐 rank 数值和 Step。每实例同时运行一个任务。
 任务查询状态在内存中保存，服务重启后可在结果目录回查已产生的文件。部署时用独立服务身份，
 只挂载授权的制品目录、运行配置和可写的任务目录。
+
+[离线 Profile Skill](../skills/training-profile-review/SKILL.md) 仅读取已有制品。SQLite 核查工具位于 `modules/profiling/src/msprof_audit.py`。

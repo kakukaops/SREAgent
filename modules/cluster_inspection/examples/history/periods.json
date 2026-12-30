@@ -1,0 +1,40 @@
+[
+  {
+    "scope": {
+      "cluster_id": "lab-a3",
+      "source": "synthetic",
+      "namespace": "training",
+      "job_uid": "job-uid-42",
+      "run_id": "run-3",
+      "attempt_id": "try-2",
+      "inventory_revision": "inventory-01"
+    },
+    "table_uid": "table-42",
+    "table_version": "101",
+    "pod_uids": [
+      "pod-a"
+    ],
+    "start_ms": 1767225600000,
+    "end_ms": 1767225609999,
+    "source_ref": "allocation-a"
+  },
+  {
+    "scope": {
+      "cluster_id": "lab-a3",
+      "source": "synthetic",
+      "namespace": "training",
+      "job_uid": "job-uid-42",
+      "run_id": "run-3",
+      "attempt_id": "try-2",
+      "inventory_revision": "inventory-01"
+    },
+    "table_uid": "table-42",
+    "table_version": "102",
+    "pod_uids": [
+      "pod-b"
+    ],
+    "start_ms": 1767225610000,
+    "end_ms": 1767225900000,
+    "source_ref": "allocation-b"
+  }
+]

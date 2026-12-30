@@ -4,7 +4,7 @@ import unittest
 from collections import defaultdict
 from pathlib import Path
 
-from modules.fault_isolation.src.fault_isolation import analyze_window
+from modules.step_trace.src.isolation.fault_isolation import analyze_window
 from modules.simulation.src.generate_training_topology import generate, project, topology
 from modules.simulation.src.topology_backend_replay import METRIC_DIMENSIONS, attach_metrics, joined_window, scope
 

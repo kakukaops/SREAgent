@@ -1,0 +1,41 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>A3 计算、调度与取数的轻量采集核查</title>
+<style>
+body{max-width:1040px;margin:auto;padding:4%;font:17px/1.75 system-ui;color:#18354a}a{color:#006866}h2{margin-top:2em}aside,figure,pre{margin:1em 0;background:#edf7f5;padding:1em;border-left:4px solid #07857f;overflow:auto}table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:10px;border-bottom:1px solid #cad9dd;vertical-align:top}th{background:#edf3fa}code{overflow-wrap:anywhere}strong{color:#963c12}figure div{display:flex;min-width:640px;margin:12px 0}span{padding:10px;background:#215479;color:white;border-right:2px solid white}span.fetch{background:#007968}span.wait{background:#9c4718}small{display:block}
+</style>
+<nav><a href="../../../modules/step_trace/docs/xing-compute-points.html">Xing4.1 逐层取点</a>　<a href="compute-feasibility.html">NPU 计算退化核查</a>　<a href="../../../modules/step_trace/docs/xing.html">诊断目录</a>　<a href="local-phases.html">本地定界实验</a>　<a href="runtime-events.html">事件限制</a>　<a href="../../../modules/step_trace/docs/requirements.html#scope">需求 R19</a></nav>
+<h1>哪些现成的耗时能用于节点定界？</h1>
+<aside><b>已查的默认日志无法直接提供三项可信单步阶段值。</b> 先核实任务已有的逐 Rank 摘要。现有设备时间边界可核实时才接收计算段。主机优先核对调度计数和 CPU 压力。取数首先区分数据下沉模式。没有原始记录时保留未知，禁止把推算值填回 rank_phase。</aside>
+<p>依据 MindSpore 提交 dde43509、HyperParallel 1.0 公开快照、MindFormers 文档快照和 MindCluster 7.2 RC1。版本与执行模式未在客户镜像核实。链接用于溯源，本文可离线阅读。</p>
+<aside><b>Xing4.1 公开训练样例修正。</b> <a href="../../../modules/step_trace/docs/xing-compute-points.html">该样例使用 PyNative Trainer</a>，先触发开始回调，再在微批循环调用 _next_batch。下图只适用于通用 MindSpore Model 入口，不可直接套到该作业。</aside><h2>通用 MindSpore Model 回调量了哪一段</h2>
+<figure>非下沉 · 主机执行顺序
+<div><span class="fetch">取得下一批<br>含等待与转换</span><span>整理输入</span><span>Step 开始回调</span><span>调用训练网络</span><span class="wait">可选溢出检查</span><span>结束回调</span></div>
+下沉 · 图模式可能一次回调覆盖多个更新
+<div><span>开始回调</span><span class="fetch">图内 GetNext 与计算 × 多次</span><span>结束回调</span><span class="wait">回调区间均摊</span></div>
+<figcaption>框宽不代表时间。主机返回不证明设备已完成。非下沉情况下，取数变慢可能发生在 Step 回调计时之外，告警还要对照成功更新间隔和有效吞吐。</figcaption></figure>
+<p><a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/python/mindspore/train/model.py#L1253-L1272">非下沉训练循环</a>先取得 next_element，随后调用开始回调。特定溢出检查分支存在 asnumpy()，不能为采集额外触发。<a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/python/mindspore/train/model.py#L1158-L1174">下沉图模式</a>按 sink_size 推进步号。<a href="https://www.mindspore.cn/mindformers/docs/en/master/_modules/mindformers/core/callback/callback.html">MindFormers 回调源码快照</a>中可查 step_seconds 和 per_step_seconds，使用主机时间，下沉时有除以 batch_num 的分支。先核实分母、梯度累积和跳过更新，均值不展开成逐步数据。</p>
+<h2>一　设备计算</h2>
+<p><a href="https://repo.mindspore.cn/mindspore/hyper-parallel/version/202607/20260703/r1.0.0_20260703000008_14380de6b82098d1455f1ea1229e946337a0351c_newest/coverage/htmlcov/z_193f6319e181a474_param_group_py.html">HyperParallel 参数组</a>第 508、516 行分别发起 AllGather 和等待，前后还有打包、拆分与拷贝。整段包装函数可能覆盖通信依赖。只读已有同卡同流的纯计算区间，核实两端之间没有跨流等待、通信、拷贝或提交空洞。无法证明时只保留混合跨度，禁止按计算判节点。多流跨度不得直接求和。</p>
+<figure><code>Event.query() / elapsed_time() → WaitForward() → 前端 Wait → 后端 Wait → 下发 Wait → 设备接口</code>
+<figcaption><strong>不能默认将 Python 查询当作无阻塞采集。</strong> 队列有积压时调用线程可能等待。该路径与显式设备同步有区别，不能由此推断每次都发生设备同步。</figcaption></figure>
+<p>核对链路为<a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/python/mindspore/runtime/event.py#L168-L215">Python Event</a>、<a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/ccsrc/pybind_api/runtime/event_py.cc#L68-L76">绑定</a>、<a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/ccsrc/pybind_api/runtime/event_py.h#L39">计时转发</a>、<a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/ccsrc/pynative/utils/runtime/event.cc#L155-L215">C++ 查询与计时</a>和<a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/ccsrc/runtime/pipeline/pipeline.cc#L43-L48">三个队列的等待实现</a>。已创建事件的<a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/ccsrc/pynative/utils/runtime/event.cc#L31-L50">析构路径</a>也可能等待。未创建事件的 query 可直接返回真，不能据此确认采样成功。后台线程也要核实队列影响和上下文，不能将它当作已解决的路径。</p>
+<h2>二　主机调度</h2>
+<p>先复用同节点 CPU PSI、容器限流计数和已有提交线程摘要。<a href="https://docs.kernel.org/scheduler/sched-stats.html">Linux schedstat</a> 第二字段为运行队列等待累计纳秒。若现场已有对应端点快照，核实实际提交线程、线程启动代次及计数有效性，再算差值。验证环境可检查 <code>/proc/PID/task/TID/schedstat</code>。只取进程主线程会漏掉异步下发线程。阻塞 I/O、锁和等待设备都不能用此差值还原。</p>
+<p>例如同一线程窗口 40 ms，运行队列等待累计从 12 增至 17 ms，只能确认该窗口有 5 ms 调度等待。还需证明它延迟了必需的提交。周期监控跨多步时只保留窗口级旁证。禁止用回调总时长减设备耗时构造 host 阶段。</p>
+<h2>三　取数阻塞</h2>
+<table><tr><th>现有记录</th><th>实际边界</th><th>能支持的结论</th></tr>
+<tr><td>非下沉 DataLoader</td><td><a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/python/mindspore/dataset/engine/iterators.py#L344-L370">迭代器的 MSTX 范围</a>包围串行或并行转换，<a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/python/mindspore/dataset/engine/iterators.py#L511-L525">取数实现</a>还可能有格式转换和 offload。</td><td>已有记录可说明 next 调用跨度。只有确认消费线程因队列为空而等待、排除转换并关联目标更新，才接收为取数阻塞线索。</td></tr>
+<tr><td>TimeMonitor 的 data time</td><td><a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/python/mindspore/train/callback/_time_monitor.py#L77-L139">非下沉回调累计间隔后均摊，下沉读取 send_info</a>。<a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/python/mindspore/train/dataset_helper.py#L529-L538">多次取数时会扣掉首批再平均</a>。</td><td>周期趋势。不能把首批、单次长尾或图内 GetNext 阻塞从均值还原。</td></tr>
+<tr><td>下沉与流水并行</td><td><a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/python/mindspore/train/dataset_helper.py#L89-L106">图内 GetNext</a>，<a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/python/mindspore/train/dataset_helper.py#L265-L272">部分流水段没有该操作</a>。</td><td>按实际取数角色核查已有设备侧等待。无记录则未知，禁止套用非下沉模板。</td></tr>
+<tr><td>TaskD 现有制品</td><td><a href="https://www.hiascend.com/document/detail/zh/mindcluster/72rc1/clustersched/dlug/dl_resume_112.html">配置说明</a>列出联动打点类别。类别名无法保证记录带有设备时间和可对齐的更新号。</td><td>只读已有文件。默认不打开联动打点或通信算子跟踪。</td></tr></table>
+<h2>取点预算与退出条件</h2>
+<table><tr><th>候选量</th><th>来源、频率与基数</th><th>新增成本和降级</th></tr>
+<tr><td>计算</td><td>只读已有阶段记录。若缺失，隔离实验每 20 次更新选一组、一个同角色计算段，按更新号统一选样，每参与 Rank 最多一对设备标记。</td><td>已有两端则零新增。边界不纯或读取会阻塞则关闭。稀疏样本无法保障三步内重复命中。</td></tr>
+<tr><td>调度</td><td>沿用现有主机监控周期。隔离实验只选每 Rank 一个已确认提交线程，每选中窗口至多两次计数快照。</td><td>只在采集侧读取。若无法对齐、计数重置、线程更换，降为节点压力或未知。</td></tr>
+<tr><td>取数</td><td>沿用已有日志频率。隔离实验每选中更新仅一个消费队列，最多两个主机时间点，只限非下沉。</td><td>无空队列起止记录时仅报告 next 跨度。下沉模式不新增主机标记。</td></tr></table>
+<p>所有新增项默认关闭。已存在记录优先。隔离对照依次测试单项及组合，保持负载和拓扑一致，比较成功更新 P50/P99、有效吞吐、队列积压、CPU、设备内存、每节点输出字节及丢样。事件池与输出队列固定上限，满则丢弃并标明不完整。出现额外同步、训练线程阻塞写盘、额外集合通信或张量回读即停止。没有约定预算或未通过实测不进入生产。</p>
+<h2>只读校验已有摘要</h2>
+<pre>python3 -m modules.step_trace.lab.phase_check --example > /tmp/phase-example.json
+python3 -m modules.step_trace.lab.phase_check --input /tmp/phase-example.json</pre>
+<p>输入为归一化 JSON 数组，字段见示例。source_ref 指向已有证据，时钟、边界、绑定、工作量等声明由适配方核实。工具检查声明和数值一致性，不能验证声明真伪。phase_lead 仅表示阶段线索，support_only 为旁证，excluded 为不准入。它不产生异常节点名单。需要多步重复、同卡或同节点独立证据并排除传播后才进入定界。</p>
+<p><b>现场先取最小样本。</b> 先确认版本、执行模式、sink_size、梯度累积和哪一段实际取数。再核对同代次健康与慢步的原始回调日志、既有阶段记录、绑定及同期资源监控。保留原时间单位与分母。若只有均值，明确记录缺口，不为补证开启全量跟踪。</p></html>

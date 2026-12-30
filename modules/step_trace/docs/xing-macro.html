@@ -1,0 +1,27 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Xing4.1 宏观慢步筛查</title>
+<style>body{max-width:860px;margin:4% auto;padding:0 5%;font:17px/1.8 system-ui;color:#19344a}h2,b,a{color:#006b66}table{width:100%;border-collapse:collapse}th,td{text-align:left;border-bottom:1px solid #bcc;padding:8px}pre,aside{padding:16px;background:#eaf5f2;overflow:auto}strong{color:#ad421c}</style>
+<nav aria-label="诊断文档" style="display:flex;flex-wrap:wrap;gap:6px 20px;margin-bottom:18px;font-size:15px"><a href="xing.html">六阶段诊断目录</a><a href="xing-topology.html">上一篇 · 查询 Rank 拓扑</a><a href="xing-dependency.html">下一篇 · 追踪阻塞依赖</a></nav>
+<h1>Xing4.1 ｜ 从异常组筛到可疑 Rank</h1>
+<aside>1024 卡候选拓扑 · 合成回放 · 16 个组窗口<br>第 6、7 步，R10 在四个视图中均比自己的基线多用 <strong>20 ms</strong>。计算阶段也增加 20 ms，上游等待增量为零。优先复查计算阶段。多个视图可能共享同一段前序计算，不能将增量相加。</aside>
+<h2>每个视图看什么</h2>
+<table><tr><th>视图</th><th>对齐的输入边界</th><th>复核条件</th></tr>
+<tr><td>Shard</td><td>参数聚合或梯度分散归约前</td><td>同一参数或梯度桶，检查前序依赖</td></tr>
+<tr><td>Replica</td><td>对应分片梯度归约前</td><td>分片职责、消息量一致</td></tr>
+<tr><td>TP</td><td>同层同次张量通信前</td><td>分块形状和前序计算一致</td></tr>
+<tr><td>CP</td><td>同次上下文交换前</td><td>匹配序列、DSA 分块、重算</td></tr>
+<tr><td>EP</td><td>路由分发或专家结果合并前</td><td>需实际成员和专家负载。示例未启用</td></tr></table>
+<p>输入用设备步起点到操作输入就绪的本地时长。该值只能反映本地进度，不能证明全局到达顺序。通信等待长不能单独指向故障卡。</p>
+<h2>复算 R10 的分片组</h2>
+<ol><li>每个 Rank 取至少 5 个同工作量健康步的进度中位数。第 6 步 R10 用时 120 ms，基线 100 ms，偏差 +20 ms。R138 偏差为 0。</li>
+<li>逐组取最大偏差。4 个同类组分别为 20、0、0、0 ms。阈值为 max(0, 组峰值中位数) + max(5 ms, 6 × 1.4826 × 组峰值的中位绝对偏差)，本例为 5 ms。</li>
+<li>同组至少两步达到阈值，保留异常组。同一成员至少两次领先第二大偏差 5 ms，进入复查名单。并列时仅保留组。若同类组峰值中位数达到 5 ms，另记共同偏移。</li>
+<li>按同一步命中多个轴的步数、重复命中的轴数降序排列。不同操作的交集只用于排查排序。查看阶段增量，优先追查上游等待。缺上游数据时标为依赖未知。</li></ol>
+<h2>离线验收</h2>
+<pre>cfg=modules/step_trace/fixtures/xing/config.json
+python3 -m modules.step_trace.lab.xing.xing_macro "$cfg" --example > windows.json
+python3 -m modules.step_trace.lab.xing.xing_macro "$cfg" windows.json > result.json
+python3 -m unittest modules.step_trace.tests.test_xing_macro</pre>
+<p>从仓库根目录运行。windows.json 顶层 version 对应拓扑版本，windows 每项包含 axis、scope、nodes、steps。示例节点和操作均为模拟。每个窗口须来自同一作业、尝试、拓扑世代，组内成员完整。对照窗口除组号外须匹配作用域及健康和异常步编号。调用方须确认职责、操作与实际建组记录相符。</p>
+<p>先查 skipped，再看 common_shift、groups 和 candidates。模拟中专家 Token 从 128 增至 256 时排除该窗口，剩余三个对照组不足，整个视图停止比较。缺样和负载变化均不能解释为健康。所有成员一起变慢只记共同偏移。等待增加时沿前序依赖追查。</p>
+<p>配置可增加 <code>"screening":{"min_groups":4,"min_ms":5,"mad_factor":6}</code>。这是试验阈值，现场应按操作和已知健康样本校准。扩容后重新核验 <a href="xing-topology.html">分组和物理映射</a>。候选网格不支持物理故障归因。</p>
+<p>只读已有设备计时、工作量及调度记录，按已有采样周期离线处理。每个窗口的记录量随组宽和采样步数增长。没有新增生产事件、同步或通信。若各组未在同一步采样，本方法不能跨组比较，保留单组证据。未验证生产开销前不扩采。</p></html>

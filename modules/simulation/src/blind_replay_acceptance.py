@@ -9,7 +9,7 @@ from unittest.mock import patch
 from modules.assistant.src import tools as tool_module
 from modules.assistant.src.tools import Tools
 from modules.common.json_file import save_json
-from modules.fault_isolation.src import observed_window
+from modules.step_trace.src.evidence import observed_window
 from modules.simulation.src.generate_blind_replay import INDEX
 
 

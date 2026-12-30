@@ -1,0 +1,52 @@
+{
+  "namespace": "training",
+  "plans": [{
+    "users": ["sre-pilot"],
+    "nightingale": {"prom": 7, "es": 9},
+    "verified_prom": false,
+    "budget": {
+      "size": 1, "prom_workers": 1, "es_workers": 1,
+      "prom_requests": 2, "es_requests": 1, "seconds": 30
+    },
+    "plan": {
+      "inspection_id": "pilot-a3-01",
+      "cluster_id": "replace-cluster",
+      "source": "customer_observed",
+      "start_ms": 1767225600000,
+      "end_ms": 1767225900000,
+      "max_gap_ms": 60000,
+      "groups": [{
+        "inventory": [{"node_uid": "replace-node", "vdie_id": "0"}],
+        "metrics": ["npu_chip_info_health_status", "npu_chip_info_network_status"]
+      }]
+    },
+    "snapshot": {
+      "revision": "cmdb-v1",
+      "cluster_id": "replace-cluster",
+      "source": "customer_observed",
+      "start_ms": 1767225600000,
+      "end_ms": 1767225900000,
+      "capabilities": {
+        "chip": ["npu_chip_info_health_status", "npu_chip_info_network_status"]
+      },
+      "assets": [{"profile": "chip", "labels": {"node_uid": "replace-node", "vdie_id": "0"}}]
+    },
+    "site_mapping": {
+      "revision": "site-v1",
+      "labels": {"cluster_id": "cluster", "node_uid": "host_uid", "vdie_id": "die", "source": "origin"},
+      "metrics": {
+        "npu_chip_info_health_status": {"name": "site_chip_fault", "healthy": 0},
+        "npu_chip_info_network_status": {"name": "site_network_ok", "healthy": 1}
+      },
+      "logs": {
+        "index": "replace-device-events",
+        "keyword_suffix": "",
+        "fields": {
+          "cluster_id": "cluster", "source": "origin", "node_uid": "host_uid",
+          "kind": "event_kind", "@timestamp": "event_time", "namespace": "ns",
+          "component": "module"
+        }
+      }
+    }
+  }]
+}

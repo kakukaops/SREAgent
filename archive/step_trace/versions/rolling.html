@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>P0.2 慢 Step 告警滚动复判｜值班与验收</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#19374b;background:#eff5f7;font:16px/1.75 system-ui,"Noto Sans CJK SC","Microsoft YaHei",sans-serif}
+main,nav,.wrap{width:min(1050px,94%);margin:auto}header{background:#12334b;color:#fff;border-bottom:5px solid #30af9f}.wrap{padding:31px 0 22px}header small{color:#a2ebd9;font-weight:700;letter-spacing:.08em}h1,h2,h3{line-height:1.4}h1{font-size:clamp(26px,4vw,37px);margin:12px 0}header p{max-width:900px}nav{display:flex;flex-wrap:wrap;gap:8px 22px;padding:18px 0}a{color:#00665e;text-underline-offset:4px}section{padding:23px 28px;margin-bottom:20px;background:#fff;border:1px solid #d9e5eb;border-radius:14px}h2{margin:0 0 12px;font-size:23px}h2 span{color:#087368;margin-right:12px}p{margin:10px 0}figure{margin:20px 0}.wide,pre{overflow:auto}svg{min-width:730px;width:100%;display:block}svg text{font-size:16px;text-anchor:middle;fill:#18384e}figcaption,.note{font-size:14px;color:#516c7f;margin-top:8px}
+aside{padding:14px 18px;background:#fff1df;border-left:4px solid #d28a37;margin:15px 0}.result{background:#e5f6ef;border-color:#0a8876}
+table{width:100%;min-width:690px;border-collapse:collapse;font-size:15px}th,td{vertical-align:top;text-align:left;padding:11px;border-bottom:1px solid #dce7ed}th{background:#e0f1ee}td:first-child{font-weight:650;width:24%}tr:nth-child(even){background:#f6f9fb}
+pre{padding:16px;background:#15364d;color:white;border-radius:9px;font:14px/1.6 monospace;white-space:pre-wrap;overflow-wrap:anywhere}code{font-size:.92em;overflow-wrap:anywhere}li+li{margin-top:7px}
+.steps{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}button{color:#1a4056;font:inherit;font-size:15px;text-align:left;padding:12px;border:2px solid transparent;border-radius:10px;background:#edf4f8;cursor:pointer}button b{display:block;font-size:17px}button[aria-pressed=true]{border-color:#087b71;background:#daf5eb}button:hover{border-color:#67929e}
+@media(max-width:720px){section{padding:16px}h2{font-size:21px}ul,ol{padding-left:22px}.steps{grid-template-columns:repeat(2,1fr)}}
+@media print{@page{size:A4;margin:12mm}*{print-color-adjust:exact}body{font-size:10pt;background:white}nav{display:none}section{padding:10px 0;border:none}.wrap,main{width:100%}.wrap{padding:12px}table,svg{min-width:0}figure,aside,tr,pre{break-inside:avoid}h2,h3{break-after:avoid}table,button,button b,pre{font-size:9pt}}
+</style></head><body>
+<header><div class="wrap"><small>昇腾 A3　 /　 慢 Step　 /　 P0.2　 /　 只读调查</small>
+<aside style="padding:14px;background:#fff0ce;color:#563815">历史版本，仅供追溯。<a href="../../../modules/step_trace/docs/index.html">查看当前灰色故障方案</a></aside><h1>同一告警下，哪一版节点清单仍然有效？</h1>
+<p>调查任务 ID 保持不变。接到更新的目标步、查询截止时间或证据修订号时，立即撤下旧清单。复判后按本次证据给出新增和退出的节点。训练是否稳定恢复需要单独核实。</p></div></header>
+<nav><a href="../../../modules/step_trace/docs/ablation.html">P0.6 最小采集集</a><a href="../../../modules/step_trace/docs/acceptance.html">P0.5 规模化盲测</a><a href="../../../modules/step_trace/docs/handoff.html#recovery-guide">P0.4 恢复核验</a><a href="../../../modules/step_trace/docs/handoff.html">P0.3 处置交接</a><a href="#replay">交互回放</a><a href="#guard">并发与超时</a><a href="#api">现场对接</a><a href="#test">复现与限制</a><a href="../../../modules/step_trace/docs/node-scope.html">节点复核条件</a><a href="plan.html">开发计划</a></nav>
+<main>
+<section id="replay"><h2><span>01</span>一次双机计算退化，四次查询</h2>
+<p>合成事件经夜莺告警适配器、持久化队列、观测窗口和节点聚合算法。第一次查询模拟事件尚未入库。点选任一时刻查看回归测试记录的字段，时间为 UTC 查询截止时刻。</p>
+<figure><div class="steps">
+<button type="button" aria-pressed="false"><b>① Step 6 · 首查</b>00:00:12<br>缺少事件，等待重试</button>
+<button type="button" aria-pressed="false"><b>② Step 6 · 重查</b>00:00:12<br>数据已到，慢步待确认</button>
+<button type="button" aria-pressed="true"><b>③ Step 8 · 新版本</b>00:00:16<br>两台节点进入复核</button>
+<button type="button" aria-pressed="false"><b>④ Step 9 · 新版本</b>00:00:18<br>当步正常，两台退出</button></div>
+<aside class="result" id="readout" aria-live="polite">版本 2，第 1 次查询。第 6–8 步连续退化，A 和 B 进入复核，仍需核实实际影响。</aside>
+<pre id="frame">{
+  "revision": 2,
+  "attempt": 1,
+  "step": "8",
+  "cutoff": "2026-01-01T00:00:16+00:00",
+  "status": "completed",
+  "state": "anomalous",
+  "validity": "current",
+  "review": [
+    "sim-dual-npu-throttle-node-a",
+    "sim-dual-npu-throttle-node-b"
+  ],
+  "added": [
+    "sim-dual-npu-throttle-node-a",
+    "sim-dual-npu-throttle-node-b"
+  ],
+  "removed": []
+}</pre>
+<figcaption>图 1　取自 test_nightingale_to_observed_window_to_node_scope 的结果节选。revision 是请求版本，attempt 是版本内查询次数。review 取自 rolling.current_review_node_uids，added 和 removed 比较相邻可用快照。不存在可比较快照时可为空。</figcaption></figure>
+<aside><b>当班解读</b>　目前只有第三帧给出两个可复核节点。第四帧只证明第 9 步正常。不得据此判定节点已修复、换机有效或训练持续恢复。本功能没有执行驱逐的权限。</aside>
+</section>
+<section id="guard"><h2><span>02</span>新窗口先返回，旧查询还能覆盖它吗？</h2>
+<figure><div class="wide"><svg viewBox="0 0 960 236" role="img" aria-label="旧查询先开始后返回，新版本提交后，旧版本写入被拒绝">
+<defs><marker id="arrow" markerWidth="7" markerHeight="7" refX="8" refY="5" viewBox="0 0 10 10" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#60879c"/></marker></defs>
+<path d="M115 31H931" stroke="#60879c" stroke-width="2" marker-end="url(#arrow)"/>
+<text x="55" y="36">时间</text><text x="202" y="19">领取旧请求</text><text x="410" y="19">新告警入队</text><text x="645" y="19">先写入新版</text><text x="846" y="19">旧查询返回</text>
+<g stroke="#82a4b1" stroke-dasharray="4 5"><path d="M202 31V216"/><path d="M410 31V216"/><path d="M645 31V216"/><path d="M846 31V216"/></g>
+<text x="58" y="78">工作线程 1</text><text x="58" y="137">工作线程 2</text><text x="58" y="198">当前清单</text>
+<rect x="202" y="50" width="644" height="43" rx="6" fill="#dfebf2"/><text x="458" y="78">版本 1 · Step 8 查询仍在执行</text>
+<rect x="749" y="50" width="194" height="43" rx="6" fill="#fad4c9"/><text x="846" y="78">拒绝旧结果写入</text>
+<rect x="410" y="110" width="235" height="43" rx="6" fill="#d3f0e7"/><text x="527" y="137">版本 2 · Step 9</text>
+<rect x="410" y="170" width="235" height="43" rx="6" fill="#ffebcd"/><text x="527" y="198">无有效清单</text>
+<rect x="645" y="170" width="298" height="43" rx="6" fill="#d3f0e7"/><text x="794" y="198">仍保留版本 2 的结果</text>
+</svg></div><figcaption>图 2　独立的双线程竞态测试。领取任务和提交结果各自使用短事务，访问观测后端期间不占用数据库写锁。提交时核对任务、版本、领取次数、运行状态和截止时间。</figcaption></figure>
+<div class="wide"><table><thead><tr><th>遇到的情况</th><th>处理逻辑</th><th>值班注意事项</th></tr></thead><tbody>
+<tr><td>重复或乱序</td><td>Step 与截止时间均不得回退。任一推进就更新版本。两者不变时仅接受更大的证据修订号。</td><td>相同消息不会增加查询。旧告警不能重新打开已解除的事故。</td></tr>
+<tr><td>数据晚到或证据不足</td><td>缺少目标事件、基线待确认、证据缺口、节点范围 partial 或 undetermined、后端暂不可用，按 2 秒和 4 秒退避。每版最多查询 3 次。</td><td>重试保持原截止时刻。没有新告警时不会自行猜测下一个 Step。采集错误与无效请求不盲目重试。</td></tr>
+<tr><td>队列饱和</td><td>每命名空间最多 200 个待处理或执行中的任务。已有活动任务可原位更新。新入队超限返回 HTTP 429。</td><td>已完成的旧清单此时失效。blocked 需要发送端重投，新任务首次拒绝时不生成调查 ID。</td></tr>
+<tr><td>查询次数或时间用尽</td><td>单事故所有版本共用最多 12 次领取。时间预算固定从首次成功入队计算。下一次退避来不及时提前停止。过期返回的结果不得覆盖历史。</td><td>过期后当前清单为空，最近可用快照留作调查。已发出的后端查询可能仍在结束，时间上限约束结果是否被采纳。</td></tr>
+<tr><td>告警解除</td><td>停止后续补查，清空当前复核对象。观测告警另建一次恢复调查，保留 recovery_task_id。</td><td>首次已排队或在途的分析可留作历史。新运行尝试和新一轮告警使用独立身份。</td></tr>
+</tbody></table></div></section>
+<section id="api"><h2><span>03</span>接入要传什么，值班要读什么</h2>
+<p>同一事故由 cluster_id、namespace、run_id、attempt_id、fingerprint 和 starts_at 标识。通用入口 <code>POST /tools/submit_fault_alert</code> 的示例使用虚构身份。夜莺入口 <code>POST /tools/submit_nightingale_fault_alert</code> 使用原生事件。</p>
+<pre>{
+  "cluster_id": "a3", "namespace": "training", "run_id": "job",
+  "attempt_id": "try-1", "fingerprint": "slow", "status": "firing",
+  "starts_at": "2026-01-01T00:00:12Z", "step_id": "8",
+  "event_time": "2026-01-01T00:00:16Z", "evidence_revision": 1
+}</pre>
+<ul><li>通用入口的 step_id 为逻辑更新号字符串，event_time 为带时区的查询上界，evidence_revision 是可选非负整数。同一步同一截止时刻发生数据修订时递增。省略 event_time 时沿用原有登记窗口，不启用滚动复判。</li>
+<li>夜莺用 hash、first_trigger_time 和 trigger_time 标识事件及截止时刻。注解 <code>sre_step_id</code> 由上游从权威更新记录提供，可选 <code>sre_evidence_revision</code>。避免将 Step 加入长期时序标签。静态演示步号不会自动跟随作业。</li>
+<li>用 <code>POST /tools/get_fault_investigation</code> 和 <code>{"task_id":"返回的任务 ID"}</code> 查询。先核对 request、revision 和 rolling.validity。最近 20 条任务可从 <code>list_fault_investigations</code> 读取精简状态。</li></ul>
+<aside class="result"><b>只有 validity 为 current 时，才使用 current_review_node_uids。</b>　同时检查 last_observation.status 和节点证据。partial 只覆盖部分范围。过期、解除、未核实、阻塞、失败或截断时，旧报告和最近快照仅作历史参考。清单从来不授权驱逐。</aside>
+<p>任务 status 表示调度进度，completed 也可能是重试用尽，queued 也可能已有可复核的部分结果。stop_reason 解释 retry_limit、insufficient_budget、check_limit 等停止原因。deadline_at 和 next_check_at 为 Unix 秒。摘要最多列 32 个 UID，超过时标记 truncated，停用当前清单及集合差分。</p>
+</section>
+<section id="test"><h2><span>04</span>验收范围和下一步</h2>
+<p><b>预算设置</b>　工具服务读取 <code>SRE_FAULT_REVIEW_BUDGET_SECONDS</code>，默认 60 秒，允许 1–86400 的整数。它是可调的服务保护值。客户 SLA 还需计入发现、投递、决策、迁移和稳定恢复时间。服务重启或切换版本不会延长已入队任务的预算。</p>
+<p><b>成本与降级</b>　复用既有指标、日志和拓扑，未新增训练探针。自动补查会增加诊断后端读量，需按告警并发压测查询量、排队时长、CPU、内存和返回字节。每个任务保存最新报告及一份有限快照。无有效结论时转人工排查，严禁提高生产采样强度或根据等待时长驱逐。</p>
+<p><b>离线复现</b>　从仓库根目录执行。16 项回归覆盖旧库迁移、任务抢占、同一事故跨步更新、退避、饱和、截断与解除。图 1 使用临时 SQLite 和合成双机样本，模拟 Prometheus、Elasticsearch 和设备服务返回。未验证真实消息投递与现场时延。</p>
+<pre>python3 -m unittest -v modules.step_trace.tests.test_rolling
+python3 -m unittest discover -s modules -t .</pre>
+<p><b>后续进展</b>　<a href="../../../modules/step_trace/docs/handoff.html">P0.3 处置交接</a> 已接入当前有效清单，使用平台只读快照核对运行尝试、Pod、节点绑定、检查点、替代容量与人工审批。<a href="../../../modules/step_trace/docs/handoff.html#recovery-guide">P0.4</a> 已支持按原单核验跨重启有效训练进度。</p>
+<p><a href="../../../modules/step_trace/docs/xing-collection.html#verify">采集验收</a>　<a href="../../../modules/step_trace/docs/sla-review.html#budget">端到端时限</a>　<a href="../../../modules/step_trace/docs/xing.html">六阶段目录</a></p>
+</section></main>
+<script>
+const frames=[{"revision":1,"attempt":1,"step":"6","cutoff":"2026-01-01T00:00:12+00:00","status":"queued","state":"evidence_gap","validity":"unverified","review":[],"added":null,"removed":null},{"revision":1,"attempt":2,"step":"6","cutoff":"2026-01-01T00:00:12+00:00","status":"queued","state":"pending","validity":"unverified","review":[],"added":null,"removed":null},{"revision":2,"attempt":1,"step":"8","cutoff":"2026-01-01T00:00:16+00:00","status":"completed","state":"anomalous","validity":"current","review":["sim-dual-npu-throttle-node-a","sim-dual-npu-throttle-node-b"],"added":["sim-dual-npu-throttle-node-a","sim-dual-npu-throttle-node-b"],"removed":[]},{"revision":3,"attempt":1,"step":"9","cutoff":"2026-01-01T00:00:18+00:00","status":"completed","state":"normal","validity":"current","review":[],"added":[],"removed":["sim-dual-npu-throttle-node-a","sim-dual-npu-throttle-node-b"]}];
+const hints=['版本 1，第 1 次查询。目标事件尚未入库。当前复核清单为空。','版本 1，第 2 次查询。重查原窗口后数据已到，连续慢步仍不足。','版本 2，第 1 次查询。第 6–8 步连续退化，A 和 B 进入复核，仍需核实实际影响。','版本 3，第 1 次查询。当前步正常，A 和 B 退出清单，稳定恢复尚未验证。'];
+const buttons=document.querySelectorAll('.steps button');
+buttons.forEach((button,i)=>button.addEventListener('click',()=>{
+  buttons.forEach((item,j)=>item.setAttribute('aria-pressed', String(i===j)));
+  document.getElementById('readout').textContent=hints[i];
+  document.getElementById('frame').textContent=JSON.stringify(frames[i],null,2);
+}));
+</script></body></html>

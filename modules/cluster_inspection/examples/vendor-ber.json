@@ -1,0 +1,11 @@
+{
+  "profile": "A3-FaultDiag-v26.2.0",
+  "rule": "FD-BER-01",
+  "mode": "diagnosis",
+  "source_ref": "synthetic-switch-diagnostic-output",
+  "object_id": "switch-1",
+  "port": "p1",
+  "verified": true,
+  "unit": "ratio",
+  "ber": 0.000012
+}

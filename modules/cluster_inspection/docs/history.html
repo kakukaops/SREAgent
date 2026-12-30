@@ -1,0 +1,45 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>历史分配证据接入</title><style>body{font:17px/1.7 system-ui;max-width:1050px;margin:auto;padding:4vw;background:#f6f9fc;color:#18344a}h1,h2{line-height:1.35}h1{font-size:clamp(25px,4vw,42px)}a{color:#005e84;text-decoration-thickness:1px;text-underline-offset:.18em}nav a{margin-right:16px}aside,pre{background:#13374e;color:white;padding:20px;border-radius:12px;overflow:auto}section{margin:1em 0;background:white;border:1px solid #d2e0eb;border-radius:10px;padding:1em;overflow:auto}li{margin-bottom:.42em}small{color:#4f6978}code{overflow-wrap:anywhere}th,td{text-align:left;vertical-align:top;padding:10px;border-bottom:1px solid #d2e0eb}th{background:#e1eef2}table{border-collapse:collapse;width:100%}p,li,td{overflow-wrap:anywhere}</style>
+<style>pre{white-space:pre-wrap;overflow-wrap:anywhere}summary{cursor:pointer}section{scroll-margin:1em}h2{font-size:1.35em}aside a{color:white}details{padding:.8em}</style><nav><a href="index.html">巡检首页</a><a href="research-status.html#history">进展</a><a href="workload.html">分配判定</a><a href="../../../archive/2026-12-26/inspection-examples/workload-example.html">同场景报告</a></nav>
+<h1>从历史观测生成事故时作业成员</h1><small>2026-12-26　集群巡检 · 夜莺 v9.4.0 · 源码核查与本地回放</small>
+<aside>管理员现在可以从已有快照或单次 Kubernetes 只读采集提取成员，再与独立的调度有效期记录核对，自动生成登记计划。实际客户的调度记录读取与转换仍待对接。只拿到当前 RankTable 时，不能确认此前发生故障时使用了哪些设备。</aside>
+<section><h2>1　时间证据从哪里来</h2>
+<pre>调度记录        00:00:00 ├── Pod A ──┤ 00:00:10 ├────── Pod B ───────┤ 00:05:00
+独立观测                       ↑ 03 秒                    ↑ 15 秒
+配置版本                        101                        102
+                                               ↑ 10 秒设备异常
+                                               核对 B 的分配和有效期</pre>
+<p>模拟中 A 的截止时间为 09.999 秒，B 从 10.000 秒开始。15 秒读取到 B，只有调度记录也确认 B 从 10 秒生效，才将该时刻的设备信号与 B 关联。删除 B 的观测或有效期记录，10 秒处保留为未决。两个相同的观测点也不能自动证明中间没有换卡。</p>
+<table><tr><th>本项目已有来源</th><th>可以复用</th><th>限制</th></tr>
+<tr><td><a href="../../topology/src/import_rank_snapshots.py">Kubernetes 与 RankTable 采集器</a></td><td>Job UID、Pod 归属、运行状态、hostIP、节点 UID、设备分配令牌及版本化 ConfigMap。</td><td>原导入器按采集时间维护历史，逐 Rank 写出。观测时间和真实变更时间可能不同。本流程从原始快照整批解析，避开逐 Rank 文件混版。</td></tr>
+<tr><td><a href="../src/mindcluster.py">MindCluster</a> 与 <a href="../src/diagnostics.py">Kubernetes 工具</a></td><td>现有工具能给出当前主机候选、Pod 状态及事件线索。新流程额外核对所属作业、分配令牌和独立设备清单。</td><td>仅主机 IP 匹配不足以确认 Pod 对设备的占用。到达当前时刻的候选不回填过去。</td></tr>
+<tr><td><a href="../src/query_contract.py">夜莺查询结果</a> 与 <a href="../src/log_evidence.py">日志引用</a></td><td>可用带时间、对象身份及原始引用的日志复核变更。若现场已记录完整分配和释放事件，可对接为有效期输入。</td><td>当前工具能发现部分截断，不能保证后端历史完整。尚未确认客户字段、事件丢失检测或调度流水的可用性。未实现从自然语言日志直接判定有效期。</td></tr></table></section>
+<section><h2>2　可复现的离线操作</h2>
+<p>在仓库根目录执行以下命令，无网络请求。原始观测 <a href="../examples/history/snapshot-a.json">A</a> 和 <a href="../examples/history/snapshot-b.json">B</a> 包含模拟 Pod、节点、设备库存与 RankTable。<a href="../examples/history/template.json">模板</a>预先授权该作业，segments 为空。<a href="../examples/history/periods.json">调度记录</a>单独提供有效时间和来源引用。</p>
+<pre>set -eu
+base=modules/cluster_inspection/examples/history
+out=$(mktemp -d)
+mkdir "$out/points"
+for id in a b; do
+ python3 -B -m modules.cluster_inspection.src.history extract "$base/snapshot-$id.json" "$out/points/$id.json"
+done
+python3 -B -m modules.cluster_inspection.src.history build "$base/template.json" training workload-demo "$out/points" "$base/periods.json" "$out/registry.json"
+python3 -B -m modules.cluster_inspection.src.preflight "$out/registry.json" training workload-demo "$out/gaps.jsonl"
+</pre>
+<p>本例应生成两段、零个历史空段、零个缺观测的调度区间。预检与构建的 scope_id 相同。预检预计 5 次 Prom 和 2 次 ES 请求，尚未执行实际巡检。输出为新文件，保留原登记配置，不能覆盖现存文件。管理员可审核后按<a href="site-adaptation.html#runtime">登记流程</a>加载。该命令不会自动替换运行中的配置。</p></section>
+<section><h2>3　现场接入和停止条件</h2>
+<ol><li>先确认集群、命名空间、作业 UID、运行、尝试、库存版本与世界规模。目录按单个尝试隔离。仅接收有读取权限的材料。工作负载名称复用时，旧 UID 与新 UID 分开登记。</li>
+<li>已有完整原始快照时使用 extract。若需要采集，参照<a href="../examples/history/capture.json">单次采集配置</a>，设置正确的只读 kubectl 上下文、Pod 选择器和对应库存路径。库存格式见原始观测的 inventory 数组。采集模式会核实预期作业 UID。每次调用写一个新文件。</li></ol>
+<pre>python3 -B -m modules.cluster_inspection.src.history capture capture.json points/capture-001.json</pre>
+<p>capture 记录采集起止时间。外部原始快照应提供有时区的 observed_at 以及可获得的 capture_started_at。缺少开始时间时只按单个观测点处理，无法检测读取过程中发生的切换。输出仅含范围、版本、精简成员与采集时间，排除完整对象、原始注解及设备分配令牌。文件仍含敏感身份信息，需要按授权存放。内容摘要用于检测变化，不证明来源可信。</p>
+<table><tr><th>输入与规则</th><th>处理结果</th></tr>
+<tr><td>RankTable 必须为所属作业已完成的 ConfigMap，保留 UID 和 resourceVersion。每个 Rank 必须在归属正确的运行中 Pod 与设备清单中唯一匹配。</td><td>缺 Rank、重复身份、空令牌、多个候选、缺少 exporter_vdie_id 均拒绝该观测。单机多个 Pod 通过令牌区分。暂不接收无来源的裸 RankTable 文件。</td></tr>
+<tr><td>调度记录每段包含 scope、source_ref、start_ms、end_ms、table_uid、table_version 和完整 pod_uids。起止均含，记录必须证明整个区间分配稳定。表版本按字符串精确匹配。</td><td>不要求手填 Rank 与卡清单。仅使用采集起止均在同段内的观测。交叉核对 Pod 集合、表版本、身份和库存。关联后裁剪至事故窗口。由现场调度系统提供或经审核转换，不能拿两次采集时间代替。</td></tr>
+<tr><td>观测晚到、重复、混入其他尝试或跨越交接。</td><td>顺序无关，相同观测不重复计数。区间重叠、成员矛盾、跨段采集或错身份会拒绝构建。不把冲突降级为任意一方的结论。</td></tr>
+<tr><td>某段缺观测、只有观测却缺有效期，或调度历史断档。</td><td>仅保留有效分段。periods_without_observation 指窗口内缺少观测的调度区间数，gaps 指最终未覆盖的连续时段数。没有任何可确认分段时，允许保留集群巡检，作业关系全部未决。</td></tr></table>
+<p>当前没有常驻采集进程，也未连接客户调度器。现有采集器顺序读取作业、Pod 列表、每台节点和 ConfigMap，1,250 个不同节点约需 1,253 次 kubectl 调用。不要从本地解析耗时推断现场采集开销。优先复用既有快照，现场先核实 API 负载、采集时长、身份有效期、留存和断档标记。</p></section>
+<section><h2>4　验证与成本</h2><p>同一批模拟数据在本地逐项比较，按 hostIP 索引候选 Pod 后，三组输出与原遍历方式一致。下表为单次对照，计时区间仅为成员提取和摘要计算。</p>
+<table><tr><th>Rank</th><th>原遍历耗时</th><th>按主机索引耗时</th></tr><tr><td>1,024</td><td>0.015 秒</td><td>0.006 秒</td></tr><tr><td>8,192</td><td>0.752 秒</td><td>0.057 秒</td></tr><tr><td>10,000</td><td>1.351 秒</td><td>0.074 秒</td></tr></table>
+<p>采集与构建使用本地程序，不调用模型，既有工具输出结构未变。<a href="../src/history.py">实现</a> · <a href="../tests/test_history.py">回归用例</a> · <a href="../lab/history_budget.py">规模样本</a>。采集测试替换了 kubectl 返回值，未访问真实集群。</p>
+<pre>python3 -B -m modules.cluster_inspection.lab.history_budget
+python3 -B -m pytest -q -p no:cacheprovider modules/cluster_inspection/tests/test_history.py</pre></section></html>

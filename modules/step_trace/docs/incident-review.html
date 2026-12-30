@@ -1,0 +1,41 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>慢 Step 定界 · P0 和 P1 修复验收</title><link rel="stylesheet" href="style.css">
+<style>section{overflow:auto}th{white-space:nowrap}code{overflow-wrap:anywhere}pre{overflow:auto}.yes{color:#076848;background:#d7f5eb;font-weight:700}</style>
+<nav><a href="research-status.html">进展表</a><a href="algorithm-review.html">原始反例</a><a href="scope-audit.html">场景回放</a><a href="collection-plan.html">采集方案</a><a href="#field">现场条件</a></nav>
+<h1>慢 Step 定界 · 当前节点与事故期间节点</h1>
+<p><a href="field-evidence.html">目标作业证据核对与现场缺口</a></p>
+<p class="lead">2026-12-26　P0 与 P1 代码修复，1024 和 8192 Rank 合成回放。两种规模共用规则。事故范围指本次诊断可见的同作业、同尝试、同配置、同工作量窗口。所有 UID 仅供复核，未知项单列。</p>
+<h2>一、哪些结果发生了变化</h2>
+<section><table><tr><th>原问题</th><th>复核结果</th><th>证据不足时</th></tr>
+<tr><td>P0 等待证据缺失</td><td><a href="algorithm-review.html#fix">每个支持步都要明确排除等待</a>。有独立退化的等待成员保留。</td><td>降频和迟到均无法替代本地阶段独立性。</td></tr>
+<tr><td>P0 九台并发退化</td><td>三轮重复查八台改为两轮查 8+1，九台均进入复核。</td><td>只允许一轮或后续查询不可用时，保留八台和一个未查 Rank。</td></tr>
+<tr><td>P1 提前恢复</td><td>两台在第 6、7 步均有退化，第二台随后恢复。第 8 步和第 11 步分别回放，当前一台，事故期间两台。</td><td>撤掉历史旁证或一个必要的等待排除声明，第二台均不能升级。</td></tr>
+<tr><td>P1 间歇、周期与短串</td><td>第 6、8 步，第 6、8、10 步，或第 7、8 步超限时均进入调查。健康步不计入。</td><td>不同节点各异常一次不能拼接。单次极慢仍待更多证据。仅凭重复超限不判定存在稳定周期。</td></tr></table></section>
+<h2 id="history">二、同一事故的两个时间范围</h2>
+<section><table><tr><th>训练步</th><th>6</th><th>7</th><th>8</th><th>9</th><th>10</th><th>11</th></tr>
+<tr><th>节点 A 本地退化</th><td class="yes">慢</td><td class="yes">慢</td><td class="yes">慢</td><td class="yes">慢</td><td class="yes">慢</td><td class="yes">慢</td></tr>
+<tr><th>节点 B 本地退化</th><td class="yes">慢</td><td class="yes">慢</td><td>恢复</td><td>正常</td><td>正常</td><td>正常</td></tr>
+<tr><th>第 11 步发起补查</th><td>历史</td><td>历史旁证</td><td></td><td></td><td></td><td>目标步</td></tr></table></section>
+<p>目标步查 A，历史步独立复核 B。读取已有资源序列时，以第 7 步时间重新比较资源，绝不拿第 11 步的降频倒推第 7 步。两次支持必须是同一 Rank、阶段、有效节点与物理卡绑定且工作量可比。仍检查等待、共享偏移和证据冲突。历史支持只能证明过去退化，不能凭当前缺证断言已经恢复。</p>
+<ul><li><code>rolling.current_review_node_uids</code> 是目标步有支持的 UID。<code>rolling.incident_review_node_uids</code> 加入同一窗口内可独立复核的早期 UID，按 UID 去重。任务过期或失效时不将旧结果当作当前结果。</li>
+<li><code>report.diagnosis.node_scope.earlier_nodes</code> 列出仅历史有支持的 UID、最后支持步、事件时间、关联 Rank、阶段、支持步和 Metric。查早期结果时同时看 <code>coverage</code>、未决节点及 <code>rank_gaps</code>。partial 允许保留已证实部分。</li></ul>
+<h2 id="trigger">三、持续告警与启动调查分开</h2>
+<pre>第 6 步慢 ── 第 7 步正常 ── 第 8 步慢 ── 第 9 步正常 ── 第 10 步慢
+    └─────────── 支持步 6、8 ───────┘                        │
+    └────────────────── 支持步 6、8、10 ────────────────────┘</pre>
+<p>至少五个可比健康样本。单步耗时严格超过健康 P95 和中位数的 1.10 倍才算超限。连续三次仍为持续慢的 confirmed 条件。诊断另用已有的两次支持要求，目标步超限且可比窗口中至少两次超限时，按 <code>baseline.diagnostic_steps</code> 调查。此时持续慢状态可仍为 pending。步号断裂、缺测、非训练阶段、基线不足、配置或 tokens 切换会中断累计。正常步只中断连续计数。节点证据仍逐步核实。</p>
+<h2 id="pages">四、补查预算与隔离</h2>
+<pre>第 1 轮  ① ② ③ ④ ⑤ ⑥ ⑦ ⑧    ⑨ 未查
+第 2 轮  复用本次任务已核实的阶段记录 + ⑨
+         重新核实拓扑、资源和等待证据 → 按事故 UID 合并</pre>
+<p>每轮最多八个 Rank、三个步号、100 条阶段明细，候选绑定池 32。每个请求版本最多三轮，服从原时限。优先未查成员，再尝试缺步成员。首轮空页的合成对照为 8、8、1。<code>detail_unqueried</code> 标明仍未查的 Rank，<code>detail_missing</code> 标明已查但无明细的 Rank。初筛与旁证截断分别见 <code>screen_omitted</code> 和 <code>resource_omitted</code>。</p>
+<p>查询结果仅在同一队列任务的重试中保存，SQLite 新增 detail_pages 列。明细按白名单保存，最多 300 条，序列化记录限 512 KiB。新请求版本、尝试、候选顺序、拓扑、基线或所选步上下文变化时不能沿用旧页。单次独立调用没有跨请求缓存。历史验收中固定页模式仅用作旧逻辑对照。</p>
+<p>默认补查最近三个超限步。初筛发现目标步不再超限的候选时，优先取排序最前的此类候选最后两个命中步和目标步。若多台早期异常的时间不重合，三个步号可能无法覆盖全部成员。未查到所需证据时保留未决，不能保证列全。</p>
+<h2 id="field">五、现场仍需验证</h2>
+<ul><li>实际告警或调用方须将超限目标步送达诊断入口。如果上游只投递连续三步告警，稀疏慢步仍无法自动进入。未更改外部告警配置。</li>
+<li>核实正常与慢步记录、同角色进度、工作量、等待排除、事故绑定和历史资源样本。静默覆盖既有明细而不更新证据版本会造成缓存过时。需核实历史不可变或更正时推进 evidence_revision。</li>
+<li>窗口仅限可读历史。默认查询回看 30 分钟，实际范围取决于调用方、保留时间和记录完整性。未对训练端加探针。诊断端新增 SQLite 写入、历史比较和补查，生产时延和资源消耗待测。</li></ul>
+<h2>复现</h2>
+<p>从仓库根目录执行。固定种子 17 的专项测试使用真实任务队列和观测读取代码，后端与训练数据由本地产生。35 组原有场景另行复核。</p>
+<pre>python3 -m pytest -q modules/step_trace/tests/test_incident.py modules/step_trace/tests/test_scope_audit.py modules/step_trace/tests/test_local_phases.py modules/step_trace/tests/test_module_wait.py</pre>
+</html>

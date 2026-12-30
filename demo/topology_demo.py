@@ -1,13 +1,6 @@
-"""Compatibility entry point for demos.topology_demo."""
-import sys
-
-if __name__ == "__main__":
-    from pathlib import Path
-    from runpy import run_module
-
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-    run_module("demos.topology_demo", run_name="__main__", alter_sys=True)
+if __package__:
+    from modules.common.legacy_entry import forward
 else:
-    from importlib import import_module
+    from _entry import forward
 
-    sys.modules[__name__] = import_module("demos.topology_demo")
+forward(__name__, "demos.topology_demo")

@@ -1,0 +1,226 @@
+{
+  "namespace": "lab",
+  "plans": [
+    {
+      "users": [
+        "operator"
+      ],
+      "plan": {
+        "inspection_id": "fleet-001",
+        "cluster_id": "lab-a3",
+        "source": "synthetic",
+        "start_ms": 1767225600000,
+        "end_ms": 1767225900000,
+        "groups": [
+          {
+            "inventory": [
+              {
+                "node_uid": "node-0"
+              },
+              {
+                "node_uid": "node-1"
+              },
+              {
+                "node_uid": "node-2"
+              },
+              {
+                "node_uid": "node-3"
+              },
+              {
+                "node_uid": "node-4"
+              },
+              {
+                "node_uid": "node-5"
+              }
+            ],
+            "metrics": [
+              "node_load1"
+            ]
+          },
+          {
+            "inventory": [
+              {
+                "node_uid": "node-0",
+                "device": "sda"
+              },
+              {
+                "node_uid": "node-1",
+                "device": "sda"
+              },
+              {
+                "node_uid": "node-2",
+                "device": "sda"
+              },
+              {
+                "node_uid": "node-3",
+                "device": "sda"
+              },
+              {
+                "node_uid": "node-4",
+                "device": "sda"
+              },
+              {
+                "node_uid": "node-5",
+                "device": "sda"
+              }
+            ],
+            "metrics": [
+              "node_disk_read_time_seconds_total",
+              "node_disk_reads_completed_total"
+            ]
+          },
+          {
+            "inventory": [
+              {
+                "node_uid": "node-0",
+                "device": "sda"
+              },
+              {
+                "node_uid": "node-1",
+                "device": "sda"
+              },
+              {
+                "node_uid": "node-2",
+                "device": "sda"
+              },
+              {
+                "node_uid": "node-3",
+                "device": "sda"
+              },
+              {
+                "node_uid": "node-4",
+                "device": "sda"
+              },
+              {
+                "node_uid": "node-5",
+                "device": "sda"
+              }
+            ],
+            "metrics": [
+              "node_disk_read_bytes_total"
+            ]
+          }
+        ],
+        "max_gap_ms": 10000,
+        "reference_groups": [
+          {
+            "metric": "node_load1",
+            "revision": "lab-1",
+            "cohort": "worker-nvme",
+            "minimum_change": 5,
+            "objects": [
+              {
+                "node_uid": "node-0"
+              },
+              {
+                "node_uid": "node-1"
+              },
+              {
+                "node_uid": "node-2"
+              },
+              {
+                "node_uid": "node-3"
+              },
+              {
+                "node_uid": "node-4"
+              },
+              {
+                "node_uid": "node-5"
+              }
+            ],
+            "verified": true,
+            "direction": "high",
+            "period_ms": 10000,
+            "valid_from_ms": 1767224670000,
+            "valid_to_ms": 1767225900001,
+            "from_ms": 1767224670000,
+            "until_ms": 1767225500000,
+            "exclude": []
+          },
+          {
+            "metric": "node_disk_read_time_seconds_total",
+            "revision": "lab-1",
+            "cohort": "worker-nvme",
+            "minimum_change": 0.005,
+            "objects": [
+              {
+                "node_uid": "node-0",
+                "device": "sda"
+              },
+              {
+                "node_uid": "node-1",
+                "device": "sda"
+              },
+              {
+                "node_uid": "node-2",
+                "device": "sda"
+              },
+              {
+                "node_uid": "node-3",
+                "device": "sda"
+              },
+              {
+                "node_uid": "node-4",
+                "device": "sda"
+              },
+              {
+                "node_uid": "node-5",
+                "device": "sda"
+              }
+            ],
+            "verified": true,
+            "direction": "high",
+            "period_ms": 10000,
+            "valid_from_ms": 1767224670000,
+            "valid_to_ms": 1767225900001,
+            "from_ms": 1767224670000,
+            "until_ms": 1767225500000,
+            "exclude": []
+          },
+          {
+            "metric": "node_disk_read_bytes_total",
+            "revision": "lab-1",
+            "cohort": "worker-nvme",
+            "minimum_change": 10,
+            "objects": [
+              {
+                "node_uid": "node-0",
+                "device": "sda"
+              },
+              {
+                "node_uid": "node-1",
+                "device": "sda"
+              },
+              {
+                "node_uid": "node-2",
+                "device": "sda"
+              },
+              {
+                "node_uid": "node-3",
+                "device": "sda"
+              },
+              {
+                "node_uid": "node-4",
+                "device": "sda"
+              },
+              {
+                "node_uid": "node-5",
+                "device": "sda"
+              }
+            ],
+            "verified": true,
+            "direction": "low",
+            "period_ms": 10000,
+            "valid_from_ms": 1767224670000,
+            "valid_to_ms": 1767225900001,
+            "from_ms": 1767224670000,
+            "until_ms": 1767225500000,
+            "exclude": []
+          }
+        ]
+      },
+      "verified_prom": true,
+      "budget": {}
+    }
+  ]
+}

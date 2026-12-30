@@ -1,0 +1,38 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>夜莺 9.4 · 多批巡检调度与预算</title><style>body{font:17px/1.7 system-ui;max-width:1050px;margin:auto;padding:4vw;background:#f6f9fc;color:#18344a}h1,h2{line-height:1.35}h1{font-size:clamp(25px,4vw,42px)}a{color:#005e84;text-decoration-thickness:1px;text-underline-offset:.18em}nav a{margin-right:16px}aside,pre{background:#13374e;color:white;padding:20px;border-radius:12px;overflow:auto}section{margin:1em 0;background:white;border:1px solid #d2e0eb;border-radius:10px;padding:1em;overflow:auto}li{margin-bottom:.42em}small{color:#4f6978}code{overflow-wrap:anywhere}th,td{text-align:left;vertical-align:top;padding:10px;border-bottom:1px solid #d2e0eb}th{background:#e1eef2}table{border-collapse:collapse;width:100%}p,li,td{overflow-wrap:anywhere}</style>
+<nav><a href="index.html">模块首页</a><a href="../../../docs/system/modules.html">双模块导航</a></nav><h1>多批巡检 · 一次任务，一份摘要</h1>
+<aside>2026-12-26　夜莺 v9.4.0。可在独立命令中对指定库存执行多批只读查询。覆盖结论仅适用于该计划。模拟器、回环 HTTP 和本地分词验证已完成，授权工具已开发，未启用生产调度。</aside>
+<p><a href="#budget">数据源预算</a> · <a href="#tokens">Token 与上下文</a> · <a href="#run">运行方法</a> · <a href="#limits">边界与复现</a></p>
+<pre>同一集群、来源、明确时间窗与授权清单
+     ├─ 指标 → 按标签切片 → 每批最多 128 个目标、8 项指标
+     └─ 日志 → 按主机与交换机 UID 分开去重 → 批量检索
+                  ↓ 同一个截止时间
+  本地 JSONL     每批证据、未查询项、故障信号与引用
+  标准输出       一份不超过 3,200 字节的摘要</pre>
+<h2 id="budget">执行与覆盖预算</h2>
+<section><table><tr><th>参数</th><th>默认值</th><th>说明</th></tr>
+<tr><td>--size</td><td>128</td><td>每批目标数，最大 128。选择使切片数最少的一个变化标签，其他标签固定，避免查询计划外组合。</td></tr>
+<tr><td>--prom-workers / --es-workers</td><td>2 / 1</td><td>指标、日志各自的在途任务上限，可设 1–8 和 1–4。每个任务串行发请求。</td></tr>
+<tr><td>--prom-requests / --es-requests</td><td>512 / 64</td><td>本次请求数上限。按计划分配，不自动重试。超额部分单列 not_queried。并发上限不能替代每秒限流。</td></tr>
+<tr><td>--seconds</td><td>60</td><td>共享单调时钟截止时间，从计划校验前起算。到期不再发起新查询，迟到响应不用于确认。底层同步 I/O 和报告收尾可能超出预算。</td></tr></table></section>
+<p>以上为本地初始配置，不代表生产安全并发或 SLA。单次读取限 4 MiB，日志每批 100 条，超量保留截断状态。多个进程不共享配额。按批次写本地报告，保留中断前已写记录。文件缺末尾 summary 时视为未完成。</p>
+<h2 id="tokens">从 1,024 到 8,192 个逻辑目标</h2>
+<p>合成拓扑每台主机 8 个逻辑目标。每个目标 8 项 NPU 指标，每项两点，日志无匹配。注入按主机同时改变 8 个芯片健康值。按独立库存核对并假定模拟后端完整。不等同于全部 115 项规则均已实现。下列请求次数、字节和摘要分词来自实际执行调度代码，模型累计消耗与峰值为假设估算。</p>
+<section><table><tr><th>目标 / 有信号主机</th><th>指标批 / 日志批</th><th>指标请求 / 日志请求</th><th>展示主机</th><th>字节 / 摘要 token</th><th>基础累计 / 峰值</th><th>追加两次累计 / 峰值</th></tr><tr><td>1,024 / 2</td><td>8 / 1</td><td>{'complete': 64} / {'complete': 1}</td><td>2</td><td>994 / 287</td><td>9,963 / 4,295</td><td>20,453 / 6,015</td></tr><tr><td>8,192 / 0</td><td>64 / 8</td><td>{'complete': 512} / {'complete': 8}</td><td>0</td><td>642 / 183</td><td>9,859 / 4,191</td><td>20,141 / 5,911</td></tr><tr><td>8,192 / 2</td><td>64 / 8</td><td>{'complete': 512} / {'complete': 8}</td><td>2</td><td>999 / 288</td><td>9,964 / 4,296</td><td>20,456 / 6,016</td></tr><tr><td>8,192 / 1,024</td><td>64 / 8</td><td>{'complete': 512} / {'complete': 8}</td><td>14</td><td>3,091 / 894</td><td>10,570 / 4,902</td><td>22,274 / 6,622</td></tr></table></section>
+<p>8,192 目标、2 台有信号时，65,536 个目标指标对只回传一次摘要。基础输入 9,444，输出 520，峰值约 4,296 token。两次追查时累计 20,456，峰值 6,016。1,024 台同时有信号时，摘要展示 14 台，其余 1,010 台留在本地按引用查询。展示顺序按 UID 排列，并非故障严重度。</p>
+<p>tiktoken 0.14.0，o200k_base。更新后的巡检 Skill 为 1,488 token。按 2,000 token 初始输入、每次工具指令 60、末轮输出 400、每次追查返回 800 估算，假设 3 或 5 轮请求，未扣缓存。<a href="batch.html#calc">预算计算器</a>中把摘要次数设为 1，填入上表分词数即可复算。命令行本身不调用模型。真实部署还需看模型分词、历史投影、工具包装和账单。</p>
+<h2 id="run">运行方法</h2>
+<p>先按<a href="batch.html#run">数据源设置</a>配置受控只读端点和凭据。操作人员维护授权清单。<a href="../examples/fleet.json">多组样例</a>为模拟对象，实际执行前必须核实库存与生效窗口。每个组的指标须共享相同身份标签。同一对象可在不同组使用不同指标，重复对象指标对会在任何请求前拒绝。</p>
+<pre>python3 -m modules.cluster_inspection.src.fleet plan.json report.jsonl   --size 128 --prom-workers 2 --es-workers 1   --prom-requests 512 --es-requests 64 --seconds 60</pre>
+<p>使用未占用的报告路径。默认不假设 Prometheus 后端完整。仅独立证明确实无静默截断后才可指定 --verified-prom-completeness。即使启用该参数，告警、时间错位与返回异常仍会阻止完整确认。</p>
+<section><table><tr><th>报告字段</th><th>解读</th></tr>
+<tr><td>plan / batch / node_event / domain_event / log_event / log_context / code_event / baseline / node / summary</td><td>首行预算，随后各批明细和节点证据，最后为总摘要。按 inspection_id 与 ref 回查同一份文件。按完成顺序写批次，引用按计划编号。</td></tr>
+<tr><td>entities / targets / target_metric_pairs</td><td>分别统计主机与交换机、不同标签身份、目标和指标的组合。不可将卡、端口或指标对当成物理节点数。</td></tr>
+<tr><td>health_signal_nodes</td><td>按 node_uid 去重。仅统计本窗内芯片或网络健康值出现 0 的主机，保留不同卡和指标的支持证据。不能据此认定当前仍故障或直接驱逐。</td></tr>
+<tr><td>signal_nodes / rule_status / correlated_targets</td><td>所有信号主机按 UID 去重。rule_status 统计有规则结果的序列，unknown 不等于健康。correlated_targets 是有关联证据的 Die 数，不增加主机数。见<a href="rule-engine.html">首批规则</a>。</td></tr><tr><td>queries / issues / coverage</td><td>按数据源记录查询状态和缺口原因。partial 可保留可靠的局部证据。没有健康信号不能单独证明健康。未查、缺测和失败分开。</td></tr></table></section>
+<h2 id="limits">验证与边界</h2>
+<p>回环 HTTP 测试在 5 次指标查询中注入 2 次 503，另有 2 次日志查询。已取得的主机信号仍保留，整体 partial。另验收 1,025 个目标与 9 个指标的不规则切片、请求配额、截止时间、重复库存和并发上限。测试只验证程序与构造数据。</p>
+<p>调用者仍需提供完整库存、指标适用范围和生效时间。全量自动发现、每秒速率控制、日志续页、其余跨指标规则与生产授权联调尚未完成。当前没有自动诊断所有规则或向外发送摘要。</p>
+<pre>python3 -m pytest -q modules/cluster_inspection/tests/test_fleet.py
+python3 -m modules.cluster_inspection.lab.fleet_budget</pre>
+<p><a href="../src/fleet.py">调度程序</a> · <a href="../tests/test_fleet.py">测试</a> · <a href="../lab/fleet_budget.py">分词测算</a> · <a href="research-status.html">研究进展</a></p></html>

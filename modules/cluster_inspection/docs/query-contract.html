@@ -1,0 +1,40 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>夜莺内置查询的覆盖边界</title><style>body{font:17px/1.7 system-ui;max-width:1050px;margin:auto;padding:4vw;background:#f6f9fc;color:#18344a}h1,h2{line-height:1.35}h1{font-size:clamp(25px,4vw,42px)}a{color:#005e84;text-decoration-thickness:1px;text-underline-offset:.18em}nav a{margin-right:16px}aside,pre{background:#13374e;color:white;padding:20px;border-radius:12px;overflow:auto}section{margin:1em 0;background:white;border:1px solid #d2e0eb;border-radius:10px;padding:1em;overflow:auto}li{margin-bottom:.42em}small{color:#4f6978}code{overflow-wrap:anywhere}th,td{text-align:left;vertical-align:top;padding:10px;border-bottom:1px solid #d2e0eb}th{background:#e1eef2}table{border-collapse:collapse;width:100%}p,li,td{overflow-wrap:anywhere}</style>
+<nav><a href="datasource-plan.html">夜莺统一数据源接入计划</a><a href="index.html">模块首页</a><a href="../../../docs/system/modules.html">双模块导航</a></nav><h1>夜莺能否查全一个训练集群？</h1><p>2026-12-28　新计划经夜莺原生代理读取 Prometheus 与 Elasticsearch 原始响应。内置 AI 工具的输出裁剪限制仅适用于交互路径。批量查询仍由巡检程序按库存对账。无 nightingale 字段的旧计划继续直连。详见<a href="datasource-plan.html">接入和验证记录</a>。</p>
+<aside>2026-12-26　夜莺内置工具适合小范围核查。全集群覆盖由批量程序按库存核对，先保存完整证据，再向智能体交付摘要。原生工具响应本身不能证明所有目标都查完。</aside>
+<p><a href="#versions">版本与依据</a> · <a href="#tests">实验结果</a> · <a href="#rules">状态规则</a> · <a href="#execution">执行分工</a> · <a href="research-status.html">进展表</a></p>
+<pre>夜莺原生查询 → 工具返回体 → 当轮模型可见内容 → 历史上下文
+日志默认 50 条     可能少分片      最多 64 KiB          单条最多 16 KiB
+指标可有告警       可能非全量      超长保留首尾           可进一步清理
+                          ↓
+         无法从“未看到某节点”反推“该节点缺测或健康”</pre>
+<h2 id="versions">一、版本与证据等级</h2>
+<p>当前开发基线统一为 v9.4.0。以下较早标签仅记录历史核查。本地演示二进制可见 v9.4.0-sre-demo 字符串，不能由此证明客户版本或构建内容。两个标签的内置查询处理文件 Git 对象均为 <code>7bcb43d5a542ed472aeba3a5bf412a2f3d146fba</code>。</p>
+<p>完整源码包传输超时。已从下载内容中取出所需文件，另取 Prometheus 客户端，逐个比对公开版本树，每版核对 11 个文件。以下为源码检查和隔离函数实验。没有启动完整夜莺、真实 Prometheus 或 Elasticsearch，也没有测量生产耗时。</p>
+<h2>二、工具能看到什么</h2>
+<section><table><tr><th>核对项</th><th>query_prometheus</th><th>query_log，限 ES 普通日志路径</th></tr>
+<tr><td>时间</td><td>默认 instant，在结束时刻求值。range 返回起止、step 及数据。time_range 为相对当前时间的单一正整数时长，缺省或解析失败回退 1 小时。不能把任意事故起止时间直接作为两个独立参数传入。</td><td>同样按调用时间计算相对窗，默认 @timestamp，按毫秒过滤左闭右开区间。响应不回显实际窗口。多轮重复请求可能查到不同窗口。</td></tr>
+<tr><td>步长与采样</td><td>range 的 step 是秒。自动档在不超过 1 小时、6 小时、24 小时、7 天及更长时依次是 15、60、300、1800、3600 秒。求值时刻不能直接当成原始抓取时刻。</td><td>支持索引、过滤条件、时间字段和条数。默认 50 条，最多 500 条。内置处理函数未转发 offset、PIT 或 search_after，底层插件支持游标也不能替代工具层缺失的参数。</td></tr>
+<tr><td>证据</td><td>响应保留 query、query_type、result_type、data，可能带 warnings。向量或矩阵的标签取决于表达式。聚合丢掉设备身份时，不能按设备核覆盖。未发现内置处理函数按序列数分页或提供预期总数。</td><td>响应只有 total、count、items。total 大于 count 可证明未取齐。首轮启用总数追踪，但部分分片失败且有命中时仍可返回数据。调用方看不到完整分片状态和 timed_out。两数相等也不保证查全。</td></tr>
+<tr><td>错误与裁剪</td><td colspan="2">处理函数明确返回的错误在工具执行层转为 Error 文本。模型当轮单条工具观测超过 65,536 字节时由上下文投影保留首尾，历史单条上限 16,384 字节，可能进一步清理。另有 4,000 字节的 HTTP 与外部工具结果上限，两项原生查询走内置分支。项目自定义工具要额外遵守外部工具限制。</td></tr></table></section>
+<h2 id="tests">三、两版处理函数的隔离对照</h2>
+<p>在断网 Go 1.25 容器中分别提取两个版本的查询处理、时间解析和观测裁剪函数。替换包类型、数据源、依赖解析与调试日志，调用模拟后端。以下两版结果相同，字节数仅适用于本试验载荷。</p>
+<section><table><tr><th>输入</th><th>结果</th><th>判定</th></tr>
+<tr><td>模拟日志插件交回 501 条，默认配置与 limit=1000</td><td>分别返回 50 和 500 条，total 均为 501。向处理函数传入 offset 与 search_after 均未出现在插件参数中。</td><td>truncated，重复同一请求不能当作翻页。</td></tr>
+<tr><td>非法相对时长 oops，模拟 Prometheus 超时</td><td>日志窗回退至 3,600 秒。指标后端错误被处理函数传出。两者分开测试。</td><td>错误为 failed。回退窗口与事故窗不符时不能确认覆盖。</td></tr>
+<tr><td>range 查询 up，每条仅含一个 device 标签、一个点和整批一条 partial response 警告</td><td>100、1,024、8,192 条序列的工具 JSON 分别为 6,567、65,703、524,455 字节。前者当轮保留，后两者投影后为 65,534 与 65,536 字节。</td><td>前者因警告保留未决。后两者发生裁剪。不存在由卡数直接决定的安全批量大小。</td></tr></table></section>
+<h2 id="rules">四、如何处理未返回的设备</h2>
+<p><a href="../src/query_contract.py">assess_builtin</a> 是离线返回状态检查函数，仅接收工具名与观察文本，尚未挂接在线服务。它不将原生返回直接提升为 complete。模型可见的裁剪文本不能作为可解析的原始 JSON。下表中已见样本须先独立核对时间、身份、单位与有效值。</p>
+<section><table><tr><th>观察</th><th>状态</th><th>处理</th></tr>
+<tr><td>明确超时或工具报错</td><td>failed</td><td>记录该批失败，不记为设备异常。</td></tr>
+<tr><td>有裁剪标记，或日志总量大于实际返回条数</td><td>truncated</td><td>缩小查询，保留缺口。禁止从残缺文本推断全量。</td></tr>
+<tr><td>警告、缺字段、空结果、计数一致但无后端完整性证明</td><td>unknown</td><td>有可靠证据的对象可单列，其他对象保持未决。</td></tr>
+<tr><td>批量程序独立核实库存、冻结时间窗、所有分片与分页、响应身份及无数据丢失</td><td>complete</td><td>仅此时计划内常规指标无有效样本可判 missing。稀疏错误码等按<a href="inspection-catalog.html">指标矩阵</a>处理。</td></tr></table></section>
+<p>本地两卡对照中只有 A 返回有效数据。无独立完整性证明时，结果为 A 有值、B 未决。显式给出已核实的完整查询状态，B 才记为缺测。后一项是测试对照，现场证明尚未实现。</p>
+<h2 id="execution">五、手动发起后的执行分工</h2>
+<ol><li>智能体核实作业与授权，选择巡检范围，调用内置工具做低基数概览与单设备复核，解释异常和证据缺口。不要让模型逐页维护设备清单。</li>
+<li>批量程序从独立库存和采样计划确定预期对象，按授权数据源、事故时间、设备和指标分批。必须保留原有命名空间与数据权限。所有批次共用明确的绝对起止时间，保留源时间戳，记录超时、重试、警告及未查询范围。</li>
+<li>指标优先采用受控的数据源接口，按已知身份分片并验证标签、原始时间与采样数。日志需能核对分片和超时；支持时用固定快照和稳定排序游标。遇到只能返回汇总且无完整性证明的接口继续标记未知。</li>
+<li>在程序内保留明细与审计记录，用 coverage_check 汇总。经现有外部工具回传的摘要按 UTF-8 字节预算控制，优先保留调查 ID、时间、已查和未决数量、关键对象与证据引用，超限明细按引用取回。只读，不改变训练和告警配置。</li></ol>
+<p>下一步仅做单批次读取验证。先用同一库存对照完整、缺样、告警、截断、超时及错窗，再决定并发数与查询预算。若没有可验证的数据源响应，停止在未决，不承诺生产全覆盖。</p>
+<h2>源码定位与复现</h2><p>页面可离线使用。下列外链用于复查公开源码。复现本地状态规则可运行 <code>python3 -m pytest -q modules/cluster_inspection/tests/test_query_contract.py</code>。该命令不运行上游 Go 服务。</p><p>v9.3.0　<a href="https://github.com/ccfos/nightingale/blob/v9.3.0/aiagent/tools/defs/defs.go#L398-L458">内置工具参数</a> · <a href="https://github.com/ccfos/nightingale/blob/v9.3.0/aiagent/tools/datasource_query.go#L30-L146">查询处理</a> · <a href="https://github.com/ccfos/nightingale/blob/v9.3.0/aiagent/tools/datasource_query.go#L296-L404">日志转发</a> · <a href="https://github.com/ccfos/nightingale/blob/v9.3.0/aiagent/tools/common.go#L482">相对时间</a> · <a href="https://github.com/ccfos/nightingale/blob/v9.3.0/pkg/prom/reader.go#L699-L756">指标客户端</a> · <a href="https://github.com/ccfos/nightingale/blob/v9.3.0/datasource/es/es.go#L327">ES 入口</a> · <a href="https://github.com/ccfos/nightingale/blob/v9.3.0/datasource/commons/eslike/eslike.go#L675-L810">分片与命中</a> · <a href="https://github.com/ccfos/nightingale/blob/v9.3.0/aiagent/builtin_tools.go#L58">内置分发</a> · <a href="https://github.com/ccfos/nightingale/blob/v9.3.0/aiagent/tool_executor.go#L23">工具分支</a> · <a href="https://github.com/ccfos/nightingale/blob/v9.3.0/aiagent/defaults.go#L23-L48">大小限制</a> · <a href="https://github.com/ccfos/nightingale/blob/v9.3.0/aiagent/native.go#L200">当轮观测</a> · <a href="https://github.com/ccfos/nightingale/blob/v9.3.0/aiagent/context_manager.go#L164-L200">裁剪实现</a></p><p>v9.4.0　<a href="https://github.com/ccfos/nightingale/blob/v9.4.0/aiagent/tools/defs/defs.go#L398-L458">内置工具参数</a> · <a href="https://github.com/ccfos/nightingale/blob/v9.4.0/aiagent/tools/datasource_query.go#L30-L146">查询处理</a> · <a href="https://github.com/ccfos/nightingale/blob/v9.4.0/aiagent/tools/datasource_query.go#L296-L404">日志转发</a> · <a href="https://github.com/ccfos/nightingale/blob/v9.4.0/aiagent/tools/common.go#L507">相对时间</a> · <a href="https://github.com/ccfos/nightingale/blob/v9.4.0/pkg/prom/reader.go#L699-L756">指标客户端</a> · <a href="https://github.com/ccfos/nightingale/blob/v9.4.0/datasource/es/es.go#L340">ES 入口</a> · <a href="https://github.com/ccfos/nightingale/blob/v9.4.0/datasource/commons/eslike/eslike.go#L675-L810">分片与命中</a> · <a href="https://github.com/ccfos/nightingale/blob/v9.4.0/aiagent/builtin_tools.go#L58">内置分发</a> · <a href="https://github.com/ccfos/nightingale/blob/v9.4.0/aiagent/tool_executor.go#L23">工具分支</a> · <a href="https://github.com/ccfos/nightingale/blob/v9.4.0/aiagent/defaults.go#L23-L48">大小限制</a> · <a href="https://github.com/ccfos/nightingale/blob/v9.4.0/aiagent/native.go#L249">当轮观测</a> · <a href="https://github.com/ccfos/nightingale/blob/v9.4.0/aiagent/context_manager.go#L164-L200">裁剪实现</a></p><p><a href="https://prometheus.io/docs/prometheus/latest/querying/api/">Prometheus 查询 API</a> · <a href="https://www.elastic.co/docs/reference/elasticsearch/rest-apis/paginate-search-results">Elasticsearch 分页</a></p></html>

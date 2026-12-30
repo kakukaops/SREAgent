@@ -76,4 +76,4 @@ flowchart LR
 | 数据备份 | 维护三个命名卷及站点配置。备份和恢复时同时考虑 `./input` 内的证据及配置文件，并按客户要求管理凭据。 |
 | 告警接入 | 工具服务支持告警 Webhook 入队、去重与恢复复查，已通过本地模拟验证。客户侧需验收回调可达性、鉴权和事件字段。 |
 
-[当前 Compose 配置](../compose.yaml) · [离线部署说明](../README.md) · [系统架构图](../../docs/system/SREAgent%20%E7%B3%BB%E7%BB%9F%E6%9E%B6%E6%9E%84%E5%9B%BE.html)
+[当前 Compose 配置](../compose.yaml) · [离线部署说明](../README.md) · [双模块技术方案](../../docs/system/ascend-sre-brief.html#p2)

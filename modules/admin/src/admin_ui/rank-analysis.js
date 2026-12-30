@@ -225,6 +225,8 @@ function initRankAnalysis() {
             const state = {insufficient_coverage: "样本覆盖不足，未发布候选。",
                            no_localized_regression: "未观察到局部同步前拖尾。"};
             if (state[screening.status]) status.textContent += " · " + state[screening.status];
+            if (screening.status === "candidates" && screening.comparable_ranks < screening.expected_ranks)
+                status.textContent += " · 仅部分成员可比，候选供局部复核，整体范围未闭合。";
             candidate.replaceChildren(...screening.shortlist.map(item => option(item.rank, `Rank ${item.rank}`)));
             candidate.disabled = !screening.shortlist.length;
             cohort.replaceChildren(option("all", "按组总览"), ...plot.groups.map((group, index) =>

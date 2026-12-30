@@ -1,0 +1,38 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Xing4.1 · 缺少通信时间的定界边界</title><link rel="stylesheet" href="../../../modules/step_trace/docs/style.css"><main>
+<a href="../../../modules/step_trace/docs/research-status.html">调研进展表</a> · <a href="../../../modules/step_trace/docs/requirements.html#r20">R20</a> · <a href="timing-contract.html">计时条件</a>
+<h1>少采通信耗时，哪些节点还能确认？</h1><p><a href="parameter-path.html">2026-12-25 逐参数路径修正</a>　公开 285B 样例关闭通信融合。默认按单参数实例关联，融合桶打包及其写入上界仅用于匹配的分支。</p><p><a href="readiness-bounds.html">R、N、L 的可观测性与本机拖尾上界</a></p>
+<p class="lead">2026-12-25 · T06　已查的普通异步 AllGather 路径没有保证每个采样步都会直接同步按组通信流。保留通信实例和消费者依赖。通信区间长度、完成时刻和完成证明分别记录，缺失不填零。</p>
+<h2>一、谁在同步哪条流</h2>
+<table><tr><th>固定源码路径</th><th>能否作为通信流 P 的稳定读取机会</th></tr>
+<tr><td><a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/ops/kernel/ascend/hccl/pyboost/comm_common.cc#L139-L161">默认按组选流</a> · <a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/ccsrc/plugin/ascend/res_manager/ascend_res_manager.cc#L2006-L2022">查表或创建</a></td><td>按组取得流号，不等待已有工作完成。现场需核对实际多流配置。</td></tr>
+<tr><td><a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/ccsrc/pynative/utils/pyboost/comm_utils.cc#L23-L32">SyncOpStream</a></td><td>算子流记录事件，P 等该事件。这是下发前的设备依赖，不能证明下发后的 P 已被主机同步。</td></tr>
+<tr><td><a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/ops/kernel/ascend/hccl/pyboost/comm_common.cc#L81-L123">下发后 SyncAllStreams</a></td><td>受 launch_blocking 控制。普通异步路径不保证执行，禁止为采集开启。</td></tr>
+<tr><td><a href="natural-boundary.html">梯度裁剪回读</a> · <a href="https://github.com/mindspore-ai/mindformers/blob/a4bca260424a9d848abf191cd7758f83be80bc00/mindformers/distributed/expert_parallel.py#L299-L315">专家拆分元数据</a></td><td>前者同步当前流，后者等待特定复制事件。都不能保证逐步直接同步 P。</td></tr>
+<tr><td><a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/ccsrc/plugin/ascend/res_manager/stream_manager/ascend_stream_manager.cc#L439-L449">SyncNotDefaultStreams</a> · <a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/ccsrc/plugin/ascend/res_manager/ascend_res_manager.cc#L1947-L1961">回调失败处理</a></td><td>前者若运行可能覆盖 P，后者有失败条件。已查训练循环没有发现逐步必经的调用保证。不能以函数存在推断实际频率。</td></tr></table>
+<p>范围限定为 MindSpore dde43509、MindFormers a4bca260 已查路径。未排除其他版本、内存压力或特殊配置偶发同步。没有修改框架或采集开关。</p>
+<h2>二、把三个量拆开</h2>
+<ul><li>comm_ms 为某一段耗时。即使测得 A/B 时长，没有共同时间锚和起点仍然无法推出 end_ms。</li>
+<li>end_ms 为指定 Rank 该次通信完成的可比时间点，离线依赖算法用它判断最后输入就绪之后的拖尾。</li>
+<li>原有事件等待链只证明通信在消费者释放之前已经完成。消费者可能继续排队，不能直接将释放时刻赋给 end_ms。</li></ul>
+<h2>三、相同观测，两条可能的执行路径</h2>
+<pre>合成预取 AllGather · 单位 ms · 消费者 Rank 10
+                         最后输入就绪 R   完成 E       消费释放 L
+健康       需要 N=78 ─── 80 ─────────── 85 ───────── 85
+慢步甲     需要 N=78 ─────────── 100 ── 105 ──────── 112
+慢步乙     需要 N=78 ─────────── 100 ─────────────── 112 (E=L)
+                                 ↑ Rank 138
+两者观测到的等待均为 34 ms，通信尾段分别为 5、12 ms。</pre>
+<table><tr><th>删除字段</th><th>甲，尾段无增长</th><th>乙，尾段增长 7 ms</th></tr>
+<tr><td>保留全部或只删 comm_ms</td><td>两步都沿 10 → 138 返回计算阶段候选。</td><td>两步都停在 Rank 10，保留通信或时钟复核。</td></tr>
+<tr><td>再删 end_ms</td><td colspan="2">两份可见输入逐字段相等，现有算法均返回 missing_timing。不能从等待时长替两者作出同一个确定归因。</td></tr></table>
+<p>两例比较的是依赖追踪路径。阶段候选仍须结合本地退化、可比工作量、等待排除与节点绑定，才能确认物理节点。独立退化证据不会因另一条链未决而失效。</p>
+<h2>四、哪些场景可以降低采集要求</h2>
+<table><tr><th>证据</th><th>可交付范围</th></tr>
+<tr><td>独立本地阶段退化、排除等待、负载可比且有旁证</td><td>在单独的混合等待合成实验中，1024 与 8192 卡均删去整个通信摘要，仍分别找出两台预期节点。保留了本地阶段和等待排除证据，不能外推到仅有等待时长的场景。</td></tr>
+<tr><td>仅等待变长或某成员最后就绪</td><td>标出受影响的依赖及成员。纯等待者不确认为异常。若有上游等待，继续回查或保留未决。</td></tr>
+<tr><td>同量通信可能变慢，缺完成时刻或成员不齐</td><td>保留组及缺口。即使能证实整组拖尾，也不能单凭尾段确认某台机器。</td></tr></table>
+<h2>五、能否用上下界替代部分精确时间？</h2>
+<p>仅适用于已验证的单一阻塞依赖、成员完整、同一操作及可比时钟，且最后输入就绪 R 晚于消费者需要 N。此时 R ≤ E ≤ L。通信尾段 E−R 的上界为 L 的上界减 R 的下界。阻塞增量下界为事故期 R 下界减 N 上界，再减健康期 L−N 上界的中位数。</p>
+<p>每个时间点误差 ±0.1 ms。上例阻塞增量至少 14.6 ms，尾段至多 12.2 ms，无法排除尾段增长达到实验阈值 5 ms。若另一个样本 L=103 ms，则尾段至多 3.2 ms，可排除尾段增长达到 5 ms。阈值只用于离线实验。这一推导没有改变现有算法的 missing_timing 返回值，也不能仅据此确定节点。</p>
+<p>复现命令 <code>python3 -m modules.step_trace.lab.timing_loss</code>。测试见 <code>test_timing_loss.py</code>。这些实验预设有可对齐的 R、N、L，普通同流 Event 差值只给时长。现场仍需验证能否低开销取得这些边界或可信上下界，不能假定主机提交时间等于设备就绪时间。若无法取得，保留未决，避免增加无助于区分场景的计时点。</p></main></html>

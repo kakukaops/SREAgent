@@ -1,0 +1,11 @@
+{
+  "version": "xing-table7-hsdp-example-v1",
+  "world_size": 1024,
+  "dimensions": {"replica": 4, "shard": 2, "cp": 32, "tp": 4, "pp": 1},
+  "slow_to_fast": ["pp", "replica", "shard", "cp", "tp"],
+  "ep": 64,
+  "ep_blocks": false,
+  "rank_order": null,
+  "runtime_groups": {},
+  "bindings": {}
+}

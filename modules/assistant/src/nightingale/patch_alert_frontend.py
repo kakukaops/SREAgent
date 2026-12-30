@@ -1,5 +1,6 @@
-"""Pass the A3 workflow to the existing Nightingale AI analysis action."""
+"""Extend the Nightingale 9.4 welcome card list and the existing A3 analysis action."""
 import argparse
+import hashlib
 import json
 from pathlib import Path
 
@@ -17,6 +18,29 @@ PROMPT = (
 )
 
 
+def add_inspection_cards(source):
+    """Use the stock welcome renderer and prompt sender, without touching chat input."""
+    last = '{key:`create_alert`,icon:CDe,colorClassName:`text-orange-600`}'
+    marker = "welcome_cards:{overview:"
+    if source.count(last + "]") != 1 or source.count(marker) != 10 or "sre_a3_10" in source:
+        raise ValueError("unexpected Nightingale 9.4 welcome card list or translations")
+    cards, translations = [], {}
+    for minutes, icon, color in ((10, "jDe", "green"), (15, "WDe", "blue")):
+        key = f"sre_a3_{minutes}"
+        cards.append(f'{{key:`{key}`,icon:{icon},colorClassName:`text-{color}-600`}}')
+        translations[key] = {
+            "title": f"{minutes} 分钟巡检",
+            "description": f"A3 模拟集群 · 1024 卡 · 最近 {minutes} 分钟",
+            "prompt": (f"请手动巡检模拟集群 synthetic-a3-1024 最近 {minutes} 分钟的指标和日志。"
+                       f"使用 training-inspection，调用一次 start_cluster_inspection"
+                       f'({{"plan_id":"a3-inspection","last_minutes":{minutes}}})。'
+                       "仅限该模拟计划，不可用时停止。工具会自动跟踪进度，请等待返回，不要轮询或重新提交。完成后按巡检摘要用中文报告范围、直接异常、候选、共享域、作业关系及未查项。优先用已返回的证据，仅在影响判断时补查，最多再查 3 次，若有省略请明确说明，保留任务 ID 和时间窗；若跟踪中断，说明最后状态和任务 ID。"),
+        }
+    text = json.dumps(translations, ensure_ascii=False, separators=(",", ":"))[1:-1]
+    return source.replace(last + "]", last + "," + ",".join(cards) + "]").replace(
+        marker, "welcome_cards:{" + text + ",overview:")
+
+
 def patch(site):
     matches = []
     for asset in (site / "assets").glob("index-*.js"):
@@ -31,7 +55,11 @@ def patch(site):
     prompt = json.dumps(PROMPT, ensure_ascii=False)
     after = (f'content:{titles}.includes({title})?{prompt}+{event}.id+'
              f'"，原始 trigger_time（Unix 秒）："+{event}.trigger_time:' + before.removeprefix("content:"))
-    asset.write_text(source.replace(before, after), encoding="utf-8")
+    source = source.replace(before, after)
+    asset.write_text(add_inspection_cards(source), encoding="utf-8")
+    index = site / "index.html"
+    revision = hashlib.sha256(asset.read_bytes()).hexdigest()[:12]
+    index.write_text(index.read_text().replace(asset.name, asset.name + "?sre=" + revision))
 
 
 if __name__ == "__main__":

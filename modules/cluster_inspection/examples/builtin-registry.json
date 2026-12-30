@@ -1,0 +1,108 @@
+{
+  "namespace": "training",
+  "plans": [
+    {
+      "plan": {
+        "inspection_id": "builtin-demo",
+        "cluster_id": "lab",
+        "source": "synthetic",
+        "start_ms": 1767225600000,
+        "end_ms": 1767225900000,
+        "max_gap_ms": 15000,
+        "groups": [
+          {
+            "metrics": [
+              "container_cpu_cfs_periods_total",
+              "container_cpu_cfs_throttled_periods_total"
+            ],
+            "inventory": [
+              {
+                "node_uid": "node-a",
+                "id": "training"
+              }
+            ]
+          },
+          {
+            "metrics": [
+              "node_filesystem_avail_bytes"
+            ],
+            "inventory": [
+              {
+                "node_uid": "node-a",
+                "mountpoint": "/training"
+              }
+            ]
+          },
+          {
+            "metrics": [
+              "node_network_receive_drop_total",
+              "node_network_receive_errs_total",
+              "node_network_transmit_drop_total",
+              "node_network_transmit_errs_total"
+            ],
+            "inventory": [
+              {
+                "node_uid": "node-a",
+                "device": "eth0"
+              }
+            ]
+          },
+          {
+            "metrics": [
+              "node_pressure_cpu_waiting_seconds_total",
+              "node_pressure_io_waiting_seconds_total",
+              "node_pressure_memory_waiting_seconds_total",
+              "node_vmstat_oom_kill"
+            ],
+            "inventory": [
+              {
+                "node_uid": "node-a"
+              }
+            ]
+          },
+          {
+            "metrics": [
+              "npu_chip_info_hbm_ecc_double_bit_error_cnt",
+              "npu_chip_info_hbm_ecc_double_bit_isolated_pages_cnt",
+              "npu_chip_info_hbm_ecc_single_bit_error_cnt",
+              "npu_chip_info_hbm_ecc_single_bit_isolated_pages_cnt",
+              "npu_chip_info_hbm_ecc_total_double_bit_error_cnt",
+              "npu_chip_info_hbm_ecc_total_single_bit_error_cnt",
+              "npu_chip_info_hbm_total_memory",
+              "npu_chip_info_hbm_used_memory",
+              "npu_chip_info_health_status",
+              "npu_chip_info_network_status",
+              "npu_chip_info_rx_fcs_num",
+              "npu_chip_info_sio_crc_rx_err_cnt",
+              "npu_chip_info_sio_crc_tx_err_cnt",
+              "npu_chip_roce_rx_err_pkt_num",
+              "npu_chip_roce_tx_err_pkt_num"
+            ],
+            "inventory": [
+              {
+                "node_uid": "node-a",
+                "vdie_id": "0"
+              }
+            ]
+          },
+          {
+            "metrics": [
+              "sre_a3_switch_interface_rx_discards_total"
+            ],
+            "inventory": [
+              {
+                "switch_uid": "switch-a",
+                "port": "p1"
+              }
+            ]
+          }
+        ]
+      },
+      "users": [
+        "operator"
+      ],
+      "budget": {},
+      "verified_prom": false
+    }
+  ]
+}

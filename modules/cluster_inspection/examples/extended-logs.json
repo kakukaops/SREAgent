@@ -1,0 +1,506 @@
+{
+  "namespace": "training",
+  "plans": [
+    {
+      "plan": {
+        "source": "synthetic",
+        "cluster_id": "lab-a3",
+        "start_ms": 1767224699997,
+        "end_ms": 1767225900000,
+        "inspection_id": "extended-logs",
+        "groups": [
+          {
+            "inventory": [
+              {
+                "node_uid": "node-a",
+                "vdie_id": "0"
+              },
+              {
+                "node_uid": "node-b",
+                "vdie_id": "0"
+              },
+              {
+                "node_uid": "node-c",
+                "vdie_id": "0"
+              },
+              {
+                "node_uid": "node-d",
+                "vdie_id": "0"
+              }
+            ],
+            "metrics": [
+              "npu_chip_info_health_status"
+            ]
+          },
+          {
+            "inventory": [
+              {
+                "switch_uid": "sw-1",
+                "port": "p1"
+              }
+            ],
+            "metrics": [
+              "sre_a3_switch_interface_rx_discards_total"
+            ]
+          }
+        ]
+      },
+      "snapshot": {
+        "source": "synthetic",
+        "cluster_id": "lab-a3",
+        "start_ms": 1767224699997,
+        "end_ms": 1767225900000,
+        "revision": "lab-v1",
+        "capabilities": {
+          "die": [
+            "npu_chip_info_health_status"
+          ],
+          "port": [
+            "sre_a3_switch_interface_rx_discards_total"
+          ]
+        },
+        "assets": [
+          {
+            "profile": "die",
+            "labels": {
+              "node_uid": "node-a",
+              "vdie_id": "0"
+            }
+          },
+          {
+            "profile": "die",
+            "labels": {
+              "node_uid": "node-b",
+              "vdie_id": "0"
+            }
+          },
+          {
+            "profile": "die",
+            "labels": {
+              "node_uid": "node-c",
+              "vdie_id": "0"
+            }
+          },
+          {
+            "profile": "die",
+            "labels": {
+              "node_uid": "node-d",
+              "vdie_id": "0"
+            }
+          },
+          {
+            "profile": "port",
+            "labels": {
+              "switch_uid": "sw-1",
+              "port": "p1"
+            }
+          }
+        ]
+      },
+      "workload": {
+        "job_uid": "job-42",
+        "run_id": "run-3",
+        "attempt_id": "try-2",
+        "namespace": "training",
+        "source": "synthetic",
+        "cluster_id": "lab-a3",
+        "inventory_revision": "lab-v1",
+        "revision": "binding-v1",
+        "world_size": 4,
+        "segments": [
+          {
+            "job_uid": "job-42",
+            "run_id": "run-3",
+            "attempt_id": "try-2",
+            "start_ms": 1767224699997,
+            "end_ms": 1767225900000,
+            "source_ref": "assignment-1",
+            "members": [
+              {
+                "node_uid": "node-a",
+                "vdie_id": "0",
+                "rank": 0,
+                "pod_uid": "pod-a",
+                "physical_npu": "card-0"
+              },
+              {
+                "node_uid": "node-b",
+                "vdie_id": "0",
+                "rank": 1,
+                "pod_uid": "pod-b",
+                "physical_npu": "card-1"
+              },
+              {
+                "node_uid": "node-c",
+                "vdie_id": "0",
+                "rank": 2,
+                "pod_uid": "pod-c",
+                "physical_npu": "card-2"
+              },
+              {
+                "node_uid": "node-d",
+                "vdie_id": "0",
+                "rank": 3,
+                "pod_uid": "pod-d",
+                "physical_npu": "card-3"
+              }
+            ]
+          }
+        ]
+      },
+      "users": [
+        "operator"
+      ],
+      "verified_prom": true,
+      "workflow": {
+        "job_name": "train-a",
+        "datasource": "TRAINING",
+        "window_seconds": 300,
+        "max_steps": 4,
+        "token_budget": 4096
+      },
+      "alert_scan": {
+        "sources": [
+          {
+            "endpoint": "TRAINING",
+            "group_id": 7,
+            "datasource_id": 9,
+            "verified": true
+          }
+        ],
+        "page_size": 50,
+        "max_pages": 2,
+        "seconds": 5,
+        "history_seconds": 3600
+      },
+      "budget": {
+        "es_requests": 24
+      },
+      "log_scan": {
+        "revision": "lab-extension",
+        "sources": [
+          {
+            "name": "bmc.sel",
+            "index": "sre-lab-events",
+            "scope": "node",
+            "verified": true,
+            "targets": [
+              {
+                "role": "worker",
+                "stage": "train",
+                "load": "batch-64",
+                "sampling": "full",
+                "uid": "node-a"
+              },
+              {
+                "role": "worker",
+                "stage": "train",
+                "load": "batch-64",
+                "sampling": "full",
+                "uid": "node-b"
+              },
+              {
+                "role": "worker",
+                "stage": "train",
+                "load": "batch-64",
+                "sampling": "full",
+                "uid": "node-c"
+              },
+              {
+                "role": "worker",
+                "stage": "train",
+                "load": "batch-64",
+                "sampling": "full",
+                "uid": "node-d"
+              }
+            ],
+            "library": {
+              "name": "bmc.sel",
+              "product_version": "lab-v1"
+            }
+          },
+          {
+            "name": "bmc.current",
+            "index": "sre-lab-events",
+            "scope": "node",
+            "verified": true,
+            "targets": [
+              {
+                "role": "worker",
+                "stage": "train",
+                "load": "batch-64",
+                "sampling": "full",
+                "uid": "node-a"
+              },
+              {
+                "role": "worker",
+                "stage": "train",
+                "load": "batch-64",
+                "sampling": "full",
+                "uid": "node-b"
+              },
+              {
+                "role": "worker",
+                "stage": "train",
+                "load": "batch-64",
+                "sampling": "full",
+                "uid": "node-c"
+              },
+              {
+                "role": "worker",
+                "stage": "train",
+                "load": "batch-64",
+                "sampling": "full",
+                "uid": "node-d"
+              }
+            ],
+            "library": {
+              "name": "bmc.current",
+              "product_version": "lab-v1"
+            }
+          },
+          {
+            "name": "switch.active",
+            "index": "sre-lab-events",
+            "scope": "port",
+            "verified": true,
+            "targets": [
+              {
+                "role": "worker",
+                "stage": "train",
+                "load": "batch-64",
+                "sampling": "full",
+                "uid": "sw-1",
+                "port": "p1"
+              }
+            ],
+            "library": {
+              "name": "switch.active",
+              "product_version": "lab-v1"
+            }
+          },
+          {
+            "name": "network-retry",
+            "index": "sre-lab-events",
+            "scope": "node",
+            "verified": true,
+            "targets": [
+              {
+                "role": "worker",
+                "stage": "train",
+                "load": "batch-64",
+                "sampling": "full",
+                "uid": "node-a"
+              },
+              {
+                "role": "worker",
+                "stage": "train",
+                "load": "batch-64",
+                "sampling": "full",
+                "uid": "node-b"
+              },
+              {
+                "role": "worker",
+                "stage": "train",
+                "load": "batch-64",
+                "sampling": "full",
+                "uid": "node-c"
+              },
+              {
+                "role": "worker",
+                "stage": "train",
+                "load": "batch-64",
+                "sampling": "full",
+                "uid": "node-d"
+              }
+            ],
+            "history_offsets_ms": [
+              300001,
+              600002,
+              900003
+            ],
+            "library": {
+              "name": "network-retry",
+              "rate": {
+                "unit": "per_request",
+                "min_count": 5,
+                "min_history": 3,
+                "min_peers": 2,
+                "factor": 3,
+                "min_delta": 0.03,
+                "min_requests": 50
+              }
+            }
+          },
+          {
+            "name": "storage-read-retry",
+            "index": "sre-lab-events",
+            "scope": "node",
+            "verified": true,
+            "targets": [
+              {
+                "role": "worker",
+                "stage": "train",
+                "load": "batch-64",
+                "sampling": "full",
+                "uid": "node-a"
+              },
+              {
+                "role": "worker",
+                "stage": "train",
+                "load": "batch-64",
+                "sampling": "full",
+                "uid": "node-b"
+              },
+              {
+                "role": "worker",
+                "stage": "train",
+                "load": "batch-64",
+                "sampling": "full",
+                "uid": "node-c"
+              },
+              {
+                "role": "worker",
+                "stage": "train",
+                "load": "batch-64",
+                "sampling": "full",
+                "uid": "node-d"
+              }
+            ],
+            "history_offsets_ms": [
+              300001,
+              600002,
+              900003
+            ],
+            "library": {
+              "name": "storage-read-retry",
+              "rate": {
+                "unit": "per_request",
+                "min_count": 5,
+                "min_history": 3,
+                "min_peers": 2,
+                "factor": 3,
+                "min_delta": 0.03,
+                "min_requests": 50
+              }
+            }
+          },
+          {
+            "name": "hccl-retry",
+            "index": "sre-lab-events",
+            "scope": "pod",
+            "verified": true,
+            "targets": [
+              {
+                "role": "worker",
+                "stage": "train",
+                "load": "batch-64",
+                "sampling": "full",
+                "uid": "node-a",
+                "pod_uid": "pod-a"
+              },
+              {
+                "role": "worker",
+                "stage": "train",
+                "load": "batch-64",
+                "sampling": "full",
+                "uid": "node-b",
+                "pod_uid": "pod-b"
+              },
+              {
+                "role": "worker",
+                "stage": "train",
+                "load": "batch-64",
+                "sampling": "full",
+                "uid": "node-c",
+                "pod_uid": "pod-c"
+              },
+              {
+                "role": "worker",
+                "stage": "train",
+                "load": "batch-64",
+                "sampling": "full",
+                "uid": "node-d",
+                "pod_uid": "pod-d"
+              }
+            ],
+            "history_offsets_ms": [
+              300001,
+              600002,
+              900003
+            ],
+            "library": {
+              "name": "hccl-retry",
+              "rate": {
+                "unit": "per_request",
+                "min_count": 5,
+                "min_history": 3,
+                "min_peers": 2,
+                "factor": 3,
+                "min_delta": 0.03,
+                "min_requests": 50
+              }
+            }
+          },
+          {
+            "name": "data-read-retry",
+            "index": "sre-lab-events",
+            "scope": "pod",
+            "verified": true,
+            "targets": [
+              {
+                "role": "worker",
+                "stage": "train",
+                "load": "batch-64",
+                "sampling": "full",
+                "uid": "node-a",
+                "pod_uid": "pod-a"
+              },
+              {
+                "role": "worker",
+                "stage": "train",
+                "load": "batch-64",
+                "sampling": "full",
+                "uid": "node-b",
+                "pod_uid": "pod-b"
+              },
+              {
+                "role": "worker",
+                "stage": "train",
+                "load": "batch-64",
+                "sampling": "full",
+                "uid": "node-c",
+                "pod_uid": "pod-c"
+              },
+              {
+                "role": "worker",
+                "stage": "train",
+                "load": "batch-64",
+                "sampling": "full",
+                "uid": "node-d",
+                "pod_uid": "pod-d"
+              }
+            ],
+            "history_offsets_ms": [
+              300001,
+              600002,
+              900003
+            ],
+            "library": {
+              "name": "data-read-retry",
+              "rate": {
+                "unit": "per_request",
+                "min_count": 5,
+                "min_history": 3,
+                "min_peers": 2,
+                "factor": 3,
+                "min_delta": 0.03,
+                "min_requests": 50
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

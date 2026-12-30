@@ -43,20 +43,31 @@ class ToolTests(unittest.TestCase):
 
     def test_task_deduplication_and_persistence(self):
         args = {"job_name": "demo-train", "pod_uid": "pod-failed"}
-        with patch("modules.cluster_diagnostics.src.diagnostics.time.time", return_value=100):
-            task = self.tools.call("start_faultdiag", args)
+        with patch("modules.cluster_inspection.src.diagnostics.time.time", return_value=100):
+            task = self.tools.call("start_faultdiag", args, owner="operator")
             self.assertEqual(task["status"], "running")
-            self.assertEqual(self.tools.call("start_faultdiag", args), task)
+            self.assertEqual(self.tools.call("start_faultdiag", args, owner="operator"), task)
         resumed = Tools(self.database, read_kubernetes)
-        with patch("modules.cluster_diagnostics.src.diagnostics.time.time", return_value=103):
-            result = resumed.call("get_faultdiag_result", {"task_id": task["task_id"]})
+        with patch("modules.cluster_inspection.src.diagnostics.time.time", return_value=103):
+            result = resumed.call("get_faultdiag_result", {"task_id": task["task_id"]}, owner="operator")
         self.assertEqual(result["source"], "synthetic")
         self.assertEqual(result["report"]["pod_uid"], "pod-failed")
+
+    def test_synthetic_task_isolation(self):
+        args = {"job_name": "demo-train", "pod_uid": "pod-failed"}
+        first = self.tools.call("start_faultdiag", args, owner="first")
+        second = self.tools.call("start_faultdiag", args, owner="second")
+        self.assertNotEqual(first["task_id"], second["task_id"])
+        other = Tools(self.database, read_kubernetes, namespace="other")
+        for tools, owner in ((self.tools, "second"), (other, "first")):
+            with self.assertRaises(ToolError) as denied:
+                tools.call("get_faultdiag_result", {"task_id": first["task_id"]}, owner=owner)
+            self.assertEqual(denied.exception.status, 404)
 
     def test_rejects_non_failed_or_unowned_pods(self):
         for uid in ["pod-success", "pod-other-job"]:
             with self.subTest(uid=uid), self.assertRaises(ToolError) as rejection:
-                self.tools.call("start_faultdiag", {"job_name": "demo-train", "pod_uid": uid})
+                self.tools.call("start_faultdiag", {"job_name": "demo-train", "pod_uid": uid}, owner="operator")
             self.assertEqual(rejection.exception.status, 422)
 
     def test_rejects_flag_as_job_name(self):

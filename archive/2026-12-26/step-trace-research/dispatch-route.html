@@ -1,0 +1,43 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>T06 · AllGather 下发路径与最小改动</title><link rel="stylesheet" href="../../../modules/step_trace/docs/style.css">
+<nav><a href="../../../modules/step_trace/docs/research-status.html">进展表</a><a href="../../../modules/step_trace/docs/trace-implementation.html">采集实现总表</a><a href="bucket-plan.html">分片编号</a><a href="bucket-link.html">依赖关联</a></nav>
+<h1>AllGather 的标识在哪传，序号在哪计？</h1><p><a href="parameter-path.html">2026-12-25 逐参数路径修正</a>　公开 285B 样例关闭通信融合。默认按单参数实例关联，融合桶打包及其写入上界仅用于匹配的分支。</p><p>后续核查见<a href="event-window.html">通信模板与事件窗口</a>。Query 后直接计时仅做模拟，ACL 编译入口已关闭。</p><p><a href="mspti-link.html">msPTI 关联验证与开销限制</a>　已查版本的通信活动仅用于已有离线制品，生产默认关闭。</p>
+<aside>当前建议在前端任务入队前把本地实例号绑定到已有 CommHandle，让通信下发与消费等待复用它。普通 AllGather 的计数候选点移至 MindSpore 的 HcclAdapter。只有实际镜像证明该操作族覆盖完整且每组串行，序号才可用于跨 Rank 对齐。尚未修改或运行真实框架。</aside>
+<h2>三种方式的取舍</h2>
+<table><tr><th>方式</th><th>可取得的内容</th><th>缺口与决策</th></tr>
+<tr><td>Python 包装和已有 msPTI、MSTX 制品</td><td>可对照阶段、调用参数、返回句柄、已有通信活动。无需重新构建。</td><td>缺跨异步线程映射。两次相同组、相同大小的调用不能按时间最近关联。适合先核查现场已有字段。</td></tr>
+<tr><td>外部原生扩展注册 OpRunner Hook</td><td><a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/ccsrc/include/pynative/utils/pyboost/op_runner.h#L48-L52">回调签名</a>给出名称、输入及后置输出。需核实符号导出和二进制兼容。</td><td>未直接传出 CommHandle。<a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/ccsrc/pynative/forward/pyboost/template/comm_function_body.tpl#L13-L28">部分模板</a>在 op 调用两侧触发，无法据此确认最终下发线程或设备完成。不能单独承诺完整关联。</td></tr>
+<tr><td>Python 训练标记和 MindSpore 原生小范围改动</td><td>复用句柄及队列闭包携带本地实例号，下发和等待两端读取。按需和设备证据连接。</td><td>首选隔离验证。预计需重建受影响组件。若修改类布局须同步重编所有依赖，不能直接替换单个动态库。无需修改 HCCL 或 CANN。</td></tr></table>
+<h2>实际下发链路</h2>
+<pre>Python 预取     上下文已知 → 建立票号 → 调用 all_gather_into_tensor
+                                    ↓
+前端绑定      创建 CommHandlePy / CommHandle，入队前固定票号
+                 ├─ 派发任务持有句柄 → OpRunner → 后端任务
+                 │                                ↓
+                 │                    下发闭包持有同一句柄
+                 │                                ↓
+                 │                     HcclAdapter 常规入口 ← HCOM 直接调用
+                 │                                ↓
+                 │                     原调用成功后计一次
+                 └─ Python wait → 消费流任务持有句柄 → WaitDeviceEvent</pre>
+<ol>
+<li><a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/python/mindspore/mint/distributed/distributed.py#L1316-L1336">Python 接口</a>先调用原生算子，再返回句柄。返回之后才写入标识存在先下发后打标的竞态。</li>
+<li><a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/ccsrc/pynative/forward/pyboost/comm_handle_py.h#L27-L40">CommHandlePy 构造</a>持有原生共享句柄。<a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/ccsrc/pynative/forward/pyboost/template/pyboost_core_body_comm.tpl#L46-L91">核心模板</a>和<a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/ccsrc/pynative/forward/pyboost/template/pyboost_comm_function.tpl#L17-L40">另一生成模板</a>都在派发前取得句柄并按值捕获。候选改法为选择性传入不可变的 64 位票号，零代表未采样。仅在原生入口确认目标操作后绑定，不能给线程上随后的任意操作贴标。</li>
+<li><a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/ops/kernel/ascend/hccl/pyboost/dist_comm_all_gather_into_tensor.cc#L29-L63">设备实现</a>将 op 传到后端。<a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/ccsrc/pynative/utils/runtime/op_executor.cc#L48-L81">调度器</a>有同步与入队两种路径。不得为观测改变执行模式。</li>
+<li><a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/ops/kernel/ascend/hccl/pyboost/comm_common.cc#L81-L122">下发闭包</a>已有句柄。若需接入外部关联 ID，应在实际调用线程短暂设置，在成功、异常及嵌套退出时恢复。不得直接读取 Python 线程的当前步号。关联 ID 到 msPTI 通信记录的映射尚待验证。</li>
+<li><a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/ccsrc/pynative/forward/pyboost/comm_handle_py.cc#L31-L49">Python 等待</a>与<a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/ccsrc/pynative/utils/pyboost/comm_handle.cc#L142-L158">原生等待任务</a>携带同一句柄与消费流。此处可读票号，但不代表设备实际等待。一个票号有多个消费流时需分开保存，否则保留未决。</li>
+</ol>
+<h2>为什么调整计数点</h2>
+<table><tr><th>路径</th><th>经过 PyBoost 公共下发</th><th>经过常规 HcclAllGather 适配器</th></tr>
+<tr><td>PyBoost 等长张量 AllGather</td><td>是</td><td>是</td></tr>
+<tr><td><a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/ops/kernel/ascend/hccl/hcom_ops_all_gather_into_tensor.cc#L59-L73">HCOM 直接 Launch</a></td><td>否</td><td>是</td></tr>
+<tr><td><a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/ops/kernel/ascend/hccl/hcom_all_gather.cc#L39-L68">HCOM 经通信库</a></td><td>否</td><td><a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/ccsrc/plugin/ascend/res_manager/collective/ascend_collective_comm_lib.cc#L451-L465">选择该 Ascend 实现时经过</a></td></tr>
+<tr><td><a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/ops/kernel/ascend/hccl/pyboost/dist_comm_all_gather_into_tensor_uneven.cc#L90-L115">不等长 AllGatherV</a></td><td>是</td><td>否，独立接口</td></tr>
+<tr><td><a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/ops/kernel/ascend/hccl/hcom_all_gather_matmul.cc#L99-L127">LCOC 融合分支</a></td><td>否</td><td>未经过该入口</td></tr></table>
+<p>仅在<a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/ccsrc/plugin/ascend/res_manager/hccl_adapter/hccl_adapter.cc#L400-L416">适配器中实际函数返回成功</a>后计入普通 AllGather。跳过模拟提前返回。PyBoost 层不再重复计数。计数范围是每个已核实通信域代次内的普通 AllGather，不是全组所有通信的全局序号。未知路径、图捕获与重放、多流并发或组重建无法核实时停用。适配器本身无法补回绕行操作的训练语义。</p>
+<p><a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/ccsrc/plugin/ascend/res_manager/hccl_adapter/hccl_adapter.cc#L83-L122">现有 MSTX 消息</a>可包含操作、组名、类型、数量和流号。组名有时为 na，没有微批、参数桶或生产者引用。只读已有记录，不为排查默认打开全通信标记。</p>
+<h2>核查与验证边界</h2>
+<pre>python3 -m modules.step_trace.lab.dispatch_audit /path/to/mindspore/mindspore
+python3 -m pytest -q modules/step_trace/tests/test_dispatch_audit.py</pre>
+<p>固定版本 dde43509 的 16 项文本检查均找到预期位置。工具只读源码，不导入框架。anchors_found 只说明代码片段按预期顺序出现。review_required 或 unavailable 需要复查。Python 工作线程模拟验证主线程上下文不自动出现，倒序消费时显式携带的标识可区分两次调用。没有运行 MindSpore 或 msPTI。</p>
+<p>下一项验证用相同组、相同大小、相同流的两个调用，分别检查实际构建选择的模板、编译产物中的票号交接、设备活动映射及丢失处理。每个被选实例最多保留提交、下发与单一等待三处本地标记。按组计数的 CPU 成本覆盖未选提交，需测吞吐、高分位、内存、丢样、输出和时限。无可靠关联则只输出阶段或组线索。</p></html>

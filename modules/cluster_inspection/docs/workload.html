@@ -1,0 +1,34 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>事故时作业分配与巡检证据</title><style>body{font:17px/1.7 system-ui;max-width:1050px;margin:auto;padding:4vw;background:#f6f9fc;color:#18344a}h1,h2{line-height:1.35}h1{font-size:clamp(25px,4vw,42px)}a{color:#005e84;text-decoration-thickness:1px;text-underline-offset:.18em}nav a{margin-right:16px}aside,pre{background:#13374e;color:white;padding:20px;border-radius:12px;overflow:auto}section{margin:1em 0;background:white;border:1px solid #d2e0eb;border-radius:10px;padding:1em;overflow:auto}li{margin-bottom:.42em}small{color:#4f6978}code{overflow-wrap:anywhere}th,td{text-align:left;vertical-align:top;padding:10px;border-bottom:1px solid #d2e0eb}th{background:#e1eef2}table{border-collapse:collapse;width:100%}p,li,td{overflow-wrap:anywhere}</style>
+<style>pre{white-space:pre-wrap;overflow-wrap:anywhere}summary{cursor:pointer}section{scroll-margin:1em}h2{font-size:1.35em}aside a{color:white}details{padding:.8em}</style><nav><a href="index.html">巡检首页</a><a href="research-status.html#workload">进展</a><a href="../../../archive/2026-12-26/inspection-review/review-fr02.html#contract">范围接口建议</a><a href="../../../archive/2026-12-26/inspection-examples/workload-example.html">查看模拟报告</a></nav>
+<h1>事故时作业分配与巡检证据</h1><p><a href="history.html">历史分配采集、分段生成和现场验收</a></p><small>2026-12-26　夜莺 v9.4.0 · 固定登记计划 · 本地模拟</small>
+<aside>现在可以回答某次作业尝试在信号发生时是否分配到了该设备。分配记录不能证明作业确实经过该端口，也不能证明该设备造成了本次变慢。</aside>
+<section><h2>交接时刻，哪台机器仍属于目标作业</h2>
+<pre>             00:00:00                  00:00:10                     00:05:00 UTC
+Rank 0       ├──── Pod A · 节点 A ──────┤
+                                       ├──── Pod B · 节点 B ───────────────┤
+设备信号                                ↑ A 与 B 同时异常
+分配关系                                  A 未分配    B 匹配 Rank 0
+接入信息                                  同属 sw-1，B 的接入端口为 p3</pre>
+<p>示例中 A 的分配在 00:00:09.999 结束。B 的分配从 00:00:10.000 开始，Pod UID 随之变化。两台异常均保留在集群视图。作业视图只计 B。若交界两侧的样本用于计算一个计数器增量，该增量无法归到其中任意一段。</p>
+<p><a href="../../../archive/2026-12-26/inspection-examples/workload-example.html">打开离线报告</a>，查看“设备信号与作业分配”和“事故窗口成员记录”。报告来自模拟响应，测试明确启用可信模拟后端。<a href="../examples/workload-registry.json">登记样例</a>默认关闭 verified_prom。真实后端完整性核实前，样本显示查询未核实。</p></section>
+<section><h2>配置和预检</h2><p>管理员在注册项中同时提供 plan、snapshot 和 workload。保持现有按用户和命名空间授权。一个计划绑定一个 Job UID、run_id 和 attempt_id，跨重试分别登记。相同名称不得代替 UID。无 workload 时保留集群巡检行为。</p>
+<table><tr><th>输入</th><th>约束</th></tr>
+<tr><td>作业与库存</td><td>cluster_id、source、namespace、inventory_revision 必须匹配。revision 是分配历史的版本。scope_id 由库存、分配历史和网络清单的内容计算，用于核对同一快照。该值不能证明来源可信。</td></tr>
+<tr><td>有效期</td><td>每段重复声明作业、运行和尝试身份，给出 source_ref 和首尾均包含的毫秒区间。按时间升序登记，范围必须在巡检窗口内。交界须精确到毫秒，无法消歧时留出未决区间。</td></tr>
+<tr><td>成员</td><td>每段列出 rank、pod_uid、node_uid、physical_npu 和 vdie_id。按固定 world_size 核对从零起的 Rank。相同 Rank 或相同节点上的相同 Die 在同段不得重复，同一 Pod UID 不得换节点。节点与 Die 必须在库存中。</td></tr>
+<tr><td>接入网络</td><td>复用 network_inventory 中已验证的单跳 RoCE 连接。核对连接在信号时刻或增量两端均有效，且物理卡与分配一致。连接过期不展示端口，卡号冲突则归属未决。切换多版接线时需分别登记计划。</td></tr></table>
+<pre>python3 -B -m modules.cluster_inspection.src.preflight   modules/cluster_inspection/examples/workload-registry.json   training workload-demo omissions.jsonl</pre>
+<p>只读预检输出 preflight.workload 下的范围标识、身份、历史空段数和成员不足段数。详细遗漏文件仍记录库存和预算缺口。任务启动和状态查询返回同一标识。若历史有缺口，仍然允许执行集群查询。</p></section>
+<section><h2>如何读结果</h2><p>coverage 描述查询与样本覆盖。summary.workload 单独记录作业关系。member_signal_nodes 按节点 UID 去重。marks 按保留的设备信号点和正增量区间计数。同一节点可能同时出现匹配与未匹配的设备。仅使用保留的节点事件，每条序列最多 64 个标记，省略量见 omitted_marks。</p>
+<table><tr><th>状态</th><th>能说明什么</th></tr>
+<tr><td>member</td><td>信号节点、Die 与当时记录匹配。有明确证据时附 Rank、Pod UID、物理卡和接入端口。</td></tr>
+<tr><td>other_device</td><td>分段成员齐全，信号设备未分配给目标尝试。共享网络、主机或存储的间接影响仍需调查。</td></tr>
+<tr><td>history_gap / missing_rank</td><td>信号时刻无分配历史，或该段缺 Rank 且未匹配。不能用当前分配回填。已核实的其他成员仍有效。</td></tr>
+<tr><td>cross_segment / card_conflict / unverified_query</td><td>增量跨段、卡号矛盾或查询未核实。保留集群事实，暂不计入作业匹配。</td></tr></table>
+<p>从 member_event_ref 和 member_event_position 直接点查首条匹配证据。按位置查询时不要再加节点过滤，以免改变位置。离线报告根据快照重新计算关系，并校验批次引用、末次信号、查询状态和汇总数量。</p>
+<p>当前没有自动从作业名解析尝试，也没有从 Kubernetes、调度器或 RankTable 持续构建历史。现场要核验来源修订、分配有效期和 Pod 到设备的真实绑定。单次 RankTable 缺少区间证明。共享域、基线、日志、错误码仍依据各自证据解释，未统一推导作业影响。</p></section>
+<section><h2>验证与成本</h2><p><a href="../tests/test_workload.py">对照测试</a>覆盖边界交接、同机不同 Die、过期连接、物理卡冲突、历史断档、跨段增量、混入其他尝试、权限隔离和报告篡改。<a href="../src/workload.py">绑定实现</a>按有序区间查找，保留成员索引。报告包含完整分配明细，应按作业权限保存。</p>
+<pre>python3 -B -m pytest -q -p no:cacheprovider modules/cluster_inspection/tests/test_workload.py
+python3 -B -m modules.cluster_inspection.lab.service_budget --workload</pre>
+<p>同时启用现场映射、库存和分配历史，8,192 个模拟目标、2 台异常，读取一条匹配事件时六轮累计 23,892 token，峰值 5,383。无异常为 18,732 / 4,990。1,024 台异常为 24,788 / 5,831。按 o200k_base、初始 2,000、Skill 1,488、单次指令 60、回答 400 估算。未测真实模型账单或现场后端开销。</p></section></html>

@@ -3,9 +3,9 @@ import argparse
 import json
 from pathlib import Path
 
-from modules.simulation.src.a3_fabric_exporter import trend_seeds
+from modules.simulation.src.a3_fabric_exporter import FRAME_BYTES, trend_seeds
 from modules.common.json_file import save_json
-from modules.simulation.src.generate_training_topology import devices, topology
+from modules.topology.src.a3_wiring import devices, topology, endpoint, fabric_inventory
 from modules.observability.src.a3_metric_catalog import COUNTERS, PREFIX
 from modules.topology.src.a3_fabric_dashboard import ROLE_NAMES, dashboard, detail_dashboard
 from modules.topology.src.fabric_links import link_id
@@ -13,54 +13,6 @@ from modules.topology.src.n9e_server_dashboard import write_metric
 
 SCENARIOS = ("healthy", "electrical-degrade", "lingqu-optical-degrade", "roce-congestion")
 
-
-
-def endpoint(device, port, **attributes):
-    return {"device": device, "port": port, **attributes}
-
-
-def fabric_inventory():
-    """Allocate logical endpoints with an explicit synthetic naming convention."""
-    snapshot = topology()
-    by_pod = {}
-    for pod, roce, host, card in devices(snapshot):
-        by_pod.setdefault(pod["id"], {}).setdefault(host["id"], (roce["id"], []))[1].append(card)
-    for pod, hosts in by_pod.items():
-        for host_index, (host, (roce, cards)) in enumerate(hosts.items(), 1):
-            leaf_slot = (host_index - 1) % 6
-            for plane in range(1, 8):
-                l1 = f"{host}/l1-p{plane}"
-                for index, card in enumerate(cards, 1):
-                    yield {
-                        "superpod": pod, "segment": "hccs_electrical", "plane": plane,
-                        "left": endpoint(card["id"], f"sim-hccs-p{plane}", node_uid=host),
-                        "right": endpoint(l1, f"sim-chip-{index}"),
-                    }
-                for chip in range(1, 17):
-                    cage = (chip + 1) // 2
-                    channel = "a" if chip % 2 else "b"
-                    l2 = f"{pod}/l2-p{plane}-cage{cage:02}"
-                    yield {
-                        "superpod": pod, "segment": "hccs_optical", "plane": plane,
-                        "left": endpoint(l1, f"sim-uplink-{chip:02}", cage=f"sim-p{plane}-cage{cage:02}",
-                                         channel=channel),
-                        "right": endpoint(l2, f"sim-down-host{host_index:02}-{channel}", chip=chip,
-                                          cage=f"sim-host{host_index:02}", channel=channel),
-                    }
-            for offset, card in enumerate(cards, 1):
-                yield {
-                    "superpod": pod, "segment": "roce_access", "plane": None,
-                    "left": endpoint(card["id"], "sim-roce", node_uid=host),
-                    "right": endpoint(roce, f"sim-down-{leaf_slot * 8 + offset:02}"),
-                }
-        leaves = sorted({leaf for leaf, _ in hosts.values()})
-        for index, leaf in enumerate(leaves, 1):
-            for spine in ("a", "b"):
-                yield {
-                    "superpod": pod, "segment": "roce_uplink", "plane": None,
-                    "left": endpoint(leaf, f"sim-up-{spine}"),
-                    "right": endpoint(f"sim-roce-spine-{spine}", f"sim-{pod}-leaf{index:02}"),
-                }
 
 
 def training_links(inventory, host, leaf):
@@ -102,8 +54,8 @@ def observations(link, degraded, phase, side):
         "port_link_speed_bytes_per_second": 50_000_000_000 if roce else 25_000_000_000,
         "port_rx_bytes_per_second": 19_000_000_000 if not impact else 8_000_000_000,
         "port_tx_bytes_per_second": 20_000_000_000 if not impact else 9_000_000_000,
-        "port_rx_packets_total": 1_000_000 + (50_000 if impact else 100_000) * int(phase == "incident"),
-        "port_tx_packets_total": 1_050_000 + (52_000 if impact else 102_000) * int(phase == "incident"),
+        "port_rx_packets_total": 1_000_000 + (8_000_000_000 if impact else 19_000_000_000) * 50 // FRAME_BYTES * int(phase == "incident"),
+        "port_tx_packets_total": 1_050_000 + (9_000_000_000 if impact else 20_000_000_000) * 50 // FRAME_BYTES * int(phase == "incident"),
         "port_discards_total": 10 + (16 if local_impact else 0),
         "crc_errors_total": 20 + (49 if local_impact and not roce else 0),
         "fec_corrected_total": 400 + (1250 if local_impact and not roce else 0),

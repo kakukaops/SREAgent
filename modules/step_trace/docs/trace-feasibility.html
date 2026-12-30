@@ -1,0 +1,68 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>T06 · Trace 采集可行性矩阵</title><link rel="stylesheet" href="style.css">
+<nav><a href="research-status.html">调研进展表</a><a href="trace-granularity.html">逻辑需求</a><a href="stage-sites.html">逐行源码</a><a href="trace-probe.html">设备原型</a></nav>
+<h1 id="p3">P3 · 慢 Step 全链路采集可行性评审</h1>
+<p><a href="collection-plan.html">P4 · 最小采集方案与能力边界</a></p>
+<p>2026-12-25　<a href="minimum-evidence.html#p2">P2 场景要求</a> · <a href="#inventory">12 项矩阵</a> · <a href="#cross">跨阶段条件</a> · <a href="#cost">预算与验收</a> · <a href="#bucket">历史回放</a></p>
+<aside>结论　12 项中，1 项已有日志可用于初筛，6 项有主机边界或分支可做框架标记，5 项通信依赖仍需核验真实下发与等待。分组按当前最直接的用途，每项只计一次。全链路尚无目标镜像的性能实测。任何新增采集默认关闭。</aside>
+<h2>先看单次异常能否留下证据</h2>
+<pre>已有日志、平台快照和 Metric
+        ↓ 对齐作业、尝试、更新、事件时间
+作业慢步 → 同角色组及 Rank 进度 → 可比阶段与独立旁证 → 事故时节点 UID
+                   ↓ 等待有歧义
+             回查同次操作及消费者 → 缺边时保留组或 Rank</pre>
+<p><b>日志能看到尖峰，在线窗口仍可能收不到这一步。</b> <code>xing_log_check.py</code> 能检查步号、跳步和样本变化。LossCallback 的主机耗时不能直接填成成功更新或设备完成。现有 <code>observed_window.py</code> 第 220–245 行要求 Elasticsearch 每步唯一记录、completed 为真，以及 Prometheus 同一毫秒的有效耗时。两端已有时长冲突则不采信，关联明细的事件时间也必须与该步一致。不同步的抓取时间不可就近拼接。需核对采集器能否在保留原始时间的同时传递共同的步事件标识和时间。</p>
+<p><b>补查只能读取之前已保存的记录。</b> 同文件第 291–350 行的按需明细路径在慢步确认后才筛查，最多取八名候选、最近三个慢步。单次极慢或离散超限可能不触发。故障前没有对应阶段证据，事后不能补出该步的依赖。若只能读到聚合均值，结论降为窗口慢。<a href="minimum-evidence.html#time">查看六组触发对照</a>。</p>
+<h2 id="inventory">沿用 P1 的 12 项矩阵</h2>
+<p>来源为 MindFormers a4bca260 公共快照及已有 HyperParallel、MindSpore 核查。<a href="stage-sites.html">调用点</a>、<a href="trace-implementation.html">框架和工具分工</a>、<a href="../../../archive/2026-12-26/step-trace-research/parameter-path.html">非融合分支</a>可交叉核对。“主机标记”需要包装方法或修改训练代码，只能描述主机执行。“通信依赖”即使已有调用入口，仍缺能直接支持设备时间或传播判断的完整证据。末列按每名参与 Rank 估算候选摘要数量，不代表实测成本或全部底层调用次数。</p>
+<div style="overflow:auto"><table style="min-width:1120px"><tr><th>位置与粒度</th><th>可复用或需补充</th><th>缺失对算法的影响</th><th>建议实现手段</th><th>定界用途与证据</th><th>成本与验证条件</th></tr>
+<tr><td><b>复用日志</b><br>Step · 日志<br>每输出 Rank 每命中步</td><td><a href="node-review.html#log-audit">LossCallback</a> 的步号、主机耗时、样本数、全局批量及跳步计数。由采集器关联轮次、Rank 和日志时间。</td><td>不能代表设备完成。少数 Rank 日志只做作业筛查。</td><td>日志转接，无框架改动</td><td>筛查作业慢步<br>已有主机日志，输出范围待核</td><td>未实测。沿用输出周期，每条一份。核对步连续性、成功更新、耗时口径和两端对齐。</td></tr>
+<tr><td><b>主机标记</b><br>取数 · 入口<br>每选中输入交接</td><td>Trainer 1617、1621、1628。真实读者 next 两侧补单调时钟与微批标识，广播源与接收端分开。</td><td>仅能确认主机调用慢。无消费边界时不能把预取慢归到当前步。</td><td>MindFormers 取数包装</td><td>识别输入迟到<br>源码入口，消费归属未证</td><td>未实测。每选中交接一份。验证输入批次确实在目标微批消费，区分预取和接收。</td></tr>
+<tr><td><b>主机标记</b><br>前向 · 入口<br>每选中微批</td><td>2092 的 compute_loss 包含损失处理。主机起止标注为提交跨度，附累积位置。设备进度另核同流标记。</td><td>不能用提交差值认定计算慢。缺少路由负载时专家工作量不可比。</td><td>MindFormers 微批标记，设备时间需原生支持</td><td>比较同角色前向进度<br>源码入口，设备跨度未证</td><td>未实测。每选中微批一份。验证相同锚点、有效 token、路由负载与前向角色。</td></tr>
+<tr><td><b>主机标记</b><br>反向 · 入口<br>与前向同一微批</td><td>2108、2124 区分分支和提前返回，带重算策略、末微批标识。内部等待需关联梯度桶。</td><td>无法分离重算、通信重叠和本地执行。</td><td>MindFormers 反向分支标记，关联梯度桶</td><td>排除重算及上游等待<br>源码入口，重叠未分离</td><td>未实测。每选中微批每实际分支一份。验证重算次数、累积位置与梯度等待覆盖。</td></tr>
+<tr><td><b>通信依赖</b><br>参数 AllGather · 缺口<br>每选中预取实例</td><td><a href="../../../archive/2026-12-26/step-trace-research/parameter-path.html">非融合主路径</a>按实际分片参数和预取句柄关联消费微批。508、516 仅适用融合分支。需把实例标识传到原生下发，核实就绪、实际开始、完成与等待。</td><td>仅凭发起和 wait 调用不能确认谁先迟到，预取可能跨微批。</td><td>HyperParallel 分片结果 + MindSpore 原生传参</td><td>区分自身退化与被动等待<br>源码及模拟，实例传递未接通</td><td>未实测。每选中模块一份，必要时附选中实例。核对预取复用、跳过、实际等待与模块对应关系。</td></tr>
+<tr><td><b>通信依赖</b><br>CP · 缺口<br>同组同方向同次交换</td><td><a href="https://github.com/mindspore-ai/mindformers/blob/a4bca260424a9d848abf191cd7758f83be80bc00/mindformers/distributed/style.py#L643-L679">适配器</a>按布局选择 CP 样式。需核实实际后端及交换序号，附注意力块和微批。</td><td>配置 CP=4 不能推出实际交换种类和就绪时刻。整组前向慢时保留组范围。</td><td>CP 适配器 + 原生下发，msPTI 仅离线核查</td><td>缩小上下文交换范围<br>配置和入口，同次交换未证</td><td>未实测。每选中交换每方向一份。核对后端、成员、对端、序号及时间误差。</td></tr>
+<tr><td><b>通信依赖</b><br>梯度 ReduceScatter · 入口<br>每选中分片桶</td><td>融合路径 593、611、647，非融合路径待核。区分异步与同步回退。关联桶、实际分片组和累积位置，补同次依赖边界。</td><td>不能把单桶完成当成全部梯度就绪。</td><td>HyperParallel 梯度桶 + 原生等待</td><td>识别分片归约拖尾<br>部分入口，实际完成未证</td><td>未实测。每选中归约一份。先核非融合路径，核对累积末次与完成覆盖，不外推全部梯度。</td></tr>
+<tr><td><b>通信依赖</b><br>复制组 AllReduce · 入口<br>每选中活跃桶</td><td>融合路径 621、636，非融合路径待核。关联复制组、桶与等待方。无活跃桶和未采到分开编码。</td><td>缺关联时无法判断延迟来自分片还是复制阶段。</td><td>HyperParallel 复制组 + 原生等待</td><td>区分复制组传播<br>部分入口，活跃组待核</td><td>未实测。每选中活跃归约一份。核对复制组、实际执行次数和消费方，未启用单列。</td></tr>
+<tr><td><b>主机标记</b><br>梯度处理 · 入口<br>每实际更新尝试</td><td>utils 889、915、930 分开标注本地范数、全局归约和既有回读，记录裁剪分支。不得增加回读。</td><td>只有末端读数时保留整个处理段，不能认定本地范数慢。</td><td>MindFormers 分支 + 可选同流事件</td><td>区分范数计算及归约<br>已有回读，分段未证</td><td>未实测。每更新尝试一份。核对有限性、裁剪分支与已有回读流，不增加回读。</td></tr>
+<tr><td><b>主机标记</b><br>优化器 · 入口<br>每实际执行更新</td><td>Trainer 2238 区分执行和跳过。复用负责权重、角色及布局版本，按实际同类工作量比较。</td><td>非执行者不能当作零耗时健康对照。</td><td>MindFormers 优化器角色标记</td><td>排除分工与跳步差异<br>调用入口，角色与设备进度待核</td><td>未实测。每更新尝试一份。核验执行或跳过、权重归属、布局变化与可比工作量。</td></tr>
+<tr><td><b>通信依赖</b><br>Muon 通信 · 缺口<br>每选中汇聚或分发</td><td>1989、1991、2021、2111 对齐实际执行者、批次、方向及对端。需区分完整输入就绪与句柄清理。</td><td>无法仅凭优化器总耗时区分分工、等待和本地退化。</td><td>Muon 调用标记 + 原生下发，msPTI 仅离线核查</td><td>区分执行者与等待者<br>源码入口，跨批依赖未证</td><td>未实测。每选中通信批次每方向一份。核对 Owner、对端和有效输入，排除句柄清理。</td></tr>
+<tr><td><b>主机标记</b><br>步尾 · 入口<br>每步及下一步首边界</td><td>1750 的损失归约与范数归约分开。1509、1517 的回调与 flush 另标主机边界，核对检查点、评估与重启。</td><td>日志打印时刻不能代替设备完成或下一步开始。</td><td>现有日志 + 必要的回调边界</td><td>排除日志和维护活动干扰<br>主机回调，设备完成未证</td><td>未实测。每选中步一份。核对相邻更新、保存、评估、日志刷新和重启边界。</td></tr></table></div>
+<h2 id="cross">哪些条件跨越多个阶段</h2>
+<table><tr><th>必要事实</th><th>来源、频率和接入条件</th><th>缺失时的决策</th></tr>
+<tr><td>事故时身份与比较组</td><td>平台调度、启动记录和并行组快照，启动及变更时各保存一版。每 Rank 关联角色、组代次、物理卡、节点 UID 和有效时间。实际通信组单独保存。</td><td>无可信成员就不排序。缺绑定止于 Rank。四人 CP 组不能直接满足当前八人比较门槛，须另核同角色对照。</td></tr>
+<tr><td>同步前进度</td><td>在线读取带前缀的 rank_progress_seconds，每个有效步每 Rank 一个同锚点观测。<a href="progress.html">进度核查</a>要求明确起点和输入就绪边界。查询接口已存在，目标训练端是否产出未证实。</td><td>主机提交跨度不能代填。无进度时仅在已有可靠迟到线索或阶段证据时局部核验，否则止于作业。</td></tr>
+<tr><td>阶段独立性与传播</td><td>已有 rank_phase 摘要需标明基线、comparable、wait_excluded 的来源。按选中同组同步实例核验全部可能前驱、消费者与误差。rank_sync_wait_seconds 现用于展示。<a href="../../../archive/2026-12-26/step-trace-research/module-wait.html">等待位置反例</a>表明总量不证明分离。</td><td>等待覆盖未知时不认定本地退化。当前算法对未标记风险仍有缺口，不能靠填真值解决。</td></tr>
+<tr><td>实际工作量与资源旁证</td><td>每个可比阶段关联有效 token、重算、DSA 分块、实际专家负载或 Owner。复用平台现有频率、CPU 压力和存储时延，按设备或主机原周期查询，保留新鲜度。</td><td>负载缺失不做相应跨角色比较。资源样本跨越多个微批时只能作窗口旁证，缺旁证时现有节点规则不能升级。</td></tr></table>
+<h2 id="cost">成本、验收与停止条件</h2>
+<p>组内选样须共用组版本、步号与实例，沿用已有调度，无额外集合通信。若每步有 G 名参与者、每人选 M 个实例、每实例一份 B 字节摘要，S 个命中步原始载荷为 G × M × S × B。以 A3 清单的假设为例，64 人组每分钟 60 步、每 20 步选一次、每人一份 256 字节摘要，约 48 KiB/分钟。未计序列化、索引、计数和设备开销。该频率在任意连续三步内最多命中一次，无法独立提供当前筛查所需的两步命中。不得把它作为单步告警保障。</p>
+<p>主机标记候选使用单调时钟和有界异步缓存，满时丢样计数，不阻塞训练。要保留短异常，需核验实际留存时间能覆盖检测、投递与补查延迟，超出 SLA 单列。设备计时只在隔离作业验证，不新增同步，<a href="../../../archive/2026-12-26/step-trace-research/timing-contract.html">原记录流的既有直接同步</a>才进入读取候选。跨流完成只作进度，<a href="../../../archive/2026-12-26/step-trace-research/mspti-link.html">已查 msPTI 通信活动</a>限已有离线制品。无合规来源的字段标缺失。</p>
+<p>现场按相同镜像、拓扑、负载与暖机条件交替比较关闭、仅主机标记、加入实例关联及有界设备抽样。分别报告全步与命中步吞吐、Step P50/P99、下发 CPU、HBM、峰值队列、输出字节、丢样、同组覆盖和事故至定界时延。客户预算与实测尚缺，未通过前不启用新增采集。若只剩镜像差异或实测问题，停止源码延伸。</p>
+<h2>Metric 配合条件 · 专家负载不能默认可得</h2>
+<p>在 MindFormers a4bca260 的训练包中检索 moe_tpe。<a href="https://github.com/mindspore-ai/mindformers/blob/a4bca260424a9d848abf191cd7758f83be80bc00/mindformers/config/config.py#L764-L794">配置</a>的 save_tokens_per_expert_interval 默认关闭。<a href="https://github.com/mindspore-ai/mindformers/blob/a4bca260424a9d848abf191cd7758f83be80bc00/mindformers/trainer/trainer.py#L1478-L1492">Trainer</a> 发出步开始标记，<a href="https://github.com/mindspore-ai/mindformers/blob/a4bca260424a9d848abf191cd7758f83be80bc00/mindformers/tools/monitor.py#L561-L619">MoeMonitor</a> 还要求微批记录。该快照未找到后一事件的显式发送点。<a href="https://github.com/mindspore-ai/mindformers/blob/a4bca260424a9d848abf191cd7758f83be80bc00/mindformers/tools/monitor.py#L650-L659">转换路径</a>可能调用 asnumpy。只读复用现场已有同层、同微批、同分片的负载摘要，禁止为此默认开启回读。缺失时标注工作量未知。</p>
+<h2>从采集到算法还有一道接口缺口</h2>
+<p>仓库 observed_window.py 的阶段投影保留阶段、时长、基线、可比性和等待声明等摘要。通信投影含组、序号、成员、就绪和传输摘要，未单列消费者需要与释放、生产者引用及微批。xing_dependency.py 的独立回查还要求 producer_id、need_ms、release_ms、end_ms、clock_id 与误差，仅支持同一步，跨微批 AllGather 需下述显式引用。不能把这两种输入视作已贯通。跨步预取必须保留两端标识，当前回查不支持时输出未匹配。</p>
+<h2 id="bucket">T06 · 一个 AllGather 桶的只读回放</h2>
+<p>运行 <code>python3 -m modules.step_trace.lab.bucket_replay</code>。1024 Rank 合成拓扑只取四个 TP 组用于宏观比较，另取一个分片组回查，五个健康步和两个观测步。上游组缺少独立组间对照，只能做局部回查。此例采用模拟 TP 配置，不代表公开 PP=1、TP=1 样例实际出现该下游通信。</p>
+<pre>                      健康步       第 6、7 步
+分片组 10 · 桶 3
+  Rank 10 输入就绪        80            80 ms
+  Rank 138 输入就绪       80           100 ms
+  Rank 10 本地完成        85           105 ms
+  最晚就绪到完成           5             5 ms
+消费者 Rank 10
+  需要输入                78            78 ms
+  解除依赖                85           105 ms
+  等待跨度                 7            27 ms
+  下游输入就绪           100           120 ms</pre>
+<p>等待增量 20 ms 与消费者进度增量一致。最晚就绪到本地完成的尾段没有增长，不能把该尾段直接解释为纯传输。结合模拟的唯一依赖、时钟误差和计算摘要，回查到 Rank 138 的计算阶段。算法没有确认该物理节点异常。</p>
+<table><tr><th>合成输入</th><th>投影和回查结果</th></tr>
+<tr><td>正常进度</td><td>消费者组没有产生回查路径。</td></tr>
+<tr><td>Rank 10 继承等待</td><td>两步均从 10 回查到 138，停在 phase_candidate。</td></tr>
+<tr><td>上游少一个成员</td><td>投影报告 missing member，整批不进入回查。</td></tr>
+<tr><td>微批 1 预取、微批 2 消费，逐步引用完整</td><td>两步均从 10 回查到 138。</td></tr>
+<tr><td>相同预取但缺显式引用，或健康步引用错桶、错轮次</td><td>停在 10，返回 unmatched_window，不按时间邻近猜测。</td></tr></table>
+<h3>接口边界</h3>
+<p>真实 build_window 仍只投影目标步的普通通信摘要。离线 project 同时读取已准入的步窗口和原始事件中的可选 dependency_detail。它按版本、轮次、步时间、组、序号和绑定核对，保留逐步成员行。缺少明细时无法由摘要恢复。示例假定组和绑定在窗口中稳定，未证明真实采集端会产出明细。</p>
+<p>同一步跨微批仅对 AllGather 前驱开放。消费者需提供 producer_id 和 producer_ref，后者逐步匹配前驱 scope 的全部身份字段以及 axis、step_id，包括健康基线。不同步、非唯一依赖、时钟不一致均不追溯。同微批旧数据仍可使用原窗口引用。当前只读回放没有更改线上采集或节点判定。</p>
+<h3>实例核查进度</h3><p>已验证模拟标识的匹配规则。真实计划需在目标镜像按实际参数或融合桶复核。没有可靠标识时保留未匹配，不增加全量通信追踪。</p></html>

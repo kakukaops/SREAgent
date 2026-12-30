@@ -1,0 +1,33 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Xing4.1 · 两次参数等待之间做了什么</title><link rel="stylesheet" href="../../../modules/step_trace/docs/style.css"><main>
+<nav><a href="../../../modules/step_trace/docs/research-status.html">调研进展表</a><a href="parameter-path.html">逐参数预取</a><a href="module-wait.html">粒度对照</a></nav>
+<h1>两次参数等待之间做了什么？</h1>
+<p class="lead">2026-12-25 · T06　公开 285B 样例优先验证模块级参数准备区间。常规第 0 维解包走视图。其他维度可能有数据重排。未发现必须默认逐参数计时的依据。模块跨度可能包含框架下发空洞，不能直接当作通信等待时长。</p>
+<h2>一、真正位于两次等待之间的代码</h2>
+<pre>模块内按实际顺序处理已预取的参数
+   A 的真实等待入流
+          ↓
+   解包 A ─┬─ identity_dim0 或支持的同维交错布局 → view
+           └─ chunk_cat_non_dim0 → chunk → cat → contiguous
+          ↓
+   初始化或复用参数 → 更新模块引用、共享引用和反向钩子
+          ↓
+   B 的真实等待入流 → 解包 B → … → 最后一次等待 → 最后一个参数还原</pre>
+<p>上图表示框架调用和下发顺序。设备可异步执行，Python wait 返回不代表设备等待结束。模块准备跨度与设备首末等待跨度应分别命名。若只圈住第一次等待之前到最后一次等待之后，最后一个参数的还原落在区间外。</p>
+<table><tr><th>位置</th><th>源码结论</th><th>定界限制</th></tr>
+<tr><td>非融合参数循环</td><td><a href="https://repo.mindspore.cn/mindspore/hyper-parallel/version/202607/20260703/r1.0.0_20260703000008_14380de6b82098d1455f1ea1229e946337a0351c_newest/coverage/htmlcov/z_15edae29415bf228_hsdp_state_py.html#t133">HSDPState</a> 逐参数调用 <a href="https://repo.mindspore.cn/mindspore/hyper-parallel/version/202607/20260703/r1.0.0_20260703000008_14380de6b82098d1455f1ea1229e946337a0351c_newest/coverage/htmlcov/z_193f6319e181a474_param_py.html#t731">wait_for_unshard</a>，有句柄才执行 wait，随后初始化、切换参数。</td><td>实际等待数量可能少于参数数目。不能把调用列表直接当成已入流等待列表。</td></tr>
+<tr><td>解包</td><td><a href="https://repo.mindspore.cn/mindspore/hyper-parallel/version/202607/20260703/r1.0.0_20260703000008_14380de6b82098d1455f1ea1229e946337a0351c_newest/coverage/htmlcov/z_193f6319e181a474_param_py.html#t410">从输出还原参数</a>复用 <a href="https://repo.mindspore.cn/mindspore/hyper-parallel/version/202607/20260703/r1.0.0_20260703000008_14380de6b82098d1455f1ea1229e946337a0351c_newest/coverage/htmlcov/z_193f6319e181a474_pack_utils_py.html#t169">build_rs_plan</a>。<a href="https://repo.mindspore.cn/mindspore/hyper-parallel/version/202607/20260703/r1.0.0_20260703000008_14380de6b82098d1455f1ea1229e946337a0351c_newest/coverage/htmlcov/z_193f6319e181a474_pack_utils_py.html#t276">解包函数</a>先 view，仅非第 0 维重排分支显式拼接。仅适用于该实现支持的布局。</td><td>未见此处执行模型前向矩阵计算。cat 可能产生实际搬运，不能按代码行数估算耗时，也不能把 contiguous 固定算成再复制一次。</td></tr>
+<tr><td>参数绑定</td><td><a href="https://repo.mindspore.cn/mindspore/hyper-parallel/version/202607/20260703/r1.0.0_20260703000008_14380de6b82098d1455f1ea1229e946337a0351c_newest/coverage/htmlcov/z_193f6319e181a474_param_py.html#t373">初始化与复用</a>区分普通参数和 DTensor。普通 .data 在 <a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/ccsrc/pybind_api/pynative/tensor/tensor_py_reg.cc#L680-L692">绑定层</a>调用 <a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/core/ir/tensor.cc#L249-L259">shallow_copy_from</a>，更新地址和存储信息。<a href="https://repo.mindspore.cn/mindspore/hyper-parallel/version/202607/20260703/r1.0.0_20260703000008_14380de6b82098d1455f1ea1229e946337a0351c_newest/coverage/htmlcov/z_193f6319e181a474_param_py.html#t443">切换模块引用</a>还会处理钩子和共享模块。</td><td>浅拷贝入口调用 <a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/core/ir/tensor.cc#L473-L477">ExecuteLazyTask</a>，回调存在且标志开启时会执行。运行时是否触发、花费多少尚未验证。首次构造、DTensor、类型转换及自定义属性写入应分开检查。</td></tr></table>
+<h2>二、公开样例更可能走哪条路径</h2>
+<p>MindFormers a4bca260 的 <a href="https://github.com/mindspore-ai/mindformers/blob/a4bca260424a9d848abf191cd7758f83be80bc00/configs/xing4/pretrain_xing4_285b.yaml#L43-L55">285B 样例</a>为 EP=1。<a href="https://github.com/mindspore-ai/mindformers/blob/a4bca260424a9d848abf191cd7758f83be80bc00/mindformers/base_models/gpt/parallelize.py#L1571-L1608">嵌套专家分支</a>需要独立专家网格，不能仅凭专家权重第一维为 256 就套用该分支的第 1 维回退。普通层使用<a href="https://github.com/mindspore-ai/mindformers/blob/a4bca260424a9d848abf191cd7758f83be80bc00/mindformers/base_models/gpt/parallelize.py#L437-L495">默认第 0 维规则</a>，不整除时还可能成为副本。HyperParallel <a href="https://repo.mindspore.cn/mindspore/hyper-parallel/version/202607/20260703/r1.0.0_20260703000008_14380de6b82098d1455f1ea1229e946337a0351c_newest/coverage/htmlcov/z_193f6319e181a474_param_py.html#t292">没有覆盖规则时选 Shard(0)</a>。</p>
+<p>读取<a href="https://huggingface.co/XingChen-AGI/Xing4.1-Preview-MindSpore/blob/6a8161cef3d1a998a3cbefebe87cff8960b6bd4f/metadata.json">公开 checkpoint 元数据</a>，按 decoder、MTP 和头部模块前缀与<a href="https://github.com/mindspore-ai/mindformers/blob/a4bca260424a9d848abf191cd7758f83be80bc00/mindformers/base_models/gpt/parallelize.py#L118-L144">公开规则表</a>精确匹配。912 项均未命中显式规则，未见 LoRA 名称。此结果只描述名称匹配。重命名、本地布局、忽略参数、副本、嵌套包装和运行时覆盖均会改变实际计划。不能由此得出 912 次通信或 912 次 view。</p>
+<h2>三、如何决定是否切分</h2>
+<table><tr><th>在选中模块的稳态计划中观察到</th><th>采集选择</th></tr>
+<tr><td>普通绑定、实际顺序可核、仅支持的视图还原</td><td>优先模块外层边界，保留同组进度、依赖和 Metric。只有独立本地阶段与全部等待相离时，才可据此排除等待。</td></tr>
+<tr><td>重排出现在两次实际等待之间</td><td>先检查其是否影响节点判断。有必要时只对涉及的相邻边界补证，比较相同布局、字节量和角色。重排存在不等于节点退化。</td></tr>
+<tr><td>重排只出现在最后一次等待之后</td><td>核查末次等待至模块参数可用的尾段，无需为此切开前面的每次等待。</td></tr>
+<tr><td>首次初始化、DTensor、未知计划、其他流或顺序漂移</td><td>单独分组或保留未决。无序时不能把两个相邻 Python 调用当成可比较的设备边界。</td></tr></table>
+<p>拟在隔离作业中复用 HyperParallel 已构造的计划，按模块与计划代次汇总 pack_kind、分片维度、绑定类型和重排相对实际等待的位置。计划变更才刷新。每组选中模块、每窗口三步各一次，不输出逐参数清单。若没有等价计时，模块两端预算为每 Rank 六枚独立 Event。额外一对边界再需六枚。必须先验证同流、直接同步、误差、覆盖与开销。无热路径张量回读、强制同步或新增集合通信，生产保持关闭。</p>
+<p>本轮仅做源码与离线规则核对。<code>unpack_review.py</code> 的位置判断要求调用侧提供已核实的实际等待顺序及其关联的还原计划。无句柄的中间工作若未纳入，必须标为顺序未核实。下一步查如何用框架既有信息识别模块内首末实际等待，验证预取复用、同流去重和无句柄分支。</p>
+<pre>python3 -m modules.step_trace.lab.unpack_review metadata.json mindformers/base_models/gpt/parallelize.py
+python3 -m pytest -q modules/step_trace/tests/test_unpack_review.py</pre></main></html>

@@ -1,0 +1,62 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>巡检规则首批实现 · 原始点与跨指标关联</title>
+<style>
+body{font:16px/1.68 system-ui,sans-serif;color:#173749;background:#f4f8fa;max-width:1160px;margin:auto;padding:3vw}header{background:#10364f;color:white;padding:18px 25px;border-radius:15px}header strong{color:#abeadd}h1,h2{line-height:1.4}h2{margin-top:1.8em}a{color:#096087}nav a{margin-right:12px}nav{margin-bottom:16px}section{background:white;border:1px solid #dae5ec;border-radius:14px;overflow:auto}table{width:100%;min-width:750px;table-layout:fixed;border-collapse:collapse}td,th{padding:12px;vertical-align:top;text-align:left;border-bottom:1px solid #e1eaf0;overflow-wrap:anywhere}th{background:#dff0ee}code,pre{font:14px/1.6 monospace;overflow-wrap:anywhere}pre{background:#e3eef3;padding:16px;overflow:auto}aside{background:#fff1d7;padding:16px;border-radius:12px}li{margin-bottom:8px}small{color:#496579}.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin:18px 0}.facts div{background:white;border:1px solid #d9e6ee;border-radius:12px;padding:12px}.facts b{display:block;color:#12644e;font-size:24px}@media print{body{font-size:11px}code,pre{font-size:10px}table{min-width:0}section{overflow:visible}tr{break-inside:avoid}}
+</style>
+<nav><a href="index.html">巡检首页</a><a href="research-status.html">进展表</a><a href="rule-research.html">前期研究</a><a href="#coverage">覆盖</a><a href="#join">联合判据</a><a href="#tests">本地验证</a><a href="#sources">依据</a></nav>
+<header>2026-12-26　/　夜莺 v9.4.0　/　原始点判定
+<h1>从已读到的样本中，哪些事实可以直接确认？</h1><p>本页保留原阶段规则与测试结果。当前 9.4.0-sre.3 的接入范围、启用条件和未决项见<a href="../../../docs/system/ascend-sre-brief.html#appendix">全量判定附录</a>。</p><p><a href="metric-checks.html">第二阶段判据、告警匹配和逐项对账</a> · <a href="metric-incident.html">五类未告警异常模拟报告</a></p>
+<p>首批规则保留健康状态为零和明确错误计数新增的证据。<strong>跨指标只标记同一 Die 上可验证的时间交集。</strong>没有现场阈值时，限流比例、平均读时长和压力占比仅作观察。所有验证均为本地代码和合成输入。</p></header>
+<div class="facts"><div><b>23 项</b>有可执行规则，逐序列判定</div><div><b>9 项</b>可产生局部信号，其中 2 项为已有健康状态</div><div><b>2 种</b>联合证据附于主记录，不重复计票</div><div><b>92 项</b>尚未实现自动规则，保留在研究矩阵</div></div>
+<p>原 <a href="rule-research.html">115 项研究</a>中的实现状态对应接入前快照。现在 49 个可读名称中 23 个进入判定，另 26 个仍仅提供数据。其余 66 个涉及模拟、候选接入或动态编号。当前代码见 <a href="../src/rules.py">rules.py</a> 和 <a href="../src/batch.py">batch.py</a>。</p>
+<h2>证据和覆盖分开保存</h2>
+<pre>已授权库存与固定时间窗
+    └─ 独立校验来源、设备、时间戳、序列唯一性
+           ├─ 覆盖结果        有值 / 缺测 / 截断 / 失败 / 未决
+           └─ 原始有效点      检查顺序与间隔 → 计算增量和比值 → 同实体关联
+                     ↓
+        resources[].rule      status + reason + evidence
+        signals[]             每个有信号的指标实体对至多一条</pre>
+<ul><li><code>signal</code> 说明观察窗内曾有有效状态 0，或已选错误计数增加。窗口内恢复后保留这段事实。不能据此认定当前仍然故障、找到故障起因或执行处置。</li>
+<li><code>observed</code> 说明可确认读数或算出变化量。即使比值很高，未配置获认可的业务阈值也不能自动升级。<code>unknown</code> 表示缺少形成该结论的必要证据。</li>
+<li>无点、未支持指标不生成规则项，必须回看查询状态。不可把未出现规则、未见信号或查询完整当作设备健康。查询有警告或范围未查全时，不对缺失实体做否定推断。</li></ul>
+<h2 id="coverage">23 项规则如何判定</h2>
+<section><table><thead><tr><th style="width:23%">类别与数量</th><th style="width:34%">指标</th><th>行为与边界</th></tr></thead><tbody>
+<tr><td>健康状态 · 2</td><td>芯片健康和网络健康</td><td>有效 0 产生 <code>health_zero</code>。有效 1 只说明该时点健康。−1 为未知，读取器过滤后记录缺口。保留最近异常点及最近有效值。</td></tr>
+<tr><td>错误新增 · 7</td><td>HBM 生命周期单比特和多比特、RoCE 收坏包与发坏包、接收 FCS、SIO 收错包与发错包</td><td>同序列有效计数无回退且 Δ &gt; 0，输出 <code>errors_increased</code>。保留全观测跨度增量和最后一次增加的区间。计数增长本身不证明业务受损。</td></tr>
+<tr><td>流量与流控 · 9</td><td>RoCE 收包、发包、重传、接收和发送 CNP、接收和发送 PFC、接收 ECN，以及交换机入向丢弃</td><td>保留增量。流控可能是正常机制，丢弃需结合速率、流量及策略核对。缺端口方向、拓扑映射或批准基线时不归因。</td></tr>
+<tr><td>容器 CPU · 2</td><td><code>container_cpu_cfs_throttled_periods_total</code> 与 <code>container_cpu_cfs_periods_total</code></td><td>限流周期增量 / 调度周期增量。每个相邻区间的限流周期增量不得超过调度周期增量。结果是周期比例，不能转换为被限流的时间百分比。</td></tr>
+<tr><td>块设备 · 2</td><td><code>node_disk_read_time_seconds_total</code> 与 <code>node_disk_reads_completed_total</code></td><td>总读时长增量 / 总读完成次数增量，单位秒/次。结果不代表尾延迟或应用端等待时间。无完成不能分辨空闲和阻塞。</td></tr>
+<tr><td>主机 CPU · 1</td><td><code>node_pressure_cpu_waiting_seconds_total</code></td><td>等待秒增量 / 实际观测秒数。结果超出 [0,1] 时保留未决。主机级压力不能直接指认容器。</td></tr>
+</tbody></table></section>
+<p>精确字段集合由 <code>rules.REQUIRED</code> 给出，复用 <a href="../../observability/src/npu_metric_catalog.py">共享字典</a>中明确按累计处理的项目。当前 ECC 计数、隔离页、温度、占用率、带宽和动态 HCCS 链路编号均未套用错误增量规则。</p>
+<h2>计数器与分母的约束</h2>
+<ol><li>输入为同一来源和有效绑定期的原始有效点。先用完整标签集分组，必需 cluster_id 与相应的 node_uid、vdie_id、容器 id、device 或 switch_uid 和 port。时间戳为闭区间内的 UTC 毫秒，必须严格递增。跨资产代次和跨来源必须在调用前切开。</li>
+<li>累计数据至少两点，单调不减。出现任何相邻回落就标记 <code>counter_decreased</code> 并保留次数。不自动补偿重启、换绑或计数回绕。整数计数必须小于 2⁵³，避免在浮点传输后推断不可靠的单位增量。</li>
+<li><code>max_gap_ms</code> 是允许的相邻原始点时间差上限，按目标实际采集策略指定正整数。超过时标记 <code>sample_gap</code>。未传入时只报告真实观测跨度和最大间隔，不能证明中间未缺采。该参数不判断窗口首尾的新鲜度。已有的状态异常不会被间隔规则否决。</li>
+<li>比值要求分子分母完整标签相同，所有采样点时间戳逐个相等，分母增量大于零。缺分母、分母不可信、时间不齐、分母为零分别返回 <code>missing_denominator</code>、<code>invalid_denominator</code>、<code>unaligned_samples</code>、<code>zero_denominator</code>。不插值、不跨序列配对。</li></ol>
+<aside>计算采用相邻原始样本和首末读数，不向事故窗边界外推。若数据源静默漏点、设备更换但标签沿用，或两点之间发生不可见的清零与增长，本函数不能独立发现。读取器发现受支持计数序列中有无效点时会排除该序列，避免跨坏点拼接。</aside>
+<h2 id="join">两种联合证据怎样读</h2>
+<p>对同一固定窗口、同一完整标签集的芯片健康 0，将下列组合附到其 <code>evidence.correlations</code>。两组指标需同时进入同次评估。未取得配对字段时保留已成立的单项异常，不推断其余对象。</p>
+<section><table><tr><th>同一 Die 的合成序列</th><th>1 秒</th><th>2 秒</th><th>3 秒</th><th>4 秒</th></tr>
+<tr><td>芯片健康</td><td>1</td><td><b>0</b></td><td>1</td><td><b>0</b></td></tr>
+<tr><td>网络健康</td><td>1</td><td><b>0</b></td><td>0</td><td>1</td></tr>
+<tr><td>多比特 ECC 累计</td><td>5</td><td><b>6</b></td><td>7</td><td>7</td></tr></table></section>
+<p>第 2 秒两项健康值均为 0，记录 <code>both_health_zero</code>。另有一次多比特错误增加，区间为 (1 秒, 2 秒]，右端点恰好对应健康值 0，记录 <code>ecc_increase_ends_at_health_zero</code>。第 4 秒为最近芯片异常点；仅比较每项最后异常时间会漏掉第 2 秒的共同证据。</p>
+<p>配对依据是相同采样时间戳。即使同窗，也不能证明底层硬件事件同时发生或存在因果关系。每类只保留最近一次匹配。两台主机、同机不同 Die、相差 1 毫秒、计数回退均不建立相应关联。联合证据不会增加独立信号票数。</p>
+<h2 id="tests">已验证的反例</h2>
+<section><table><tr><th>本地输入</th><th>预期与实得结果</th></tr>
+<tr><td>四点读完成次数 A = [0, 5, 10, 20] 或 B = [0, 10, 5, 20]。两者读时长均为 [0, 0.1, 0.2, 0.4] 秒</td><td>旧首末值、极值和点数摘要完全一致。A 得 0.02 秒/次，B 检出回退，读时长比值未决。把中间点换为 NaN 时，分母缺失且不能形成时延。</td></tr>
+<tr><td>限流周期 30 → 36 → 39，调度周期 40 → 50 → 55</td><td>比例 0.6，保留为观察量。另一例限流 0 → 3 → 3，调度 0 → 2 → 10，首段不可能，整体比值未决。</td></tr>
+<tr><td>相邻采样间隔 1,000 毫秒，允许上限为 1,000 或 999 毫秒</td><td>前者通过，后者未决。该数值仅验证边界，不用作生产默认值。</td></tr>
+<tr><td>两个 Die 分别在同一时刻出现芯片或网络异常</td><td>两条单项信号保留，不因 node_uid 相同而生成同 Die 联合证据。</td></tr></table></section>
+<p>运行 <a href="../tests/test_rules.py">专项测试</a>得到 15 个用例、23 个子测试通过。包含模拟后端进入 run_batch 的压缩前后对照。没有接入生产监控，未启用现场阈值、在线调度或处置。</p>
+<pre>python3 -m pytest -q modules/cluster_inspection/tests/test_rules.py</pre>
+<h2 id="sources">判定依据与未决条件</h2>
+<ul>
+<li><a href="../../../docs/references/ascend/计算与设备/npu-exporter-Prometheus-接口-v26.2.0.md">本地 MindCluster v26.2.0 字段快照</a>、<a href="https://raw.githubusercontent.com/Ascend/mind-cluster/v26.2.0/docs/zh/scheduling/06_api/00_npu_exporter/01_prometheus_metrics_api.md">上游接口</a>和<a href="../../../docs/references/ascend/网络与拓扑/A3-HCCN-统计字段-26.0.RCx.html">网络统计字段</a>用于核实健康枚举、生命周期 ECC、网络方向与数量。目标机型、驱动版本和清零策略仍须现场核实。</li>
+<li><a href="https://github.com/google/cadvisor/blob/master/docs/storage/prometheus.md">cAdvisor 计数</a>、<a href="https://docs.kernel.org/accounting/psi.html">Linux PSI</a>及<a href="https://docs.kernel.org/admin-guide/iostats.html">内核 I/O 统计</a>用于确认单位和分母。现有代码不验证主机到容器或块设备到远端后端的拓扑关系。</li>
+<li><a href="https://prometheus.io/docs/prometheus/latest/querying/functions/#rate">Prometheus rate 与 increase</a>具有复位修正与外推语义。这里保留未决与原始观测区间，以便核对事故证据。</li>
+</ul>
+<p>下一步需要有效期内的库存、采样间隔、字段重置语义和同负载基线。未提供前不从比值直接推断异常。其他场景及所需条件见<a href="rule-research.html#join">十项跨指标研究</a>。</p>
+</html>

@@ -2,9 +2,9 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from modules.fault_isolation.src.fault_isolation import analyze_window
-from modules.fault_isolation.src.investigations import summarize
-from modules.fault_isolation.src.observed_window import LOOKBACK, build_window
+from modules.step_trace.src.isolation.fault_isolation import analyze_window
+from modules.step_trace.src.investigation.investigations import summarize
+from modules.step_trace.src.evidence.observed_window import LOOKBACK, build_window
 from modules.simulation.src.generate_training_topology import indexed_fabric, scenario, topology
 from modules.simulation.src.live_diagnosis import build_episode, iso, publish_topology
 from modules.topology.src.training_topology import read_topology, timestamp
@@ -44,7 +44,8 @@ class LiveDiagnosisTests(unittest.TestCase):
             self.assertNotIn("observed_recovery_fraction", original["recovery"])
             self.assertEqual(original["diagnosis"], updated["diagnosis"])
             review = summarize({"status": "available", "report": updated})["recovery_review"]
-            self.assertEqual(review["state"], "recovery_verified")
+            self.assertEqual(review["state"], "single_step_improvement")
+            self.assertFalse(review["stable_verified"])
             self.assertFalse(review["executed"])
 
     def test_clear_before_third_slow_step_never_arms_alert(self):
@@ -142,6 +143,9 @@ class LiveDiagnosisTests(unittest.TestCase):
                              patch("deploy.check_a3_integration.fetch_series", return_value=list(series.values())), \
                              patch("deploy.check_a3_integration.fetch_rank_details", return_value=[]):
                             self.assertEqual(verify(config)["status"], "pass")
+                            default = verify({k: v for k, v in config.items() if k != "require_profile"})
+                            self.assertEqual(default["status"], "pass")
+                            self.assertNotIn("profile", default["required"])
                             self.assertEqual(verify(dict(config, require_profile=True))["status"], "incomplete")
                             mismatch = verify(dict(config, expected_rank_candidates=[]))
                             self.assertEqual(mismatch["checks"]["rank_progress"]["status"], "fail")

@@ -1,0 +1,23 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>夜莺 v9.4.0 · 唯一 Die 标识切片</title><style>body{font:17px/1.7 system-ui;max-width:1050px;margin:auto;padding:4vw;background:#f6f9fc;color:#18344a}h1,h2{line-height:1.35}h1{font-size:clamp(25px,4vw,42px)}a{color:#005e84;text-decoration-thickness:1px;text-underline-offset:.18em}nav a{margin-right:16px}aside,pre{background:#13374e;color:white;padding:20px;border-radius:12px;overflow:auto}section{margin:1em 0;background:white;border:1px solid #d2e0eb;border-radius:10px;padding:1em;overflow:auto}li{margin-bottom:.42em}small{color:#4f6978}code{overflow-wrap:anywhere}th,td{text-align:left;vertical-align:top;padding:10px;border-bottom:1px solid #d2e0eb}th{background:#e1eef2}table{border-collapse:collapse;width:100%}p,li,td{overflow-wrap:anywhere}</style>
+<nav><a href="index.html">模块首页</a><a href="../../../docs/system/modules.html">双模块导航</a></nav><h1>唯一 Die 标识与查询预算</h1>
+<aside>2026-12-26　全局唯一性是现场应提供的身份约束，不能从一个批次里没有重复就推定。默认 node 模式不变。只有核实身份契约后才使用 cluster。</aside>
+<p>目标是保留原始点和实际物理归属，同时减少同一组指标所需的 Prometheus 请求。以下为合成标签、模拟数据源与真实调度代码的对照。未测试现场响应体大小或时延。</p>
+<h2>两种切片如何选择</h2>
+<pre>node 默认　　集群 + 固定主机 + 一组该主机的 Die
+               或集群 + 固定槽号 + 一组主机
+cluster 条件　集群 + 一组全局唯一 Die
+               ↓ 回包仍要核对完整的集群、主机、Die 和时间
+               绑定不符 → 本次指标切片降级 unknown</pre>
+<p>在多批次计划顶层配置 <code>vdie_id_scope</code>。默认 node 模式仅允许一个标签变化，适用于槽号复用或唯一性未知的库存。cluster 模式只针对身份恰为 node_uid 与 vdie_id 的组。必须由库存系统确认同一集群、数据源和整个查询窗口中每个 Die 唯一归属且无迁移，且账号获准按 Die 查询。后端需返回实际 node_uid。无法保证时用默认模式。不能把两个独立的主机和槽号正则组合成配对条件。</p>
+<p>同一 Die 在登记计划内对应两台主机会在查询前拒绝。返回了不在该切片的身份时整项标记 binding_mismatch，不产生该项信号。缺少返回记录时没有独立完整性保证则未决。主机日志和交换机仍按原逻辑查询，未由此证明端口或卡级因果。</p>
+<h2>同一份唯一标识库存的对照</h2>
+<section><table><tr><th>目标 / 主机</th><th>模式</th><th>指标批次</th><th>计划请求</th><th>默认配额下观测到的目标指标对</th><th>有信号主机</th></tr>
+<tr><td>1,024 / 128</td><td>node</td><td>128</td><td>1,024</td><td>4,096 / 8,192</td><td>1</td></tr>
+<tr><td>1,024 / 128</td><td>cluster</td><td>8</td><td>64</td><td>8,192 / 8,192</td><td>2</td></tr>
+<tr><td>8,192 / 1,024</td><td>node</td><td>1,024</td><td>8,192</td><td>4,096 / 65,536</td><td>1</td></tr>
+<tr><td>8,192 / 1,024</td><td>cluster</td><td>64</td><td>512</td><td>65,536 / 65,536</td><td>2</td></tr></table></section>
+<p>每主机 8 个目标，首尾两台主机注入异常，每个目标 8 项指标，每批上限 128 个对象，512 次指标请求配额。每次查询只模拟两个点。计划请求降为原来的 1/16，不能据此推断后端扫描量或时延也降为 1/16。每个响应仍限 4 MiB，真实密集样本可能需要减小批次。</p>
+<h2>跨指标规则的执行位置</h2>
+<p>同一库存组内请求的芯片健康、网络健康和多比特 ECC 放在同一批。CPU 限流与周期、读时长与完成次数同样保持配对。不会补查计划之外的字段，不跨批拼接证据。可在计划顶层指定 <code>max_gap_ms</code> 作为相邻计数器样本间隔上限，不设时仅对已见的观测跨度作判断。覆盖完整与判据成立分别报告。</p>
+<p><a href="../examples/unique-die.json">合成计划示例</a> · <a href="../tests/test_rule_pipeline.py">联调与反例</a> · <a href="rule-engine.html">子运维智能体研究与实现</a> · <a href="tools.html">授权与成本</a></p></html>

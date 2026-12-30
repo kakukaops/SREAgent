@@ -1,0 +1,44 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>未告警日志异常发现</title><style>body{font:17px/1.7 system-ui;max-width:1050px;margin:auto;padding:4vw;background:#f6f9fc;color:#18344a}h1,h2{line-height:1.35}h1{font-size:clamp(25px,4vw,42px)}a{color:#005e84;text-decoration-thickness:1px;text-underline-offset:.18em}nav a{margin-right:16px}aside,pre{background:#13374e;color:white;padding:20px;border-radius:12px;overflow:auto}section{margin:1em 0;background:white;border:1px solid #d2e0eb;border-radius:10px;padding:1em;overflow:auto}li{margin-bottom:.42em}small{color:#4f6978}code{overflow-wrap:anywhere}th,td{text-align:left;vertical-align:top;padding:10px;border-bottom:1px solid #d2e0eb}th{background:#e1eef2}table{border-collapse:collapse;width:100%}p,li,td{overflow-wrap:anywhere}</style>
+<style>pre{white-space:pre-wrap;overflow-wrap:anywhere}summary{cursor:pointer}section{scroll-margin:1em}h2{font-size:1.35em}aside a{color:white}details{padding:.8em}</style><nav><a href="index.html">巡检首页</a><a href="research-status.html#log-stage">进展</a><a href="../examples/log-incident.json">登记样例</a><a href="log-incident.html">事故报告</a></nav>
+<h1>从未触发告警的日志中发现异常</h1><p>本页保留原阶段规则与测试结果。当前 9.4.0-sre.3 的接入范围、启用条件和未决项见<a href="../../../docs/system/ascend-sre-brief.html#appendix">全量判定附录</a>。</p><small>2026-12-26　夜莺 9.4.0 巡检模块 · Elasticsearch 8.15.5 本地引擎验证</small>
+<aside>一次合成事故没有告警，设备指标也没有直接信号。日志发现 node-a 的 I/O 重试率偏高，node-b 出现一条指定版本的运行时错误。<a href="log-incident.html">打开合成事故报告</a>查看去重、历史与同类比较。两条线索均需进一步核实训练影响。</aside>
+<section><h2>1　如何读验收结果</h2>
+<pre>五分钟窗口      去重后重试次数    请求数    重试率
+node-a               12            100     12%  ████████████
+node-b                1            100      1%  █
+node-c               10          1,000      1%  █
+node-d                1            100      1%  █
+node-a 历史中位                               1%  █</pre>
+<p>node-a 记录了 24 行，12 行为重复转发。去重后的重试率为 12%，高于同机三个历史窗口和三台同类节点各自的中位数。node-c 的请求量和重试数均增至十倍，重试率保持 1%，未命中频次判据。</p>
+<table><tr><th>检查项</th><th>结果</th><th>解释</th></tr><tr><td>已登记日志组合</td><td>38 项</td><td>按来源、对象、规则三者组成的检查项计数，不按物理故障计数。</td></tr><tr><td>明确异常模式</td><td>1 项</td><td>node-b 的 RUNTIME、cann.error_code、EI9999 与 lab-v1 四项同时匹配。另一版本未命中。</td></tr><tr><td>频次异常候选</td><td>1 项</td><td>node-a 同时满足最少事件数、历史和同类比较。</td></tr><tr><td>已恢复动作</td><td>1 项</td><td>交换端口 up 动作独立保留。维护引起的 down 不作为异常。</td></tr><tr><td>已执行但零命中或未达阈值</td><td>32 项和 3 项</td><td>计划内重启另计为排除项，重建前 Pod UID 的记录未归给新实例。</td></tr></table>
+<p>对照组另行注入聚合截断、心跳断档、无投递和缺请求分母。38 个组合中有 6 项未决，日志覆盖降为部分，其他来源的指定版本错误仍可查。5 项指标有读数，其中 4 项通过基础判断，另 1 项缺判据参数。没有直接指标信号不能推出所有设备健康。</p></section>
+<section><h2>2　数据流与授权</h2>
+<pre>管理员登记来源、目标、字段、规则和历史偏移
+    ↓ 冻结集群、作业尝试、时间和成员版本
+先核对当前窗口各来源，再读取同长度历史窗口
+    ↓ ES 按目标、规则、动作和原始事件 ID 聚合
+检查心跳、分片、重复转发、计划内动作和请求分母
+    ↓
+明确模式命中 / 双侧频次候选 / 恢复 / 单侧线索 / 未决
+    ↓ 关联已查告警 → 有界摘要 → 授权点查与离线报告</pre>
+<p>新增 log_scan 与 plan、snapshot 同级，缺省关闭。复用登记的 ES 只读凭据组、任务时限和请求上限。原有标准设备事件查询仍保留。无日志巡检登记时，常规 ES 查询成功不能说明已做异常模式与频次检查。</p>
+<p>每个源登记具体索引与 log_source 值。node 和 switch 按库存 UID，port 还要核对端口。pod 按命名空间、Job UID、尝试、节点和 Pod UID，当前窗口不能完整证明绑定时标记 binding_gap。节点和交换机允许缺少 namespace 的基础设施记录。未授权的对象、未登记的告警来源以及字段重名会被预检拒绝。缺索引的来源可显式登记为 null，报告未接入。未列出的来源不自动计入，必须按客户清单复核分母。</p>
+<table><tr><th>示例来源</th><th>首批规则</th></tr><tr><td>kernel / storage</td><td>I/O 重试频次、OOM 事件、存储请求超时</td></tr><tr><td>framework / kubernetes</td><td>数据读取重试、容器重启、调度失败</td></tr><tr><td>device / cann / hccl</td><td>设备复位、指定组件及版本的错误码、通信超时</td></tr><tr><td>network</td><td>端口 down 与 up 分开保留。可将同一端口的动作定义为频次规则。</td></tr></table>
+<p>这些规则属于<a href="../examples/log-incident.json">合成登记样例</a>，现场需要逐个核实模板、版本及预期动作语义。没有对未知格式进行自动推断。管理员可通过<a href="policy.html#admin">现有配置后台</a>编辑登记 JSON、预检和发布，修改日志源或规则时要更新 log_scan.revision。凭据留在部署环境。</p></section>
+<section><h2>3　最少输入与异常判据</h2><table><tr><th>输入</th><th>约定及降级</th></tr><tr><td>对象和时间</td><td>cluster_id、source、log_source、@timestamp、对象键和可比组字段。fields 用于扁平字段别名，keyword_suffix 可为空或 .keyword。时间字段需为 ES 日期类型。</td></tr><tr><td>投递情况</td><td>kind=heartbeat 的记录在当前窗口的三个等分时段都要存在。零文档为 no_delivery，缺心跳为 stream_gap。心跳只说明存在投递活动，仍需独立核实采集完整性。</td></tr><tr><td>匹配模式</td><td>kind=log。message 使用 match_phrase，template 精确匹配，code 必须配套码族、组件和产品版本。可限定 action。字段映射与分词器须经现场样本验证。</td></tr><tr><td>重复与计划内动作</td><td>origin_id 必须是同一原始事件的稳定单值键。每个来源、对象、规则与时间窗内去重。expected=true 单列排除，false 才计入，缺标志时未决。跨来源的同一故障不能按检查项相加。</td></tr><tr><td>负载和阶段</td><td>role、stage、load、sampling 必须与登记一致。历史按 history_offsets_ms 取等长不重叠窗口。同类按上述四个字段分组，先合并同主机的多个目标，再排除自身。</td></tr><tr><td>频次</td><td>per_minute 按窗口时长折算。per_request 以 kind=request 文档数为分母，要求入口确保每次请求只计一次且范围一致。无可靠请求数据禁止用该模式。</td></tr><tr><td>复核引用</td><td>只回传索引、文档 ID、时间范围、规则版本和聚合值，不读取原始正文进入模型。已知错误码可按既有版本化知识复核。</td></tr></table>
+<p>判定示例采用至少 5 次重试、至少 3 个历史窗口、至少 2 台其他主机，要求当前错误率对两侧中位数都达到 3 倍且绝对增加至少 0.03。单侧偏移保留线索。历史或同类不足时保留读数与原因，独立的 signal 规则不依赖历史。示例阈值不能直接用于客户环境。</p>
+<p>告警匹配复用第二阶段的实体、来源、规则和时间重叠条件，使用规则内 alerts 指定映射。来源未核实、映射缺失、身份歧义时保留 unknown。示例部署文件默认将所有 verified 开关设为 false。只有测试回放显式信任夹具。</p></section>
+<section><h2>4　开销与限制</h2>
+<p>每批至多 32 个对象，最多 32 个来源、每源 8 条规则及 12 个历史窗口，最多 50,000 个来源对象规则组合。每组合每窗最多取 128 个原始事件键。超过上限或 ES 返回不精确聚合时标记 truncated，不拿不完整计数判正常。高频来源可能需要更短的窗口。索引字段未适配、没有稳定事件键、维护标记或心跳时不能承诺业务覆盖。</p>
+<p>本例预检为 2 次 Prom 请求，13 次 ES 请求，其中 2 次常规事件查询、11 次日志聚合。注册计划为日志聚合预留常规首页之后的额度，查询按当前窗口优先，额外页、重试和补查不得突破总额。额度耗尽按项显示未查询。预算不足的任务不保证每个源都被查到。</p>
+<p>摘要顶层 log_checks 单独报告日志覆盖、判定数量及缺口。用 get_inspection_evidence 的 ref=log-checks 和 examples.unmatched 或 examples.gap 的绝对位置点查，不能再传 node_uid。优先复核候选和缺口，避免把整张表放进模型上下文。</p>
+<p>同版 Skill 的合成测算中，8,192 个设备目标对应 1,024 台主机，2 台存在指标信号。原指标和告警脚本为 9 轮，累计 47,801 token，峰值 7,106。加入一类日志、当前加三个历史窗口和一次日志点查后为 10 轮，累计 55,730，峰值 7,525。基于 o200k_base、初始 2,000、Skill 2,258、每轮指令 60、回答 400。该规模回放复用聚合样本，不代表生产 ES 查询性能。批量判定本身不消耗模型 token。</p></section>
+<section id="verify"><h2>5　证据等级与复验</h2>
+<p><b>真实引擎、合成日志</b>　在无外网、无宿主端口映射的 Elasticsearch 8.15.5 临时单节点上写入 2,677 条合成文档并执行 11 次实际聚合。另一份降级样本验证四种缺口。测试容器已清理。客户数据、生产负载及真实模型未验收。</p>
+<p><b>离线复验</b>　<a href="../lab/log_incident.py">样本与回放</a>提供 documents() 合成记录生成器，<a href="../lab/log-responses.json">本地引擎回包</a>只保留判定所需的合成聚合字段。以下复验无需在线 Elasticsearch。端到端测试使用原聚合响应并平移时间，验证工具桥、HTTP、权限和报告接口。</p>
+<pre>python3 -B -m modules.cluster_inspection.lab.log_incident
+python3 -B -m pytest -q -p no:cacheprovider modules/cluster_inspection/tests/test_log_scan.py
+python3 -B modules/cluster_inspection/lab/acceptance/run.py
+python3 -B -m modules.cluster_inspection.lab.service_budget --logs</pre>
+<p><a href="../src/log_scan.py">查询与判定源码</a> · <a href="../tests/test_log_scan.py">正反例</a> · <a href="business-coverage.html#accept">第四阶段联合验收范围</a></p></section></html>

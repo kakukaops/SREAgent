@@ -1,0 +1,41 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>库存对账与巡检预算</title><style>body{font:17px/1.7 system-ui;max-width:1050px;margin:auto;padding:4vw;background:#f6f9fc;color:#18344a}h1,h2{line-height:1.35}h1{font-size:clamp(25px,4vw,42px)}a{color:#005e84;text-decoration-thickness:1px;text-underline-offset:.18em}nav a{margin-right:16px}aside,pre{background:#13374e;color:white;padding:20px;border-radius:12px;overflow:auto}section{margin:1em 0;background:white;border:1px solid #d2e0eb;border-radius:10px;padding:1em;overflow:auto}li{margin-bottom:.42em}small{color:#4f6978}code{overflow-wrap:anywhere}th,td{text-align:left;vertical-align:top;padding:10px;border-bottom:1px solid #d2e0eb}th{background:#e1eef2}table{border-collapse:collapse;width:100%}p,li,td{overflow-wrap:anywhere}</style>
+<style>pre{white-space:pre-wrap;overflow-wrap:anywhere}summary{cursor:pointer}section{scroll-margin:1em}h2{font-size:1.35em}aside a{color:white}details{padding:.8em}</style><nav><a href="index.html">巡检首页</a><a href="research-status.html#inventory">进展</a><a href="requirements.html#fr04">FR-04</a><a href="site-adaptation.html">现场映射</a></nav>
+<h1>库存对账、预算预检与有限补查</h1><p><a href="workload.html">事故时作业分配与证据绑定</a> · <a href="../../../archive/2026-12-26/inspection-examples/workload-example.html">交接时刻示例报告</a></p><small>2026-12-26　集群巡检 · 夜莺 9.4.0 · 本地模拟验证</small>
+<aside>启用 snapshot 的注册计划已支持查前列出遗漏、查后复核证据。当前从管理员登记的快照读取资产。客户权威库存、事故时作业分配和生产后端仍需对接。任何缺口都不能作为设备正常的依据。</aside>
+<section><h2>1　为什么请求全部成功仍可能漏查</h2>
+<pre>独立资产清单 × 各类设备适用指标 → 应查 5 项
+                                      ├─ 未列入计划 1 项
+                                      └─ 已登记 4 项
+                                            ├─ 配额不足 2 项
+                                            └─ 预计可查 2 项
+                                                    ↓
+                          实际回包 → 质量和判定 → 对账报告</pre>
+<p><a href="../examples/inventory-registry.json">示例登记</a>包含三台模拟主机。A 和 B 各适用两项，C 仅适用芯片健康。登记计划仅包含 A 和 B，Prom 配额只有一次。预检应列出 A、B 的网络状态和 C 的芯片健康。即使放宽查询配额，C 依旧需要管理员补齐授权计划。</p>
+<p>snapshot 与 plan 同级，按授权范围提供。revision 指向来源版本，cluster_id、source、start_ms、end_ms 必须与计划一致。assets 每行指定 profile 与标准身份 labels，capabilities 按 profile 列出适用指标。相同身份只能归属一个组合好的能力配置。不同粒度分别建行，例如 Die 和端口。库存接受目录内的适用项，查询计划只接受执行器支持的具体名称，未接入项保留在分母中。现场尚未纳入目录的能力须另行建账，不能宣称全量。</p>
+<p>快照必须由独立资料产生。程序校验身份、范围、重复项和适用性，无法验证库存本身是否漏登。计划越出快照或包含不适用指标会在取数前拒绝。库存多出的组合按计划外保留。无快照的旧计划沿用计划内统计及原调度顺序。</p></section>
+<section><h2>2　查前操作</h2><p>在完整仓库根目录执行。预检只读取本地管理员登记，不调用监控系统或模型。详细遗漏写入新建私有文件，路径已存在时请指定新文件。</p>
+<pre>python3 -B -m modules.cluster_inspection.src.preflight   modules/cluster_inspection/examples/inventory-registry.json   training inventory-demo omissions.jsonl</pre>
+<p>先看 scope。snapshot 表示按所给快照核对，plan_only 仅表示登记范围。planned_queries 给出完整查询所需的首轮请求量。启用快照时，服务启动任务和查询状态均返回 preflight 摘要。启动工具会提交任务，要在提交前看逐项清单请先用上述命令。</p>
+<table><tr><th>字段</th><th>含义与处理</th></tr>
+<tr><td>expected_pairs / planned_pairs</td><td>独立应查与登记的目标指标组合数。缺失的计数项按零解释。</td></tr>
+<tr><td>unplanned</td><td>库存内、计划外。核实范围和权限后补登记。</td></tr>
+<tr><td>unmapped / logs_unmapped</td><td>已登记但缺映射。前者按目标指标组合，后者按日志对象统计。补齐配置，不用默认字段盲查。</td></tr>
+<tr><td>over_budget / logs_over_budget</td><td>映射有效但预计超出首轮配额，分别按指标组合和日志对象统计。与其他来源的数量分开计算。</td></tr></table>
+<p>启用快照后，Prom 按批次轮流分配请求额度，每轮每批至多一次，批内遵循执行器整理后的指标顺序。首项应优先安排高价值信号。分配顺序不代表实际网络请求时间顺序。ES 按批次顺序分配。预检只预测静态额度，运行超时、缺测、失败和截断以回包为准。日志对象仍由已登记计划生成，尚无独立日志源库存。</p></section>
+<section><h2>3　补查及报告</h2>
+<p>budget.retry_requests 为本任务全部来源共享的额外尝试次数，默认 0，可设 0 至 64。仅在对应来源扣除全部首轮所需请求后仍有余量时，传输异常或 HTTP 502、503、504 可在原截止时间内等待 100 毫秒并重试一次。总请求数不突破各自上限。并发竞争时先遇到的失败优先。只统计最终回包，重试次数单列。</p>
+<p>权限拒绝、限流、正常空结果、缺映射、计划外和静态超额不会触发该重试。未实现跨窗口续查和失败任务恢复。不能通过重复提交相同计划保证再次执行。</p>
+<p>报告从快照和批次明细重新核对身份、适用指标、计划外及样本判定总数。样本正常仅表示已有健康或错误增量规则对可用样本未发现异常，无法证明全窗健康。信号、缺测、失败、未查、未决、无规则和只观测分别统计。基线与关联证据另列。报告的计划内覆盖卡片和库存应查数需一起阅读。</p></section>
+<section id="scale"><h2>4　万目标尾部异常回放</h2>
+<p>1,250 台主机，每台 8 个目标、每目标 8 项，合计 80,000 个组合。仅末目标首项异常。固定 512 次指标请求。下表中的已查、未查均为目标指标组合数。</p>
+<table><tr><th>布局</th><th>批次</th><th>已查</th><th>预计与实际未查</th><th>发现异常</th></tr>
+<tr><td>重复槽号，按节点</td><td>80</td><td>64,006</td><td>15,994</td><td>1 台</td></tr>
+<tr><td>唯一 Die，按节点</td><td>1,250</td><td>4,096</td><td>75,904</td><td>0 台</td></tr>
+<tr><td>已验证全局唯一，集群切片</td><td>79</td><td>64,864</td><td>15,136</td><td>1 台</td></tr></table>
+<p>三组均为部分覆盖。<a href="../../../archive/2026-12-26/inspection-review/review-fr04.html">原顺序</a>三组都漏掉末目标。新分配使更多批次获得首项查询，代价是部分布局下读取的组合总数略有减少，排在后面的指标仍可能漏查。第二组的配额连每批一次都无法满足。仅在内存模拟中将上限设为 10,000 后，三组均查全且找到异常。不能据此提高生产上限或假定设备 ID 全局唯一。</p>
+<h3>模型上下文</h3><p>同时启用映射和快照，按固定脚本最多展开一条证据。8,192 个目标、2 台异常时，六轮累计约 23,104 token，峰值约 5,082。1,024 台异常时为 24,242 和 5,649。采用 o200k_base，初始 2,000，Skill 1,488，每次指令 60，回答 400。原始库存和遗漏清单不进入模型上下文。此为本地分词估算。</p>
+<pre>python3 -B -m modules.cluster_inspection.lab.inventory_budget
+python3 -B -m modules.cluster_inspection.lab.service_budget --inventory
+python3 -B -m pytest -q -p no:cacheprovider modules/cluster_inspection/tests/test_inventory.py</pre>
+<p><a href="../src/inventory.py">库存与配额分配</a> · <a href="../src/fleet.py">执行和重试</a> · <a href="../src/report.py">报告核对</a> · <a href="../tests/test_inventory.py">回归用例</a></p></section></html>

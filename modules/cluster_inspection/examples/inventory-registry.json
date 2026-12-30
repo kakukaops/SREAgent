@@ -1,0 +1,111 @@
+{
+  "namespace": "training",
+  "plans": [
+    {
+      "users": [
+        "operator"
+      ],
+      "plan": {
+        "inspection_id": "inventory-demo",
+        "cluster_id": "lab-a3",
+        "source": "synthetic",
+        "start_ms": 1767225600000,
+        "end_ms": 1767225900000,
+        "groups": [
+          {
+            "inventory": [
+              {
+                "node_uid": "node-a",
+                "vdie_id": "0"
+              },
+              {
+                "node_uid": "node-b",
+                "vdie_id": "0"
+              }
+            ],
+            "metrics": [
+              "npu_chip_info_health_status",
+              "npu_chip_info_network_status"
+            ]
+          }
+        ]
+      },
+      "verified_prom": false,
+      "budget": {
+        "prom_requests": 1,
+        "retry_requests": 1
+      },
+      "site_mapping": {
+        "revision": "demo-v1",
+        "labels": {
+          "cluster_id": "cluster",
+          "node_uid": "host_uid",
+          "vdie_id": "die",
+          "source": "origin"
+        },
+        "metrics": {
+          "npu_chip_info_health_status": {
+            "name": "site_chip_fault",
+            "healthy": 0
+          },
+          "npu_chip_info_network_status": {
+            "name": "site_network_ok",
+            "healthy": 1
+          }
+        },
+        "logs": {
+          "index": "demo-device-events",
+          "keyword_suffix": "",
+          "fields": {
+            "cluster_id": "cluster",
+            "node_uid": "host_uid",
+            "source": "origin",
+            "kind": "event_kind",
+            "@timestamp": "event_time",
+            "namespace": "ns",
+            "component": "module"
+          }
+        }
+      },
+      "snapshot": {
+        "revision": "lab-v1",
+        "cluster_id": "lab-a3",
+        "source": "synthetic",
+        "start_ms": 1767225600000,
+        "end_ms": 1767225900000,
+        "capabilities": {
+          "die": [
+            "npu_chip_info_health_status",
+            "npu_chip_info_network_status"
+          ],
+          "chip-only": [
+            "npu_chip_info_health_status"
+          ]
+        },
+        "assets": [
+          {
+            "profile": "die",
+            "labels": {
+              "node_uid": "node-a",
+              "vdie_id": "0"
+            }
+          },
+          {
+            "profile": "die",
+            "labels": {
+              "node_uid": "node-b",
+              "vdie_id": "0"
+            }
+          },
+          {
+            "profile": "chip-only",
+            "labels": {
+              "node_uid": "node-c",
+              "vdie_id": "0"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

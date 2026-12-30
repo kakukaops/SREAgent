@@ -1,0 +1,77 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>A3 智能巡检 · 领域重构方案与进度</title>
+<style>body{margin:auto;max-width:1080px;padding:4vw;color:#17334a;background:#f3f6fa;font:16px/1.7 system-ui;overflow-wrap:anywhere}h1,h2{line-height:1.35}section,aside,pre{background:white;padding:20px;border-radius:12px;margin:18px 0}aside,pre{background:#153454;color:white}pre{white-space:pre-wrap}a{color:#005b83}table{width:100%;border-collapse:collapse}td,th{text-align:left;vertical-align:top;padding:10px;border-bottom:1px solid #d0dce4}th{background:#eaf2f5}li{margin:.5em 0}small{color:#526b7b}section{overflow:auto}</style>
+<nav><a href="research-status.html">项目进展</a>　/　<a href="requirements.html">需求</a>　/　<a href="design.html">原有设计</a></nav>
+<h1>A3 智能巡检领域重构方案</h1><small>2026-12-29 · 夜莺 9.4.0 · 模块一</small><p><a href="domain-matrix.html">查看 162 项指标、55 条日志规则与 13 组关联检查的依赖矩阵</a></p>
+<aside>目标是让运维负责人即使只接入部分监控，也能尽快看到可信异常和未查范围。保留手动启动、同一任务 ID、统一报告与既有历史记录。一次巡检不修改训练、调度和客户数据源。</aside>
+<section><h2>一、重构前问题与边界</h2>
+<p>旧计划把同一指标的目录、现场映射和资产分组分开配置。直接移除一组时可能遗留标签或映射而无法登记。现有底层已经能够区分缺测、未映射和查询失败。改造复用这些判据、批次、资产对账和原始证据。</p>
+<p>一个运行服务承载八个领域模块。进程、端口、数据库和夜莺登录方式不变。共享查询预算、任务时间窗、主机身份和统一结论。暂不拆独立服务，不引入多个模型或灰障 Trace 依赖。</p></section>
+<section><h2>二、目标架构与代码组织</h2>
+<pre>夜莺原生卡片 / 用户指令
+  ↓ 确认范围、冻结时间、作业尝试和库存
+领域编排器 → 现场接入声明、对象类型、依赖、配额
+  ├─ NPU        主机        RoCE        灵衢
+  └─ 存储        Kubernetes  训练应用     采集质量
+  ↓ 共享夜莺代理、批处理、告警与证据存储
+分领域核对 → 跨域关联 → 有界摘要 / 可回查的 HTML 报告</pre>
+<p>在 modules/cluster_inspection/src/domains 下按领域建立子目录，放各自的归属和依赖定义。公共代码负责任务编排、能力匹配、执行控制和覆盖统计。共享算法保持单一实现。一个对象指标对只计一次；同名交换指标依据交换机身份区分，不能把灵衢缺测归入 RoCE。</p>
+<pre>src/domains/
+  npu/         host/          roce/       lingqu/
+  storage/     kubernetes/    training/   collection/
+  model.py      领域能力与准入条件
+  registry.py   指标、日志规则和设备身份归属
+  planner.py    批次分派、准入、预算、混合日志拆分
+  coverage.py   预检、执行状态、缺口与分母核对
+src/related_checks.py   共享端口规则和统一的时间重叠检查
+src/service.py          登记、调度、持久化及查询
+src/brief.py            夜莺摘要与证据入口</pre>
+<p>各领域在自身子目录维护适用范围、专用规则和关联条件。指标求值器和传输层保持共享。关联检查只在两侧确有符合条件的同窗证据时触发。</p></section>
+<section><h2>三、开发计划和验收</h2><table><thead><tr><th>阶段</th><th>范围</th><th>通过条件</th></tr></thead><tbody>
+<tr><td>P0.1</td><td>领域目录与依赖矩阵</td><td>核对现有 162 项指标、55 条日志规则、13 组交叉检查，列明共享项和未知对象处理。</td></tr>
+<tr><td>P0.2</td><td>能力感知和动态计划</td><td>区分确认不适用、存在但未接入、部分映射、运行期缺测和查询失败。无 ES 时保留指标巡检。未接入保留预期分母，不从空回包推断组件不存在。</td></tr>
+<tr><td>P1.1</td><td>预算与隔离</td><td>领域可以独立限额，受全局上限约束。单域读取失败保留其他成功数据。身份冲突、非法映射和证据损坏明确拒绝，不能绕过校验。</td></tr>
+<tr><td>P1.2</td><td>证据、报告和关联降级</td><td>可查看各领域覆盖和异常。缺依赖时保留单侧信号，禁止升级成双侧结论。对话输出仍受字节上限限制。</td></tr>
+<tr><td>验收</td><td>对照、故障与兼容性</td><td>千卡离线预检、可控故障注入、现有回归、历史任务与报告读取、部署路径核对。模拟与客户现场分开记录。</td></tr>
+</tbody></table></section>
+<section id="setup"><h2>四、客户现场如何配置</h2>
+<p>以下字段放入登记文件的单个 plans 数组元素，与 plan、budget 同级。保留实际资产和能力清单。示例关闭 RoCE 交换机指标与应用指标，仍可读取 RoCE 卡侧、灵衢及其他主机数据。仅示例使用的标识必须替换为真实设备 UID、数据源 ID 和登记日志源名。</p>
+<pre>{
+  "nightingale": {"prom": 2},
+  "switch_domains": {"leaf-01": "roce", "ub-01": "lingqu"},
+  "log_domains": {"customer-trainer": "training"},
+  "domains": {
+    "roce": {"switch_metrics": false},
+    "training": {"metrics": false},
+    "storage": {"prom_requests": 80, "log_requests": 8, "timeout_seconds": 3}
+  }
+}</pre>
+<table><thead><tr><th>现场情况</th><th>登记与执行</th></tr></thead><tbody>
+<tr><td>确实没有该组件</td><td>由台账确认没有相应目标与规则后，设该领域 absent 为 true，状态显示不适用。仍有登记对象时拒绝矛盾配置。没有清单且未声明时显示未登记。</td></tr>
+<tr><td>存在组件但未接入</td><td>保留原 groups 与 snapshot，按需关闭 metrics、logs 或交换机专用 switch_metrics、switch_logs。false 跳过相应指标或规则查询，保留未接入记录。日志开关针对领域规则；全局告警与基础事件取证独立。</td></tr>
+<tr><td>缺少个别指标或某一日志源</td><td>保留应查项，省略该项 site_mapping.metrics 映射，或将该日志源 index 设为 null。没有 ES 时仅填 nightingale.prom，不会退回其他地址。ES 接入后补充 es 正整数 ID，要求与 prom 不同。现有实现仍需要 Prometheus 数据源。</td></tr>
+<tr><td>交换设备身份未确定</td><td>接入关系只采用已登记的直连 RoCE 身份。共用指标和端口日志通过 switch_domains 区分，其余待核实。网络有专门策略时跳过无法确定归属的共用目标。只有内置模拟命名空间使用模拟拓扑命名规则。现场自定义非交换日志源可用 log_domains 指定领域。</td></tr>
+<tr><td>正常接入后没有读数</td><td>保留 missing 或日志投递缺口，与未接入和请求失败分别统计。不能仅凭一次空窗认定设备掉线或发生故障。稀疏错误码无事件序列按原判据处理。</td></tr>
+<tr><td>领域限额与失败</td><td>prom_requests、log_requests 为每领域非负整数上限，最大 10,000。前者用于指标查询，后者用于规则日志聚合；混合来源对参与领域分别计一次，全局只发送一次。timeout_seconds 为单次查询超时，取值大于 0 且不超过 5 秒。领域策略启用后按批次轮转，仍受共享总期限、线程池和全局请求预算限制。数量是上限，不保证所有领域都能取满。</td></tr>
+</tbody></table>
+<p>预检按实际使用的命名空间和计划 ID 运行。缺口文件路径须为新文件。确认预期规模与客户独立台账一致后再手动提交。</p>
+<pre>python3 -B -m modules.cluster_inspection.src.preflight registry.json training PLAN_ID gaps.jsonl</pre>
+<p>已完成的新任务通过 get_inspection_brief 的 domain_states 读取状态；get_inspection_evidence 使用 ref=inspection-domains、从 0 起的 position 读取详细计数和原始引用。HTML 的「分领域覆盖与判定」展示每个领域。旧任务不补造当年的领域状态。</p>
+<p>执行隔离只覆盖可识别的取数、适配器和单项判定错误。非法标识、错误映射、跨命名空间访问、数据库错误或对账不一致仍拒绝或终止整项任务。没有独立进程级容灾。该版本没有增加新的后台表单或端口。</p></section>
+<section id="tracking"><h2>五、执行记录</h2><p>方案已登记。原始 1024 卡预检基线为 62,836 个对象指标对。原始清单保留。已完成 P0.1 的八目录和矩阵、P0.2 的接入控制与预检、P1.1 的分域限额和局部失败处理、P1.2 的结果对账和关联降级。</p>
+<table><thead><tr><th>1024 卡模拟组</th><th>应查指标项</th><th>可纳入查询</th><th>未接入</th><th>验证方式</th></tr></thead><tbody>
+<tr><td>默认配置</td><td>62,836</td><td>62,836</td><td>0</td><td>独立任务库，夜莺代理实查</td></tr>
+<tr><td>仅缺 RoCE 交换机指标</td><td>62,836</td><td>50,322</td><td>12,514</td><td>生成计划预检</td></tr>
+<tr><td>仅缺训练应用指标</td><td>62,836</td><td>62,574</td><td>262</td><td>生成计划预检</td></tr>
+<tr><td>两类均缺且不接 ES</td><td>62,836</td><td>50,060</td><td>12,776</td><td>独立任务库，夜莺代理实查</td></tr>
+</tbody></table>
+<p>组合缺失组实取 50,060 项，其中 45,872 项完成判定，4,188 项辅助。NPU 12,032 项、灵衢 24,140 项、RoCE 卡侧 7,744 项均取到，ES 请求为零，日志不判正常。默认组实取 62,836 项，其中 57,462 项完成判定，5,374 项辅助。1,960 项日志检查中历史不足 160 项，存储 136、RoCE 8、应用 16。两次报告均有八个领域。上述是本机合成数据，客户环境尚未验证。</p></section>
+<section><h2>六、回归和交付状态</h2>
+<p>本机演示已更新。<a href="http://127.0.0.1:17086/nightingale-ai/chat/2e09537d-a63a-4725-aa53-66484bfe62dd">10 分钟原生卡片实测对话</a>需登录本机夜莺。任务 5ffff062f8ad4483aa1e9bac3fcc0682 完成 364 批，AI 自动解读并区分未接入告警、三类领域的日志历史不足和可判定范围。实际模型在英文界面返回英文。服务端另行逐个回查八项领域记录，均成功。<a href="card-trials.html">重构前两次故障任务</a>的历史摘要和原始报告均正常读取。</p>
+<ul><li>Python 回归 374 项测试与 746 个子测试通过，范围包括巡检、智能体、模拟、巡检大盘和管理后台。夜莺 9.4 路由 Go 测试通过。打包清单通过 Shell 语法检查与临时目录导入检查，未生成新离线发行包。</li>
+<li>新增覆盖仅 Prometheus 代理、独立预算与超时、交换侧关闭、临时失败和缺测、规则异常、身份路由、配置冲突、矩阵计数及千卡四组预检。原始 JSONL 与任务报告的共有表仍一致，任务库另行提供领域台账。</li>
+<li>重算使用 o200k_base。Skill 为 1,856 tokens。按既有 128 目标两信号离线样例、2,000 固定上下文、312 tokens 观测和 400 tokens 答复估算，累计 10,724，峰值 4,688。新卡片任务实际首屏 1,766 字节，未将整份报告传入模型。该估算不含额外补查，不代表真实账单。</li></ul>
+<h3>复核命令</h3><pre>python3 -B -m pytest -q -p no:cacheprovider modules/cluster_inspection/tests modules/assistant/tests modules/simulation/tests modules/topology/tests/test_inspection_dashboard.py modules/admin/tests
+python3 -B -m modules.cluster_inspection.lab.domain_matrix
+python3 -B -m modules.cluster_inspection.lab.inspection_scope</pre>
+<p>客户验收还需核对交换机角色、资产预期清单、现场日志 ID 与单位、请求配额及代理时延。无 ES 演练使用临时任务库，当前演示集群仍保留完整配置。</p></section></html>

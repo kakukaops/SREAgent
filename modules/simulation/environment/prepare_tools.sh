@@ -5,6 +5,7 @@ env_dir=$(cd "$(dirname "$0")" && pwd)
 : "${SRE_DEMO_STATE:?set SRE_DEMO_STATE to the Demo state directory}"
 : "${SRE_READER_CONFIG:=$SRE_DEMO_STATE/reader.kubeconfig}"
 : "${SRE_TOOLS_TOKEN:?use the existing Nightingale tool token}"
+(cd "$env_dir/../../.." && SRE_SIM_SCALE="${SRE_SIM_SCALE:-1024}" python3 -B -m modules.simulation.src.assistant_registry "$SRE_DEMO_STATE/manual-inspection.json")
 
 if (( $# > 1 )); then
   echo "usage: $0 [synthetic-fixture-directory]" >&2

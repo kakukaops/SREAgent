@@ -1,0 +1,66 @@
+{
+  "namespace": "training",
+  "plans": [
+    {
+      "users": [
+        "operator"
+      ],
+      "plan": {
+        "inspection_id": "demo-fleet-001",
+        "cluster_id": "lab-a3",
+        "source": "synthetic",
+        "start_ms": 1767225600000,
+        "end_ms": 1767225900000,
+        "groups": [
+          {
+            "inventory": [
+              {
+                "node_uid": "node-a",
+                "vdie_id": "0"
+              },
+              {
+                "node_uid": "node-a",
+                "vdie_id": "1"
+              },
+              {
+                "node_uid": "node-b",
+                "vdie_id": "0"
+              },
+              {
+                "node_uid": "node-b",
+                "vdie_id": "1"
+              }
+            ],
+            "metrics": [
+              "npu_chip_info_health_status",
+              "npu_chip_info_network_status"
+            ]
+          },
+          {
+            "inventory": [
+              {
+                "switch_uid": "sw-1",
+                "port": "p1"
+              },
+              {
+                "switch_uid": "sw-1",
+                "port": "p2"
+              }
+            ],
+            "metrics": [
+              "sre_a3_switch_interface_rx_discards_total"
+            ]
+          }
+        ]
+      },
+      "budget": {
+        "seconds": 30,
+        "prom_workers": 2,
+        "es_workers": 1,
+        "prom_requests": 32,
+        "es_requests": 8
+      },
+      "verified_prom": false
+    }
+  ]
+}

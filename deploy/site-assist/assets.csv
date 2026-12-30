@@ -1,0 +1,7 @@
+profile,host,vdie_id,device
+die,worker-01,0,
+die,192.0.2.2,0,
+die,worker-03,0,
+disk,worker-01,,nvme0n1
+disk,worker-02,,nvme0n1
+disk,worker-03,,nvme0n1

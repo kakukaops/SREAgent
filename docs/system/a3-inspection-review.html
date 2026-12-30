@@ -1,0 +1,46 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>A3 集群智能巡检 · 核心评审</title>
+<style>
+body{margin:auto;padding:3vw;max-width:1120px;color:#183042;font:16px/1.75 system-ui,sans-serif;background:#f6f9fa}header{background:#123849;color:white;padding:1.7em;border-radius:14px}nav{margin:0 0 1em}a{color:#00637a}h1,h2{line-height:1.35}h2{margin-top:1.6em}section{overflow:auto}table{border-collapse:collapse;background:white;width:100%;min-width:720px}td,th{padding:.75em;border:1px solid #cfdfe2;text-align:left;vertical-align:top}th{background:#e0eff1}td:first-child{font-weight:bold;color:#06566c;min-width:6em}aside{border-left:5px solid #c2791b;background:#fff2d9;padding:1em;margin:1em 0}.flow{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin:1em 0}.flow div{padding:1em;background:#dff1ed;border-radius:8px}.flow b{display:block;color:#06645b}code,pre{white-space:pre-wrap;overflow-wrap:anywhere}pre{padding:1em;background:#e3edf2}li{margin:.6em 0}@media print{body{padding:0;font-size:11pt}table{min-width:0}tr{break-inside:avoid}}
+</style>
+<nav><a href="ascend-sre-brief.html">系统方案</a>　<a href="inspection-rule-sources.html#metrics">逐项指标与样本</a>　<a href="inspection-rule-sources.html#logs">日志判据</a>　<a href="../../deploy/docs/site-integration.html#p07">现场手册</a></nav>
+<header>模块一　/　夜莺 v9.4.0　/　2026-12-28<h1>A3 集群的巡检规则覆盖到哪里？</h1>
+<p>162 个指标目录项都有可执行的检查，26 条日志规则有合成输入验证。现场能查到哪些对象、能否在 SLA 内查完、异常是否与本次作业相关，仍需独立验收。不能按目录项数认定全量接入。</p></header>
+<div class="flow"><div><b>① 确认事故范围</b>作业尝试、时间窗、有效库存、预期采样对象</div><div><b>② 夜莺按数据源查询</b>告警、Prometheus 原始时序、ES 聚合，分别记缺口</div><div><b>③ 按字段语义判断</b>状态、增量、阈值、同类基线、窗内变化或事件匹配</div><div><b>④ 合并证据</b>核对同一对象和时间，区分节点、共享资源、作业与未决</div></div>
+<h2>一　按域核对采集与规则</h2>
+<p>原有 115 项和 11 条日志规则。本轮增加 47 项和 15 条规则。下表按目录主组互斥计数，卡侧 RoCE 和 HCCS 归入 NPU，PVC 归入存储，容器用量归入主机。同一错误可以同时出现在多组中。</p>
+<section><table><tr><th>域与条目</th><th>已纳入的证据</th><th>判定示例</th><th>影响现场结论的缺口</th></tr>
+<tr><td>NPU 计算与互联<br>68</td><td>频率、功率、温度、利用率、HBM、ECC、SIO、光口。补入 23 个网口、HCCS、MAC、RoCE 及整机字段。联查设备复位、CANN 和 HCCL。</td><td>网口 0 为 DOWN，−1 读取失败。错误增量排除回退。低频需核对活跃负载。主机可见卡数减少需核实维护。</td><td>逐一匹配接口说明、HDK 与 A3 数据字典。不同 A3 系统的链路编号不同。按真实清单展开 X，确认累计语义和粒度。非预期 ACK 按官方说明不作为影响业务的独立信号。</td></tr>
+<tr><td>网络 49</td><td>交换机、端口、队列、光道、FEC、PFC、ECN、丢弃和主机网卡，联查断开与恢复。</td><td>误码增量、流量速率与同方向拥塞同查。光功率分 mW 和 dBm。恢复单列，保留窗内断开。</td><td>大量字段来自回放。需交换机型号、MIB 或遥测路径、采样端口、光模块规格和对端映射。两端共同报错不能判为两台设备故障。</td></tr>
+<tr><td>主机与容器 13</td><td>CPU 分模式累计秒、PSI、负载、可用内存、CFS、容器工作集、OOM、主机 ECC 日志。</td><td>单核 iowait 和 steal 看占时升高，idle 看降低。容器 CPU 用量可以超过一核。重建前后不相减。</td><td>需核实内核 PSI、cgroup 版本、容器 ID 和配额。容器 OOM 事件不能单独证明进程被终止。</td></tr>
+<tr><td>存储 16</td><td>块设备忙碌时长、读写量、完成次数与时延、挂载、inode、PVC、NFS 重传。联查写满、只读、超时与卷事件。</td><td>时延按耗时增量除以完成次数增量。分母为零时未决。剩余容量为零提示耗尽。统计出错先查采集。</td><td>依赖 CSI 和文件系统支持。缺少客户并行文件系统、对象存储、阵列后端及服务端时延。多机同卷异常先查共享路径。</td></tr>
+<tr><td>Kubernetes 7</td><td>节点条件、禁止调度、Pod 调度和就绪、容器就绪、等待和重启。联查 NodeNotReady、BackOff、Unhealthy、Evicted、FailedMount、FailedAttachVolume。</td><td>Ready 的 false 序列连续 3 点为 1 才命中。Unknown 单列未决。等待仅认登记原因。重启按相同 UID 和容器计增量。</td><td>kube-state-metrics 的 uid 映射为 pod_uid。按事故时唯一分配关联节点。未调度 Pod 可能无节点，现有 Pod 日志计划要求已绑定对象，调度前事件需独立补查。</td></tr>
+<tr><td>训练应用 8</td><td>步时、阶段墙钟与 CPU 时间、最近完成时刻、吞吐、取数等待、保存耗时与跳过更新。联查输入重试、保存失败、数值异常与通信超时。</td><td>比较同阶段同工作量。保存以独立完成记录为准。最近完成时间超限仅提示进度延迟。跳步计数需排除预期精度策略。</td><td>4 项原 CPU 演示和 4 项新增归一字段均需核实框架输出。重复抓取同一次保存不能算连续多次退化。作业级数据无法单独指向节点。</td></tr>
+<tr><td>采集 1</td><td>Prometheus up 与日志各时间段心跳、响应完整性。</td><td>up 为 0 表示抓取失败。无数据、部分分片和预算耗尽单列。</td><td>必须从独立库存得到预期对象。未纳管节点不会自动出现在返回序列里。</td></tr>
+</table></section>
+<p>按采集来源交叉核对，共有 68 项 MindCluster、27 项 node_exporter、5 项 cAdvisor、7 项 kube-state-metrics、3 项 kubelet、1 项 Prometheus、2 项交换机映射、41 项 A3 回放、4 项 CPU 演示和 4 项训练日志适配。45 项模拟字段里有 43 项需显式映射，2 项派生状态只限回放。另 4 项新增应用指标也要求显式映射。</p>
+<h2>二　模拟能检验哪些错误</h2>
+<section><table><tr><th>原风险</th><th>修正与反例</th><th>证据边界</th></tr>
+<tr><td>不同指标使用相同数列</td><td>每个指标独立登记单位、常态、变化量和形态。常规样本 30 点、间隔 10 秒。频率 1600 → 1180 MHz，收光 −2.5 → −10.8 dBm。累计量改变增速，状态位保持离散。稀疏码另测短序列和无数据。</td><td>数值用于验证规则方向、分母、量纲与缺测处理。需要现场分布和设备规格才能确定可接受范围。</td></tr>
+<tr><td>交换口持续传输时包数停滞</td><td>模拟包数对字节速率随时间积分，假设平均有效载荷 4096 B。按故障前、降速、恢复与周期交界检查单调性。二值告警不做线性插值。</td><td>假设不表示实际 MTU。全目录测试通过合成查询响应注入，在线演示导出器只提供其中一部分字段。</td></tr>
+<tr><td>持续异常污染参考段</td><td>原算法只看末尾 3 点，早期异常会进入参考集。现固定前 20 个值，再扫描同侧连续 3 点越界，保留最近一次达标区间。回归包含持续 6 点后恢复、仅 2 点尖峰和交替越界。</td><td>全窗已经退化时仍可漏报。短采样窗口和缺失对照都需要保留未决，优先用经确认的阈值与同负载基线。</td></tr>
+<tr><td>重复事件、旧 Pod 或恢复混入异常</td><td>隔离 ES 8.15.5 实际执行查询。2,937 条合成记录含心跳、请求、重复转发、计划内事件、恢复及旧 Pod。K8s 事件按对象 UID 和事件 UID 处理，聚合事件取最后观测时间。</td><td>上游须规范动作、模板、时钟和维护标记。事件序列计数不按独立故障展开。没有客户原文解析、留存和转发质量实测。</td></tr>
+</table></section>
+<h2>三　规则完整性验证</h2>
+<p>9 个直接信号、16 个内置候选、49 个状态与变化检查、82 个窗内变化检查、6 个辅助项。辅助项含 3 个分母、1 个稀疏错误码和 2 个回放状态。每项同时跑单项和任务服务两条路径。批量任务额外请求 8 个依赖，合计 170 个对象指标对。</p>
+<section><table><tr><th>输入</th><th>本轮结果</th><th>如何解读</th></tr>
+<tr><td>正常对照</td><td>156 项未命中，6 项辅助</td><td>对照中没有产生候选或直接信号。</td></tr>
+<tr><td>逐项扰动</td><td>9 信号，147 候选，3 辅助，3 未决</td><td>3 项分母不增长时未决。各项独立扰动，不代表同一事故有 156 个故障。</td></tr>
+<tr><td>全部缺测</td><td>162 项未判定</td><td>避免将采集空白报告为健康。</td></tr>
+<tr><td>日志 9 源、26 规则</td><td>98 个对象规则对，25 信号、1 频率候选、1 恢复、68 零命中、3 未过线</td><td>同一规则可命中多个对象。12 个重试原始事件各重复转发一次，去重后为 12/100，历史和同组中位数均为 1/100。空告警回放有 11 项范围内未匹配，另 15 项未绑定告警规则，保持未知。</td></tr></table></section>
+<aside><b>采样窗口影响实际覆盖。</b> 15 秒采样、5 分钟通常只有 20～21 点。瞬时偏移至少需要 23 点，速率和比值需要 24 点，因此至少跨 330 或 345 秒，还要为边界与抖动留余量。建议先沿用现场采样周期，延长同一负载阶段的查询窗。无法凑足有效点时标记未决。固定状态、增量与阈值按各自条件执行。</aside>
+<h2>四　客户现场的验收顺序</h2>
+<ol><li>从夜莺选择实际数据源，导出脱敏的指标名、标签、样本类型、单位、周期和预期资产清单。抽查同一节点的节点 UID、物理卡、Die、端口、Pod、容器和卷绑定。无法确认的字段单列未接入。</li>
+<li>按一个正常窗口和一次已知事故，对照告警、监控原始点与日志原文。核对状态极性、计数器重置、累计语义、分母、机型规格与计划维护。需客户提供的模板、版本和策略只在适用范围生效。</li>
+<li>按实际库存预检全量请求数、基数、响应大小、耗时与预算。分别统计应查、已查、命中、缺测及未决。新规则需加入现场计划，旧计划不会自动扩大范围。测量首条有效证据和完整巡检时间后再评估 SLA。</li></ol>
+<p>在本地全目录触发场景，以 o200k_base 估算启动、状态、摘要及一次证据查询，含技能读取共 6 轮模型请求。按固定提示 2,000、每次调用 60、最终回答 400 token 计算，累计约 2.86 万，单轮峰值约 6,500。未实测模型计费、万卡响应时间或多轮追问。</p>
+<details><summary>本地复核命令与来源</summary><pre>python3 -B -m modules.cluster_inspection.lab.catalog_replay
+python3 -B -m pytest -q modules/cluster_inspection/tests/test_a3_scope.py modules/cluster_inspection/tests/test_catalog_checks.py modules/simulation/tests/test_a3_fabric_telemetry.py</pre>
+<p>日志测试使用保存的 ES 聚合结果并按查询内容校验。K8s 事件转换器是实验夹具。生产使用前由客户日志采集链路生成同义字段。</p>
+<p><a href="https://raw.githubusercontent.com/Ascend/mind-cluster/v26.2.0/docs/zh/scheduling/06_api/00_npu_exporter/01_prometheus_metrics_api.md">MindCluster v26.2.0</a> · <a href="https://github.com/prometheus/node_exporter/tree/v1.8.2/collector">node_exporter</a> · <a href="https://github.com/google/cadvisor/blob/master/docs/storage/prometheus.md">cAdvisor</a> · <a href="https://github.com/kubernetes/kube-state-metrics/blob/v2.15.0/docs/metrics/workload/pod-metrics.md">Pod</a> · <a href="https://github.com/kubernetes/kube-state-metrics/blob/v2.15.0/docs/metrics/cluster/node-metrics.md">Node</a> · <a href="https://kubernetes.io/docs/reference/instrumentation/metrics/#kubelet-volume-stats-available-bytes">卷统计</a> · <a href="https://github.com/kubernetes/kubernetes/blob/v1.32.0/pkg/kubelet/events/event.go">事件原因</a></p></details>
+</html>

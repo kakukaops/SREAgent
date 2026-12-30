@@ -1,0 +1,266 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FR-02 · 资产与事故时拓扑审查</title><style>body{font:17px/1.7 system-ui;max-width:1050px;margin:auto;padding:4vw;background:#f6f9fc;color:#18344a}h1,h2{line-height:1.35}h1{font-size:clamp(25px,4vw,42px)}a{color:#005e84;text-decoration-thickness:1px;text-underline-offset:.18em}nav a{margin-right:16px}aside,pre{background:#13374e;color:white;padding:20px;border-radius:12px;overflow:auto}section{margin:1em 0;background:white;border:1px solid #d2e0eb;border-radius:10px;padding:1em;overflow:auto}li{margin-bottom:.42em}small{color:#4f6978}code{overflow-wrap:anywhere}th,td{text-align:left;vertical-align:top;padding:10px;border-bottom:1px solid #d2e0eb}th{background:#e1eef2}table{border-collapse:collapse;width:100%}p,li,td{overflow-wrap:anywhere}</style>
+<nav><a href="../../../modules/cluster_inspection/docs/index.html">巡检首页</a><a href="../../../modules/cluster_inspection/docs/requirements.html#fr02">需求基线</a><a href="review.html#fr02">首轮结论</a><a href="../../../modules/cluster_inspection/docs/research-status.html">进展</a></nav>
+<style>section{scroll-margin-top:1em}td,th{vertical-align:top;padding:10px;min-width:100px}h2{font-size:1.35em}pre{white-space:pre-wrap;overflow-wrap:anywhere}summary{cursor:pointer;color:#075a78}code{font-size:.92em}.hot{color:#963e13;font-weight:bold}.note{border-left:4px solid #1d7c78;background:#e1f3ef;padding:14px}a{overflow-wrap:anywhere}</style>
+<h1 id="top">FR-02　能否从作业名和时间，还原应查的全部设备？</h1><p><a href="../../../modules/cluster_inspection/docs/history.html">历史分配采集、分段生成和现场验收</a></p><p><a href="../../../modules/cluster_inspection/docs/workload.html">事故时作业分配与证据绑定</a> · <a href="../inspection-examples/workload-example.html">交接时刻示例报告</a></p>
+<aside>2026-12-26　夜莺 v9.4.0 · 结论为部分实现，优先级 P0。已知运行身份和 Rank 时，可复用历史绑定读取器。现在还不能从名称和时间自动得到完整、同一版本且足以证明故障时归属的巡检范围。</aside>
+<p><a href="#questions">八项回答</a>　<a href="#chain">现有链路</a>　<a href="#tests">反例与影响</a>　<a href="#sources">数据来源</a>　<a href="#contract">与 FR-01 的接口</a>　<a href="#remedy">整改与验收</a>　<a href="#replay">复现</a></p>
+<p>本轮只读核查仓库、夜莺上游代码和已有厂商资料。在临时目录使用构造数据，不访问客户集群。以下“已验证”限于说明的实验，不代表生产就绪。未更改业务实现。</p>
+<h2 id="questions">1　上轮提出的八个问题</h2>
+<section><table><tr><th>问题</th><th>现在能做什么</th><th>需要补齐什么</th></tr>
+<tr><td>① 作业名和时间能定位运行轮次吗？</td><td>get_training_context 按配置的命名空间和名称查询当前 Job，返回 UID、直接所属 Pod 和部分重启信息。</td><td>缺历史作业索引、名称复用消歧、训练 run_id 与 attempt_id 的权威关联。容器重启数和 Pod 序号不能直接代替训练轮次。</td></tr>
+<tr><td>② 能拿到完整集群库存吗？</td><td>导入器读取外部库存文件，巡检读已登记目标；夜莺可以查纳管主机。</td><td>需要独立的预期库存及设备能力清单。纳管主机、分配给作业的设备和实际有样本的设备分别核对。</td></tr>
+<tr><td>③ 哪些设备被作业使用？</td><td>历史导入把工作负载 UID、Pod owner、Host IP、Node UID、RankTable、AscendReal 和设备字典关联，能验证部分分配。</td><td>已分配不证明实际执行、发流或读写。还需既有进程、调度、通信或卷使用证据。不得把整台主机上的卡全部归给某个 Pod。</td></tr>
+<tr><td>④ 能还原事故时绑定吗？</td><td>已知集群、命名空间、run_id、attempt_id、Rank 和时刻，可做左闭右开的区间查询。</td><td>补齐采集新鲜度、版本一致性、终止和断档处理。跨版本窗口应分段读取。没有留存的历史不能通过当前分配反推。</td></tr>
+<tr><td>⑤ 网络和存储怎样关联？</td><td>支持有序物理链和直连 RoCE 端口证据。存储已有 storage_device 和本地读时延字段。</td><td>要补跨交换机的业务选路证据，以及从挂载、卷、客户端到实际共享后端的关系。相同磁盘名不是共享后端 ID。</td></tr>
+<tr><td>⑥ 夜莺、Kubernetes、MindCluster 可以复用什么？</td><td>复用授权主机视图、运行对象与 owner UID、分配注解和实际 RankTable。</td><td>需要把它们组合为版本化快照，并核实不同系统的身份映射和权限，不能直接依赖聊天结果作全集群分母。</td></tr>
+<tr><td>⑦ 客户必须提供 CMDB 吗？</td><td>已有权威设备台账、网管、调度器或有版本的只读导出都可作为输入。</td><td>必须能回答“应有哪些对象、标识如何对应、何时生效、能否查全”。没有某个来源时，限定相应结论范围。无须为此先建一套通用 CMDB。</td></tr>
+<tr><td>⑧ 现有拓扑模块完成了多少？</td><td>具备显式快照导入、单 Rank 历史读取、链路校验、仪表盘和模拟回放。</td><td>缺少从作业反查全体成员、全量资产对账、跨对象一致发布和向巡检计划交付的通用流程。按能力分层验收，不给无依据的完成百分比。</td></tr></table></section>
+<h2 id="chain">2　链路在哪里断开</h2>
+<pre>人工 / 告警                周期健康巡检
+作业名 + 事故时间           授权集群 + 计划时刻
+       ↓                            ↓
+缺历史运行解析              缺独立全集群资产对账
+       ↓                            ↓
+已知运行身份与 Rank         已登记模板中的固定库存
+       ↓                            │
+get_training_topology               │
+       ↓                            │
+单 Rank 历史绑定 ── 缺按窗口批量适配 ──→ fleet.prepare → 查询计划</pre>
+<p>人工与告警优先确定事故时运行和业务范围，日常巡检可以没有作业。两条路径共用资产及能力快照。无需先把全部 Rank 明细传给模型。查询到单个 Rank 也不等于能列出该作业全部历史分配。</p>
+<section><table><tr><th>源码入口</th><th>输入和行为</th><th>边界</th></tr>
+<tr><td><a href="../../../modules/cluster_inspection/src/diagnostics.py">diagnostics.py 37–90</a>、<a href="../../../modules/cluster_inspection/src/mindcluster.py">mindcluster.py 10 起</a></td><td>当前 Job 和直接 owner 的 Pod；运行中 Pod 用主机 IP 匹配 ConfigMap 内设备。</td><td>输出是当前主机候选，明确没有历史分配。不同 Pod 可以得到相同候选集。缺少 owner 的 ConfigMap 在本路径仍可提供候选。</td></tr>
+<tr><td><a href="../../../modules/topology/src/import_rank_snapshots.py">导入器 22–121、184–209</a></td><td>已知运行身份、作业资源、名称、Pod 选择器、预期 Rank、外部库存，按需加载链路。ConfigMap 校验属主，文件路径接收已有 RankTable。</td><td>capture 只读取目标 Pod 涉及的 Node。离线导入支持额外提供 owners 链，在线 capture 不会自行遍历中间控制器。多个对象分次读取后统一记 observed_at。</td></tr>
+<tr><td><a href="../../../modules/topology/src/import_rank_snapshots.py">导入器 132–181、212–244</a></td><td>目录锁、内容收据、变更历史和单文件替换。可周期采集或按文件名顺序导入。</td><td>相同绑定不重写生效时间，缺少全局最新快照时刻和一版全体 Rank 的提交点。轮询失败不会自动结束旧绑定。</td></tr>
+<tr><td><a href="../../../modules/topology/src/training_topology.py">时间查询 19–77</a>、<a href="../../../modules/assistant/src/nightingale/sre_tool_source.go">工具定义</a></td><td>按 identity 和 rank 读取一份文件，检查区间、来源字段及部分链路。无记录、重叠和不合法文件分别降级。</td><td>未检查最新采集与查询时刻之间是否断档。返回绑定不包含全部上游 UID 和容器重启字段。</td></tr>
+<tr><td><a href="../../../modules/cluster_inspection/src/fleet.py">fleet.prepare</a>、<a href="../../../modules/cluster_inspection/src/events.py">events.bindings</a></td><td>从 groups 读显式目标；可选 network_inventory 校验单跳有效接入关系，按 UID 与事件时间关联。</td><td>不会自动调用拓扑模块生成清单。接入链路与整个业务转发路径不同。多跳链必须保留原证据，不能一律取首跳当作实际故障路径。</td></tr>
+<tr><td><a href="../../../modules/topology/src/n9e_server_dashboard.py">服务器大盘</a>、<a href="../../../modules/topology/src/a3_fabric_dashboard.py">交换机大盘</a></td><td>可复用展示、下钻和采样覆盖设计。</td><td>已有演示依赖合成数据与模拟指标前缀。能画出大盘不能证明客户生产库存完整。</td></tr></table></section>
+<h2 id="tests">3　关键反例：接口成功也会取错对象</h2>
+<p class="note">核心风险是系统将一组看似合法的记录交付给 FR-01，后续每次查询都可能成功，却一直在检查错误的设备。以下均直接运行本仓库函数，仅使用临时目录。</p>
+<section><h3>P0　晚到快照会改写已经观测到的事实</h3>
+<pre>实际导入次序      ① T+0 观测 B       ② T+20 再观测 B       ③ 补到 T+10 的 C
+按有效时刻回看    0 ─── B ─── 10 ─── C ─── 20 ─── B
+实测读取结果      0 ─── B ─── 10 ─── C ─── 20 ─── C  ← 与第二次观测冲突</pre>
+<p>第 20 秒绑定不变，只记录快照收据，未推进绑定上的时间。第 10 秒的晚到变更被接受。重放同一份第 20 秒快照命中旧收据，返回 0，仍读到 C。上面的时刻代表离散观察，不能证明两次采样之间实际切换的精确时刻。</p>
+<p>建议首版按作业和来源维护最后成功观测时刻，包括无变更快照。晚到变更隔离并告警；需要补历史时，按原始观测重建完整新版本后再发布。</p></section>
+<section><h3>P0　跨 Rank 发布可能混入两个版本</h3>
+<p>更新四个 Pod UID，在第二次文件替换前模拟写入中断。四个 Rank 的查询均返回 available，但只有 Rank 0 是新 Pod，另三个仍是旧 Pod。重试可写完剩余三个文件。在此期间读取者没有共同修订号可做校验。</p>
+<p>建议把完整版本先写入独立目录，核对成员、身份和摘要后切换唯一发布指针。一个调查固定读取同一个已提交版本。失败保留上一完整版本并显示新鲜度，不允许静默读取半成品。</p></section>
+<section><h3>P0　分配、轮次与有效期</h3>
+<table><tr><th>构造输入</th><th>实测行为</th><th>处理建议</th></tr>
+<tr><td>正常重调度，T+10 更新</td><td>首个观测前 not_found。T+9 读 b-0，T+10 读 c-0。重复导入原快照返回 0。</td><td>保留区间选择与内容幂等。没有权威切换时间时明确这是观测边界。</td></tr>
+<tr><td>没有新观测，或下一次采集没有可用 Pod</td><td>空 Pod 快照不能通过校验，旧记录仍 available。未关闭的记录在一天后仍可命中。</td><td>区分已结束、采集失败和仍在运行。保留最后观测时刻及上游心跳，过期或断档返回未决，不能凭举例的一天设固定过期阈值。</td></tr>
+<tr><td>同机两个 Pod，各分一张卡</td><td>当前点查各得两个候选；完整导入可各自落到一张卡。令牌冲突时拒绝。</td><td>明确区分候选和有分配证明的绑定。</td></tr>
+<tr><td>库存 allocation_token 为空，同时 Pod 缺 AscendReal</td><td>空字符串与缺省空值匹配，导入逻辑仍绑定到 a-0。</td><td>两侧标识都必须非空，缺失只返回未核实。不能把占位符作为匹配依据。</td></tr>
+<tr><td>两个 Rank 重复引用同一设备</td><td>两条记录都被绑定到相同 Pod 和 a-0。</td><td>明确独占、共享与切分策略。独占场景拒绝重复，支持共享时要求分配份额与实例身份，不能一律当作同一物理故障。</td></tr>
+<tr><td>同名重建，工作负载 UID 已不同，上游仍复用同一运行键</td><td>接受四条新绑定，读取结果未保留 workload_uid。仅改变 container_id、restart_count 时导入有变化，返回字段只有有效期不同。</td><td>验证 Job UID 与运行轮次的一致性，保留容器实例和重启信息。容器重启和训练重试按各自来源定义。</td></tr>
+<tr><td>来源从模拟变成客户适配格式，运行键不变</td><td>人工构造的两类记录能写在同一历史目录，查询结果保留各自 source。</td><td>来源参与分区和查询约束。后端已有二次校验的路径应保留。此处没有使用客户数据。</td></tr>
+<tr><td>仅中间控制器直接拥有 Pod</td><td>给导入器完整 owners 链可解析四条分配；模拟当前查询路径返回零个直接所属 Pod。</td><td>按 UID 遍历受支持的 owner 链。权限不足或缺中间对象时提示候选不完整。</td></tr>
+<tr><td>无 owner 的 ConfigMap 与裸 hccl.json</td><td>前者可得到两个主机候选，严格导入拒绝。去掉 ConfigMap 包装后，同内容文件可导入四条。</td><td>共享文件模式补充发布者、挂载来源、作业 UID、轮次和文件修订。不能仅凭文件名核实属主。</td></tr>
+<tr><td>四个 Rank 的表只保留两个</td><td>保留原预期集合时拒绝。若预期集合也缩成两个，导入成功。</td><td>预期成员应来自独立的训练启动或调度声明，不能从缺失的表本身推导。</td></tr></table></section>
+<section><h3>网络与存储复核</h3>
+<p>链路 valid_to 到达后，读取器不再返回 physical_links，但仍返回 switch_uid 和 verified_paths 等字段。此行为只说明仍有历史字段，不能将它们直接复用为本时刻已验证的路径。</p>
+<p>两跳网络样例直接交给巡检入口，触发 expected one direct access link。这是有意的单跳限制。适配时应先确认有效直连接入端口与设备 UID，再按能力生成子计划。上联或共享路径需要额外转发证据。</p>
+<p>在快照中附加远程卷关系，当前导入保留的存储字段仍只有 storage_device。块设备读异常只能定位到本机可见设备，不能直接说明远端服务故障。</p></section>
+<h2 id="sources">4　数据来源与现场分工</h2>
+<section><table><tr><th>资产关系</th><th>优先复用</th><th>须现场提供或确认</th><th>缺少时的结论</th></tr>
+<tr><td>主机总量与在线情况</td><td>夜莺授权目标列表、心跳；Kubernetes Node 对象</td><td>集群归属、节点 UID 与机器序列号或资产 ID 的历史映射；独立纳管清单或资产导出</td><td>只能报告可见集合。监控缺报不等于下线，Node 重建不等于物理机更换。</td></tr>
+<tr><td>作业和重试</td><td>调度平台、Kubernetes Job / AscendJob / VolcanoJob、Pod 及控制器 UID</td><td>作业 UID、run_id、attempt_id、实际起止、替换与重试历史，明确时区</td><td>重名或跨轮次须消歧，不能选择最近一次运行代替。</td></tr>
+<tr><td>容器到 NPU / Die</td><td>AscendReal、实际 RankTable、授权的 kubelet PodResources 设备分配结果</td><td>分配令牌、驱动设备 ID、物理卡 ID、芯片和 Die、Exporter 标签、共享策略及有效期</td><td>无法唯一关联时停留在 Pod 或主机。不能默认使用本地序号或假设每卡只有一个 Die。</td></tr>
+<tr><td>主机、NIC、HCCS、RoCE 与交换端口</td><td>已有双端链路模型、端口计数、交换机原始事件</td><td>交换机 UID、接口、Lane、链路类型、两端连接、有效期与改线历史。业务路径需要实际选路或经验证的流量证据。</td><td>只见接入关系时报告共同接入，不确认共享故障。</td></tr>
+<tr><td>存储依赖</td><td>Pod 卷及挂载、PVC 与 PV、CSI driver 和 volumeHandle，或实际 NFS / 并行文件系统挂载</td><td>容器路径到节点挂载、服务端点、文件系统、共享池与故障域映射，数据读取和检查点写入分开</td><td>只定位本机或挂载线索；同名路径、盘名或同一驱动均不足以判断同一后端。</td></tr>
+<tr><td>指标适用性与覆盖</td><td>已有指标目录、Exporter 和网管采样配置、巡检覆盖检查器</td><td>型号与版本、启用项、应采计划、维护豁免、采集延迟和清单完整性声明</td><td>标记分母未知、计划外或未接入。不能把所有对象一律乘以 115。</td></tr></table></section>
+<p><b>夜莺 v9.4.0 的准确边界</b>　list_targets 默认 50、最多 200，调用 TargetGets 时 offset 固定为 0，total 传的是本次返回长度。不能依据 total=200 判断只有 200 个对象。分页接口 GET /api/n9e/targets 另行统计总量，使用 limit 和偏移；默认 limit 为 30。两条路径的非管理员业务组处理不同，需按实际主体复核未分组对象。建议程序在授权后分页、去重和对账，模型只读摘要。即使页数完整，所得仍是夜莺可见目标，未自动覆盖未纳管设备和全部附件。</p>
+<p>例如假设 8,192 个逻辑目标分布在 1,024 台主机，且每台只有一个目标记录。一次内置工具最多可列其中 200 台，即约 19.5%。这仅是条数上界示例，不是现场覆盖率。分页期间清单可能变化，必须保留缺口、对象 UID 与导出版本。</p>
+<h2 id="contract">5　FR-01 与 FR-02 的建议接口</h2>
+<p class="note">建议在服务端增加只读范围解析器。FR-01 负责谁在何时为何发起、模板和截止时间。FR-02 负责哪些对象在什么时间可证实、缺少哪些关系、库存版本是什么。FR-04 负责按快照取数。以下名称和返回字段是设计建议，不是已注册的工具。</p>
+<section><table><tr><th>拟议服务端操作</th><th>入参</th><th>返回结果与调用者动作</th></tr>
+<tr><td>resolve_workload</td><td>来自可信入口的主体与租户、准许的集群和命名空间、作业名或运行键、明确时间窗</td><td>按授权过滤后返回唯一运行、多个候选、未找到或历史缺口。返回候选只带必要身份信息。全集群健康巡检跳过此步。</td></tr>
+<tr><td>freeze_scope</td><td>授权模板版本、cluster / job / node / device 范围、运行身份或资产键、窗口、允许的数据来源</td><td>提交不可变 scope_id，记录来源修订、各源最后成功观测、分段生效区间、目标与关系、适用指标、缺口及可查性。窗口遇换卡、重调度、重试或改线时切段。无共同有效期的关系不连接。</td></tr>
+<tr><td>build_plan</td><td>scope_id、分段、指标策略版本和调查剩余预算</td><td>生成当前已支持的 groups、可选 network_inventory 和预算预估。消费端复核授权、唯一性与有效期。旧计划格式不能直接塞入额外字段，应通过关联表保留运行实例和快照身份。</td></tr>
+<tr><td>read_scope_evidence</td><td>当前主体、调查 ID、scope_id 与对象引用</td><td>仅在授权仍有效时回查原始分配或拓扑依据。保留历史审计与当前任务的权限隔离。</td></tr></table></section>
+<h3>范围证据必须分层</h3>
+<ul><li><b>分配已核实</b>　控制器、容器、Rank、有效分配和资产身份一致，支持对该对象查询。</li>
+<li><b>实际使用已核实</b>　另有同一轮次和时间的进程、I/O 或资源使用证据。实际使用不自动证明影响了本次训练。</li>
+<li><b>物理相邻</b>　只能说明两端相连，不足以说明业务实际使用的链路。</li>
+<li><b>业务路径已核实</b>　独立证据指向同窗同一业务路径，仍需与故障信号联合复核。</li></ul>
+<h3>例子：一分钟内换卡一次</h3>
+<pre>调查窗口      [10:00:00, 10:01:00)
+已证实旧绑定  [10:00:00, 10:00:20)     Pod A → 节点甲 → 卡 1
+证据缺口      [10:00:20, 10:00:35)     不指定节点
+已证实新绑定  [10:00:35, 10:01:00)     Pod B → 节点乙 → 卡 3
+
+输出          两份分段查询计划 + 一段待核实范围
+禁止          把整个窗口都归给卡 3，或把缺口补成卡 1</pre>
+<p>以上是接口验收示例。建议内部统一左闭右开。当前巡检查询对毫秒起止均包含，整毫秒边界可将结束值转换为下一段开始前 1 毫秒。若时间精度不足以区分交界，边界样本单列未决，不能四舍五入后强行归属。</p>
+<p>覆盖报告分别给出授权预期资产、库存已确认、身份可绑定、计划已生成、采样已取得和判据可执行的数量。分母缺失时报告未知。一个节点缺少映射不应抹掉其他独立事实；歧义主体和未授权范围不得自动下发。</p>
+<h2 id="remedy">6　联合整改顺序和验收建议</h2>
+<section><table><tr><th>优先级</th><th>工作</th><th>复验条件</th></tr>
+<tr><td>P0 · A</td><td>冻结身份契约，区分设备独占、切分和共享模式，修正空令牌、身份复用及不明来源。</td><td>空值、冲突、无凭据文件、同名重建和来源切换均不形成错误绑定。缺中间 owner 显示缺口。</td></tr>
+<tr><td>P0 · B</td><td>快照增加全局观测顺序、完整提交点、终止和采集断档语义，旧版本留存。</td><td>按 0、20、10 秒顺序回放后，第 20 秒查询不得从 B 变为错误的 C。写入中断后只能看到完整旧版或未决。换卡边界和过期链路单独验证。</td></tr>
+<tr><td>P0 · C</td><td>建立授权预期库存和作业运行索引，接 FR-01 的模板、实例、固定快照。</td><td>仅给名称和时间可定位或消歧。删掉一台设备或缩小应采清单时，能指出缺失对象。无作业周期巡检仍能运行。</td></tr>
+<tr><td>P0 · D</td><td>将快照转为巡检计划，保留分段、对象来源、未决和预算，复用现有执行器。</td><td>多 Pod 同机只选实际分配，换卡前后独立取数。两跳或无业务路径时不升级单跳结论。已有设备查询失败时能回查对应快照。</td></tr>
+<tr><td>P1 · E</td><td>补远程存储和多跳网络关系，按客户故障历史确定优先级。</td><td>同名盘不同后端、不同挂载同一后端、同一交换机不同路径分别验证。现场关键故障依赖这些关系时应提前实施。</td></tr></table></section>
+<p>建议先把 FR-01 的授权模板与本页的身份、版本、覆盖分母一起定稿，再开始整改。专项任务的所有者校验仍是独立 P0。后续 FR-03 只需验证各来源能否按权限取回这些字段、记录时间和版本，以及无法取齐时如何降级。</p>
+<h2 id="replay">7　证据、测试和复现</h2>
+<p>本轮 35 个现有测试、9 个子测试通过。覆盖已实现的正常与降级分支，不代表本轮新增的风险已经修复。另执行下列临时脚本，使用项目的合成快照和实际导入、读取函数。customer_observed 仅用于检验适配分支，所有输入均由测试构造。</p>
+<pre>python3 -B -m pytest -q -p no:cacheprovider modules/topology/tests   modules/simulation/tests/test_topology_backend_replay.py   modules/simulation/tests/test_generate_fault_telemetry.py::FaultTelemetryTests::test_rank_snapshot_replay_is_idempotent_and_rejects_unowned_binding   modules/cluster_inspection/tests/test_events.py modules/cluster_inspection/tests/test_rule_pipeline.py   modules/cluster_inspection/tests/test_baseline.py</pre>
+<details><summary>展开本地复现脚本，使用临时目录及模拟输入</summary><p>从项目根目录运行。写入中断只在临时目录注入，不修改项目状态库。</p><pre>from pathlib import Path
+from datetime import datetime, timezone, timedelta
+from tempfile import TemporaryDirectory
+from copy import deepcopy
+from unittest.mock import patch
+import json
+from modules.simulation.src.generate_fault_telemetry import rank_snapshot
+from modules.topology.src.import_rank_snapshots import import_snapshot, rank_rows
+from modules.topology.src.training_topology import read_topology
+from modules.cluster_inspection.src.mindcluster import ranktable_candidates
+from modules.cluster_inspection.src.diagnostics import ClusterDiagnostics
+
+identity=dict(cluster_id=&quot;a3&quot;,namespace=&quot;training&quot;,run_id=&quot;run1&quot;,attempt_id=&quot;a1&quot;)
+start=datetime(2026,1,1,tzinfo=timezone.utc)
+def at(sec):
+    return (start+timedelta(seconds=sec)).isoformat()
+def sample(t=0,step=1):
+    return rank_snapshot(identity.copy(),&quot;rescheduled&quot;,step,start+timedelta(seconds=t))
+def get(t,r=2):
+    return read_topology(root,&quot;training&quot;,dict(identity,rank=str(r),event_time=at(t)))
+def device(t,r=2):
+    return get(t,r)[&quot;binding&quot;][&quot;physical_npu&quot;]
+def reject(s):
+    try:rank_rows(s,identity)
+    except ValueError as exc:return str(exc)
+    raise AssertionError(&quot;expected rejection&quot;)
+with TemporaryDirectory() as work:
+    root=Path(work)/&quot;ordered&quot;
+    first=sample()
+    assert import_snapshot(root,first)==4
+    assert import_snapshot(root,sample(10,9))==1
+    print(&quot;boundary&quot;,get(-1)[&quot;status&quot;],device(9),device(10),device(86400))
+    print(&quot;reimport&quot;,import_snapshot(root,first))
+    root=Path(work)/&quot;gap&quot;
+    import_snapshot(root,first)
+    absent=sample(10)
+    absent[&quot;pods&quot;][&quot;items&quot;]=[]
+    try:import_snapshot(root,absent)
+    except ValueError:pass
+    print(&quot;gap&quot;,get(20)[&quot;status&quot;],device(20))
+    root=Path(work)/&quot;late&quot;
+    import_snapshot(root,first)
+    print(&quot;unchanged&quot;,import_snapshot(root,sample(20)))
+    print(&quot;late&quot;,import_snapshot(root,sample(10,9)),device(20),&quot;expected&quot;,rank_rows(sample(20),identity)[2][&quot;physical_npu&quot;])
+    assert import_snapshot(root,sample(20))==0
+    print(&quot;replayed 20&quot;,device(20))
+    root=Path(work)/&quot;write&quot;
+    import_snapshot(root,first)
+    updated=sample(30)
+    for p in updated[&quot;pods&quot;][&quot;items&quot;]:
+        p[&quot;metadata&quot;][&quot;uid&quot;] += &quot;-new&quot;
+    replace=Path.replace
+    def fail_second(self,dest):
+        if dest.name==&quot;1.json&quot;:raise OSError(&quot;simulated interruption&quot;)
+        return replace(self,dest)
+    with patch.object(Path,&quot;replace&quot;,fail_second):
+        try:import_snapshot(root,updated)
+        except OSError:pass
+    print(&quot;partial publish&quot;,[(get(31,i)[&quot;status&quot;], get(31,i)[&quot;binding&quot;][&quot;pod_uid&quot;].endswith(&quot;-new&quot;)) for i in range(4)])
+    print(&quot;retry&quot;,import_snapshot(root,updated))
+    root=Path(work)/&quot;same-name&quot;
+    import_snapshot(root,first)
+    new=sample(30)
+    new[&quot;workload_uid&quot;]=&quot;new-job-uid&quot;
+    new[&quot;rank_table&quot;][&quot;metadata&quot;][&quot;ownerReferences&quot;][0][&quot;uid&quot;]=&quot;new-job-uid&quot;
+    for pod in new[&quot;pods&quot;][&quot;items&quot;]:
+        pod[&quot;metadata&quot;][&quot;ownerReferences&quot;][0][&quot;uid&quot;]=&quot;new-job-uid&quot;
+        pod[&quot;metadata&quot;][&quot;uid&quot;]+=&quot;-new&quot;
+    print(&quot;different workload, same identity&quot;,import_snapshot(root,new),&quot;uid retained?&quot;,&#x27;workload_uid&#x27; in get(31)[&quot;binding&quot;])
+    s=sample()
+    pods=s[&quot;pods&quot;][&quot;items&quot;]
+    print(&quot;host candidates&quot;,[(i,len(ranktable_candidates(s[&quot;rank_table&quot;],pods[i],s[&quot;workload_uid&quot;]))) for i in (0,1)])
+    print(&quot;bound&quot;,[(r,b[&quot;pod_uid&quot;],b[&quot;physical_npu&quot;]) for r,b in rank_rows(s,identity).items()][:2])
+    pods[1][&quot;metadata&quot;][&quot;annotations&quot;][&quot;huawei.com/AscendReal&quot;]=&quot;Ascend910-0&quot;
+    print(&quot;conflicting&quot;,reject(s))
+    s=sample()
+    del s[&quot;pods&quot;][&quot;items&quot;][0][&quot;metadata&quot;][&quot;annotations&quot;][&quot;huawei.com/AscendReal&quot;]
+    s[&quot;inventory&quot;][0][&quot;allocation_token&quot;]=&quot;&quot;
+    print(&quot;empty token accepted&quot;,rank_rows(s,identity)[0][&quot;physical_npu&quot;])
+    s=sample()
+    tab=json.loads(s[&quot;rank_table&quot;][&quot;data&quot;][&quot;hccl.json&quot;])
+    tab[&quot;server_list&quot;][0][&quot;device&quot;][1][&quot;device_id&quot;]=&quot;0&quot;
+    s[&quot;rank_table&quot;][&quot;data&quot;][&quot;hccl.json&quot;]=json.dumps(tab)
+    b=rank_rows(s,identity)
+    print(&quot;two ranks one chip&quot;,b[0][&quot;physical_npu&quot;],b[1][&quot;physical_npu&quot;],b[0][&quot;pod_uid&quot;]==b[1][&quot;pod_uid&quot;])
+    s=sample()
+    s[&quot;rank_table&quot;][&quot;metadata&quot;][&quot;ownerReferences&quot;]=[]
+    print(&quot;no owner&quot;,len(ranktable_candidates(s[&quot;rank_table&quot;],s[&quot;pods&quot;][&quot;items&quot;][0],s[&quot;workload_uid&quot;])),reject(s))
+    s=sample()
+    s[&quot;owners&quot;]=[dict(metadata=dict(uid=&quot;middle&quot;,ownerReferences=[dict(uid=s[&quot;workload_uid&quot;])]))]
+    for pod in s[&quot;pods&quot;][&quot;items&quot;]:
+        pod[&quot;metadata&quot;][&quot;ownerReferences&quot;]=[dict(uid=&quot;middle&quot;)]
+    def read(kind,*args,**kw):
+        return s[&quot;pods&quot;] if kind==&quot;pods&quot; else {&quot;metadata&quot;:{&quot;uid&quot;:s[&quot;workload_uid&quot;]}}
+    print(&quot;indirect&quot;,len(rank_rows(s,identity)),len(ClusterDiagnostics(Path(work)/&quot;tasks&quot;,read,&quot;training&quot;).context(&quot;train&quot;)[&quot;pods&quot;]))
+    root=Path(work)/&quot;stale-link&quot;
+    s=sample()
+    for row in s[&quot;fabric_links&quot;]:row[&quot;valid_to&quot;]=at(5)
+    import_snapshot(root,s)
+    print(&quot;expired link&quot;,[(get(i)[&quot;status&quot;],&quot;physical_links&quot; in get(i)[&quot;binding&quot;],&quot;switch_uid&quot; in get(i)[&quot;binding&quot;],get(i)[&quot;binding&quot;].get(&quot;verified_paths&quot;)) for i in (4,5)])
+    s=sample()
+    s[&#x27;container_name&#x27;]=&#x27;worker&#x27;
+    for p in s[&quot;pods&quot;][&quot;items&quot;]:
+        p[&quot;status&quot;][&quot;containerStatuses&quot;]=[dict(name=&quot;worker&quot;,containerID=&quot;r://&quot;+p[&quot;metadata&quot;][&quot;uid&quot;],restartCount=1)]
+    root=Path(work)/&quot;container&quot;
+    import_snapshot(root,s)
+    print(&quot;returned fields&quot;,sorted(get(1)[&quot;binding&quot;]))
+    from modules.cluster_inspection.src import fleet
+    from modules.cluster_inspection.lab.fleet_budget import plan_for
+    root=Path(work)/&quot;adapter&quot;
+    import_snapshot(root,sample())
+    row=get(0)[&quot;binding&quot;]
+    plan=dict(plan_for(4),cluster_id=identity[&quot;cluster_id&quot;])
+    plan[&quot;groups&quot;][0][&quot;inventory&quot;]=[dict(node_uid=row[&quot;node_uid&quot;],vdie_id=row[&quot;exporter_vdie_id&quot;])]
+    plan[&quot;network_inventory&quot;]=dict(cluster_id=identity[&quot;cluster_id&quot;],source=&quot;synthetic&quot;,revision=&quot;r1&quot;,bindings=[row])
+    try:fleet.prepare(plan,128)
+    except ValueError as err:print(&quot;direct handover&quot;,len(row[&quot;physical_links&quot;]),str(err))
+    else:raise AssertionError(&quot;unexpected direct join&quot;)
+    s=sample()
+    table=json.loads(s[&quot;rank_table&quot;][&quot;data&quot;][&quot;hccl.json&quot;])
+    table[&quot;server_list&quot;]=table[&quot;server_list&quot;][:1]
+    s[&quot;rank_table&quot;][&quot;data&quot;][&quot;hccl.json&quot;]=json.dumps(table)
+    print(&quot;missing ranks&quot;,reject(s))
+    s[&quot;expected_ranks&quot;]=[0,1]
+    print(&quot;reduced expected and table&quot;,len(rank_rows(s,identity)))
+    s=sample()
+    s[&quot;source&quot;]=&quot;customer_observed&quot;
+    s[&quot;fabric_links&quot;]=[]
+    for asset in s[&quot;inventory&quot;]:
+        asset[&quot;fabric_link_ids&quot;]=[]
+    print(&quot;customer-adapter synthetic input cgroup kept?&quot;, &quot;container_cgroup_id&quot; in rank_rows(s,identity)[0])
+    root=Path(work)/&quot;mixed-source&quot;
+    import_snapshot(root,sample())
+    s[&quot;observed_at&quot;]=at(60)
+    import_snapshot(root,s)
+    print(&quot;source transition same identity&quot;,get(30)[&quot;binding&quot;][&quot;source&quot;],get(61)[&quot;binding&quot;][&quot;source&quot;])
+    root=Path(work)/&quot;container-restart&quot;
+    s=sample()
+    s[&quot;container_name&quot;]=&quot;worker&quot;
+    for pod in s[&quot;pods&quot;][&quot;items&quot;]:
+        pod[&quot;status&quot;][&quot;containerStatuses&quot;]=[dict(name=&quot;worker&quot;,containerID=&quot;r://&quot;+pod[&quot;metadata&quot;][&quot;uid&quot;],restartCount=0)]
+    import_snapshot(root,s)
+    s[&quot;observed_at&quot;]=at(15)
+    s[&quot;pods&quot;][&quot;items&quot;][2][&quot;status&quot;][&quot;containerStatuses&quot;][0].update(containerID=&quot;r://restarted&quot;,restartCount=1)
+    print(&quot;container changed&quot;,import_snapshot(root,s))
+    earlier,later=get(14)[&quot;binding&quot;],get(15)[&quot;binding&quot;]
+    print(&quot;changed keys seen by caller&quot;,sorted(k for k in earlier if earlier[k]!=later[k]))
+    s=sample()
+    s[&quot;rank_table&quot;]=json.loads(s[&quot;rank_table&quot;][&quot;data&quot;][&quot;hccl.json&quot;])
+    print(&quot;direct file without owner&quot;,len(rank_rows(s,identity)))
+    s=sample()
+    s[&quot;storage_links&quot;]=[dict(node_uid=s[&quot;inventory&quot;][0][&quot;node_uid&quot;],volume_handle=&quot;vol-01&quot;)]
+    print(&quot;storage fields&quot;,sorted(k for k in rank_rows(s,identity)[0] if &quot;stor&quot; in k or &quot;volume&quot; in k))
+</pre></details>
+<h3>外部依据与源码定位</h3>
+<p>夜莺源码采用上游 v9.4.0，版本树 1b35922a4c304f631c9d8cc5149a289ab26c2f61，核对了以下五个本地源码文件与公开版本树的 Git 对象。没有连接客户夜莺实例。</p><ul><li><a href="https://github.com/ccfos/nightingale/blob/v9.4.0/aiagent/tools/target.go#L43-L92">列表工具实现</a>　aiagent/tools/target.go#L43-L92</li><li><a href="https://github.com/ccfos/nightingale/blob/v9.4.0/aiagent/tools/defs/defs.go#L856-L884">工具参数</a>　aiagent/tools/defs/defs.go#L856-L884</li><li><a href="https://github.com/ccfos/nightingale/blob/v9.4.0/aiagent/tools/common.go#L434-L440">结果封装</a>　aiagent/tools/common.go#L434-L440</li><li><a href="https://github.com/ccfos/nightingale/blob/v9.4.0/center/router/router.go#L477-L481">主机 API 注册</a>　center/router/router.go#L477-L481</li><li><a href="https://github.com/ccfos/nightingale/blob/v9.4.0/center/router/router_target.go#L58-L175">主机分页和心跳</a>　center/router/router_target.go#L58-L175</li><li>Kubernetes 的<a href="https://kubernetes.io/docs/concepts/overview/working-with-objects/names/">名称和 UID</a>、<a href="https://kubernetes.io/docs/reference/using-api/api-concepts/">List / Watch 与历史过期</a>。资源变化记录保留有限，不能把事后查询当前 API 当成历史档案。断档后重新列举并显式保留缺口。</li>
+<li>Kubernetes <a href="https://kubernetes.io/docs/concepts/extend-kubernetes/compute-storage-net/device-plugins/">PodResources 与设备 ID</a>、<a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">持久卷绑定</a>及 <a href="https://kubernetes.io/docs/concepts/storage/volumes/">CSI 卷标识</a>。只作为潜在读取来源，尚未证明现场接口可用。</li>
+<li>已有本地材料　<a href="../../../docs/references/ascend/网络与拓扑/MindCluster-hccl-json-v26.2.0.md">MindCluster hccl.json</a>、<a href="../../../docs/references/ascend/网络与拓扑/MindCluster-Kubernetes-原生对象-v26.2.0.md">Kubernetes 对象与分配注解</a>、<a href="../../../modules/topology/docs/A3-diagnosis-topology.md">项目拓扑设计</a>。</li></ul>
+<p><a href="review-fr01.html#design">FR-01 设计建议</a> · <a href="review.html#fr02">首轮审查</a> · <a href="#top">返回页首</a></p>

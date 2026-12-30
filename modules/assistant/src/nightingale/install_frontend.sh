@@ -7,10 +7,9 @@ fi
 source_dir="$(cd "$1" && pwd)"
 archive="$(realpath "$2")"
 script_dir="$(cd "$(dirname "$0")" && pwd)"
-# Accept only the checked official frontend archives.
+# Accept only the verified Nightingale v9.4.0 frontend archive.
 digest=$(sha256sum "$archive" | cut -d ' ' -f 1)
 case "$digest" in
-  9af0c20c2dc9f466de2ffe3a44a0921349c3bca1c663750dfdd19b4b48002c72) ;; # v9.3.0
   9cbd065831335d29d38d039024c79f4aab85d49b686ad822fc989d8f196bf511) ;; # v9.4.0
   *) echo "Unrecognized Nightingale frontend archive digest" >&2; exit 1 ;;
 esac

@@ -1,0 +1,56 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Xing4.1 · A3 轻量 Trace 工具链选型</title>
+<style>body{font:16px/1.85 system-ui;color:#16374a;background:#eff4f7;max-width:1040px;margin:auto;padding:3%}section,header{background:white;padding:clamp(15px,3vw,35px);border-radius:16px;margin-bottom:20px}header{background:#11334b;color:white}h1,h2{line-height:1.35}small{color:#8de5ce}a{color:#006c69}aside{padding:14px;background:#dff5ee;border-left:4px solid #00806c}table{border-collapse:collapse;width:100%;font-size:15px}td,th{padding:10px;text-align:left;border-bottom:1px solid #dae3eb;vertical-align:top;overflow-wrap:anywhere}th{background:#e6eff5}td:first-child{font-weight:bold;width:22%}pre{overflow:auto;background:#12354b;color:#fff;padding:18px;border-radius:10px;line-height:1.7}li{margin:10px 0}summary{font-weight:bold;cursor:pointer}details{padding:12px;border-bottom:1px solid #dae3eb}code{overflow-wrap:anywhere} @media print{details>*{display:block}body{background:white}tr{break-inside:avoid}pre{white-space:pre-wrap}*{print-color-adjust:exact}}</style>
+<header><small>SREAgent　 /　昇腾 A3　 /　MindSpore + HyperParallel</small><aside style="padding:14px;background:#fff0ce;color:#563815">历史版本，仅供追溯。<a href="../../../modules/step_trace/docs/index.html">查看当前灰色故障方案</a></aside><h1>一次慢 Step，现成工具能还原到哪一步？</h1>结论与试点设计 · 2026-12-17 · 公开资料核验，未在客户 A3 镜像实测</header>
+<section><h2>决策补充 · 能否只用 msPTI，怎样尽量少改代码？</h2>
+<aside>先验证零训练源码改动方案。只收 Communication 活动可以画出本进程的设备通信时间线。它能筛出值得调查的异常区间，不能单独证明哪个节点应当替换。</aside>
+<h3>相同的通信记录，两个不同的原因</h3>
+<pre>同一次归约，假设已核实组成员、操作身份与对时，单位 ms
+r0   100 ├────────────────────────────────────┤ 140
+r1                    125 ├───────────────────┤ 140
+情形甲  r1 在 125 才算完梯度
+情形乙  r1 在 100 已有梯度，但通信流到 125 才可用</pre>
+<p>两种情形的通信活动完全相同。r0 的 40 ms 可能包含等待，r1 的 15 ms 不能证明它健康。要分辨甲乙，最先补 r1 真实生产流的最后写入完成点。若还要估计 r0 被阻塞多久，另取消费流到达和通过既有等待点的时刻。</p>
+<table><tr><th>问题</th><th>仅通信活动可以得出</th><th>结论还缺什么</th></tr>
+<tr><td>哪些归约耗时异常</td><td>按通信域、算法、类型、数据量和设备流对照历史。两端时间均为零的活动剔除并统计覆盖。</td><td>相同形状的算子可来自不同层。需要实际业务身份。</td></tr>
+<tr><td>某 rank 总是比别人晚启动</td><td>取齐各进程记录后可找出候选，单进程只能看本地。</td><td>同次操作匹配、误差界、上游依赖和工作量。不能仅按相邻时间或本地 ID 配对。</td></tr>
+<tr><td>通信流上有空档</td><td>能看到相邻记录的间隔。</td><td>检查是否漏采、其他工作、Host 提交或流等待。间隔不等于整卡空闲。</td></tr>
+<tr><td>是否网络拥塞、计算是否覆盖通信</td><td>只能发现相关通信区间变化。</td><td>分别需要真实路径与网络证据、计算和消费依赖。不能把算子时间当纯传输。</td></tr></table>
+<h3>按侵入程度逐级停止</h3>
+<ol><li>有现成采集器时先复用原文件。没有时在独立测试任务按 <a href="https://www.hiascend.com/document/detail/en/mindstudio/2610/TITools/msMonitor/docs/en/user_guide/npumonitor_instruct.md">npu-monitor</a> 文档接入 dynolog、预加载 msPTI 和配置输出，只试 Communication。无需改模型或框架源码，仍可能要重启作业。只预加载库不会自动生成所需记录。直接使用 msPTI 则要提供记录器。</li>
+<li>若缺身份，优先从启动器、已有回调和并行组导出补齐。允许一个训练入口插件时，记录更新步、微批、组世代和采样选择。在能访问真实流时调用 <a href="https://www.mindspore.cn/docs/en/r2.5.0/api_python/runtime/mindspore.runtime.Event.html">Event</a>，无需改 MindSpore 源码。普通层 hook 不保证能观察归约缓冲区。<a href="https://www.mindspore.cn/docs/en/r2.0/api_python/nn/mindspore.nn.Cell.html">部分版本的 Cell hook 有图模式限制</a>，按客户版本核实。</li>
+<li>若只缺框架内部语义，在 <a href="https://repo.mindspore.cn/mindspore/hyper-parallel/version/202607/20260724/master_20260724010007_1fca9c7e7c4ac1378c25b774b9bdb40f85db2ae6_newest/coverage/htmlcov/z_193f6319e181a474_param_group_py.html#t605">HyperParallel MindSpore 分片实现快照</a> 中参考 wait_reduce_scatter_and_issue_all_reduce 和 wait_all_reduce_and_apply_grad 两个位置。先检查实际版本有无公开 observer。没有时才考虑增加默认关闭的可选回调，暴露融合成员、生产流及已有消费依赖。函数入口和 Python wait 返回均不能直接替代设备边界。</li>
+<li>若编译图把这些位置封装起来，保留局部定位能力，反馈框架维护方。首期不修改 MindSpore、CANN 或 HCCL。任何新增探针在成本未通过前保持关闭。</li></ol></section><section><h2>先做一条跨组链，再决定是否扩大采集</h2>
+<p>现有工具能提供业务计时、流上标记、通信执行记录和基础设施证据。缺口集中在三处：同次操作身份、真实数据依赖、低扰动采样。未找到一个有公开证据能在客户环境同时保证三者的开关。保留已有监控，新增一层很小的训练语义记录和离线关联逻辑。</p>
+<pre>r1 梯度就绪 ─┐
+r0 梯度就绪 ─┴→ 域内 ReduceScatter → r0 分片写完 ─┐
+其他必需分片 ──────────────────────────────────┴→ r0 融合输入就绪 ─┐
+另一超节点 ────────────────────────────────────→ r2 输入就绪 ───┴→ AllReduce
+                                                                   ↓
+r2 独立计算 ───────────────────────────→ 需要结果 → 等待解除 → 更新</pre>
+<p>按<a href="https://arxiv.org/html/2611.22115v2#S3">Xing4 报告 §3</a>的优化路径，域内 RS 可以直接写进跨域 AR 的连续缓冲区。应查融合范围内最后一个必要写入，不能凭空加一次拷贝。若 r2 等得久，先看 r0 的融合输入，再追前序 RS 和 r1 的本地工作。需要客户实际执行计划确认这些边。</p>
+<aside><a href="https://www.usenix.org/system/files/osdi25-lin-jinkun.pdf">字节 NDTimeline / SMon</a>的启发是采样保留粗粒度操作和身份，再重建依赖。论文的 10% 是其系统默认值。我们先验证一个固定操作及其直接前驱，不能声称恢复完整 Step。</aside></section>
+<section><h2>工具选型与客户改动</h2>
+<table><tr><th>能力与依据</th><th>可以拿到什么</th><th>实施决定和盲区</th></tr>
+<tr><td><a href="https://www.mindspore.cn/mindformers/docs/en/master/_modules/mindformers/core/callback/callback.html">MindFormers 回调</a>、<a href="https://www.mindspore.cn/mindformers/docs/en/master/feature/monitor.html">MoE 监控</a></td><td>per_step_time、进度、部分负载。支持时可按微步取 tpe。</td><td>先读现有日志。确认回调分母、实际更新次数、专家分配与 Owner。只有区间均值时不能还原每步。</td></tr>
+<tr><td><a href="https://www.hiascend.com/document/detail/zh/mindcluster/72rc1/clustersched/dlug/dl_resume_111.html">MindCluster / TaskD</a></td><td>已接入 Worker、配置及目录后，可动态获取支持的 Step、DataLoader、保存及通信标记。</td><td>先核对已有 rank 文件。该版 FP 仅列 PyTorch 单算子。CommunicationOperator 可能降速，生产默认关闭。目录轮转不保证同一步各组记录完整。</td></tr>
+<tr><td><a href="https://www.mindspore.cn/docs/en/master/api_python/env_var_list.html">MindSpore THM</a></td><td>MS_ENABLE_THM 的 watchdog 与 HCCL_STATUS_SAVE 可辅助查通信停滞。</td><td>核对模式、版本和保存周期。最后执行状态不能量出每次消费流等待。</td></tr>
+<tr><td><a href="https://www.mindspore.cn/docs/en/r2.5.0/api_python/runtime/mindspore.runtime.Event.html">MindSpore Event</a></td><td>可控流上 record，稍后 query，计时事件用 elapsed_time 取本设备毫秒差。</td><td>首选补点路径。只在能确认实际流的地方使用。事件间隔可含排队，不能直接跨卡相减。图内不可见时停在上一级。</td></tr>
+<tr><td><a href="https://www.mindspore.cn/docs/en/r2.10.0/api_python/mindspore/mindspore.profiler.mstx.html">MindSpore MSTX</a>、<a href="https://www.mindspore.cn/tutorials/en/stable/debug/profiler.html">标记教程</a></td><td>mark、range_start/end 可携带阶段语义。需要匹配的记录器才能看到结果。</td><td>2.10 文档限制不能在 nn.Cell.construct 内使用。不能把包围已编译图的 Host 范围当作每层 NPU 时间。仅在测试环境验证设备标记。</td></tr>
+<tr><td><a href="https://www.hiascend.com/document/detail/en/mindstudio/2610/TITools/msPTI/docs/en/api_reference/python_api/context/HcclMonitor-start.md">msPTI HcclMonitor</a>、<a href="https://www.hiascend.com/document/detail/en/mindstudio/2610/TITools/msPTI/docs/en/api_reference/python_api/context/HcclData.md">HcclData</a></td><td>A3 支持回调，设备起止 ns、流、设备、名称、通信域等。</td><td>适合先验证是否收到客户真实 HCCL 算子。时间戳均为零判缺失。不能从这条记录直接得出 ready、真实传输或同伴等待。</td></tr>
+<tr><td><a href="https://www.hiascend.com/document/detail/en/mindstudio/2610/TITools/msPTI/docs/en/api_reference/c_api/context/msptiActivityCommunication.md">msPTI Communication</a>、<a href="https://www.hiascend.com/document/detail/en/mindstudio/2610/TITools/msPTI/docs/en/api_reference/c_api/context/msptiActivityPushExternalCorrelationId.md">外部关联</a></td><td>Communication 有 correlationId、commName、algType、count、dataType 和设备区间。外部 ID 栈可把当前线程的 API 活动关联到业务标识。</td><td>最有价值的二期验证项。需 C 侧接入及匹配的活动类型。跨线程、图回放、一对多都要单测。外部 ID 不自动传播到别的 rank。</td></tr>
+<tr><td><a href="https://www.hiascend.com/document/detail/en/mindstudio/2610/TITools/msMonitor/docs/en/user_guide/npumonitor_instruct.md">msMonitor npu-monitor</a>、<a href="https://www.hiascend.com/document/detail/en/mindstudio/2610/TITools/msMonitor/docs/en/support/faq.md">FAQ</a></td><td>接入 dynolog 和 msPTI 后可选择 Marker、Communication 等并按 rank 落盘。</td><td>用独立测试任务核对字段。输出过滤可能只减小文件，并不证明底层采集减负。按时间启停也不保证命中同一逻辑 Step。</td></tr>
+<tr><td><a href="https://www.hiascend.com/en-sg/document/detail/en/mindstudio/2620/TITools/msProf/docs/en/user_guide/profile_data_file_references_db.md">msProf / Insight</a>、<a href="https://gitcode.com/cann/hcomm/pull/4726">HCOMM DFX</a></td><td>已导出的通信大算子、小任务及 TASK 可用于离线核验。源码变更提供上报机制线索。</td><td>只读已有制品。内部 Reporter 未证明可在 A3 低开销持续导出 Notify Wait。首期不修改 CANN/HCCL。</td></tr></table></section>
+<section><h2>最小实现与失败时的退路</h2>
+<ol><li><b>先核对现成数据。</b> 拿一组已有日志、有效配置、TaskD 文件及设备绑定。确认执行模式、下沉、累积和通信展开方式。已具备的边界不重复打点。由训练入口在组初始化和重建时导出有序成员、角色、组世代、分片与融合范围。<a href="https://www.mindspore.cn/docs/en/stable/api_python/communication/mindspore.communication.get_process_group_ranks.html">查询已知组</a>不能自动发现所有业务组。</li>
+<li><b>按角色分配事件预算。</b> 在代表性测试作业，相关组用相同逻辑步号和偏移确定是否采样。示例每 20 步选 1 步，每个命中 rank 上限 4 个新设备事件。r1 取设备锚点、梯度生产开始、就绪、RS 完成。r0 取锚点、RS 输入就绪、目标 RS 完成、融合输入就绪。r2 取锚点、融合输入就绪、需要结果、依赖解除。由现有记录补其余分片和成员。若 RS 完成点仅代表异步句柄返回则不可使用。</li>
+<li><b>先走最小路径。</b> PyNative 下在框架可控生产流和已有依赖两侧记录事件。Graph 或 Sink 下若 Python 只看到整图，找执行器已有流事件或由框架维护者暴露图内标记。得不到就只做区间分析。禁止新增 barrier、全卡同步或逐步张量回读。</li>
+<li><b>单独试验 API 关联。</b> 仅在测试任务对同组同尺寸的连续两次归约赋不同业务 ID。在实际提交线程 push，提交后在同线程 pop。检验外部记录 → API → Communication 的关联值、次序、设备和数量。改变异步调度再测。碰到工作线程转交时显式携带上下文到实际提交线程，无法做到则保持未关联，不能就近配对。</li>
+<li><b>在采集侧组图。</b> 每条事件保留作业轮次、逻辑更新、微批、组世代、组内操作相对序号、桶或块、rank、时钟域、误差和来源。存实际前驱 ID，标明直接观测、计划推断或缺失。多输入保留多条边。校准后仍在误差内的时刻不排序。只有完整覆盖目标依赖时才估算关键路径。</li></ol>
+<aside>固定容量事件池与环形队列，延迟读已完成事件，批量异步导出。满时丢弃并计数。告警只保留已有窗口，不临时启动重度跟踪。采样点要在源头限量，不能只在写盘时丢弃。逐步 ID 留在事件内，夜莺只接聚合耗时、覆盖率和新鲜度。</aside></section>
+<section><h2>验收时，怎么知道这条链值得上线？</h2>
+<p>点击展开每个对照。保持同镜像、同负载和相同并行配置。下列扰动仅用于隔离测试或已标注的历史回放。</p>
+<details open><summary>① 有无采集的成本对照</summary>交替测已有监控、仅框架事件、仅通信活动、组合方式。比较有效吞吐、全体与命中步 P99、CPU、HBM、写出量、队列峰值和丢样。记录每组可拼完整的目标链数除以计划采样链数。开销未知、噪声大于可判断范围或超过客户预算时禁用新增点。</details>
+<details open><summary>② 上游晚到与纯通信延迟</summary>一组让 r1 在 RS 前迟到，另一组让所有输入按时而通信结束推迟。前者应沿 RS 找到上游候选，后者仅定位通信阶段。不能把等待最长的 r2 判成故障。</details>
+<details open><summary>③ 错配和缺样</summary>重复同尺寸操作、重建组、丢一名成员、使时间误差覆盖差值。要求拒绝错误拼接。若不同角色的负载变化，先分层再比较。每 20 步抽 1 步，连续 3 个慢步最多命中一次，未采中不可判健康。</details>
+<details open><summary>④ 接入现有 SREAgent</summary>先把一组同操作窗口映射到 modules.step_trace.lab.xing.xing_window 的输入。progress_ms 用本地设备锚点差，ready_ms 只接受同一校准时轴。已有 msprof_audit 可检查离线库。跨组边存独立事件表，现有单组筛查无法自动证明跨组因果。</details>
+<p>这是一份选型和试点设计。未启用生产探针，未验证客户版本的外部 ID 关联成功率、实际采样成本或完整链覆盖率。</p></section></html>

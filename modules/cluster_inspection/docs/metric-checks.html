@@ -1,0 +1,38 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>训练变慢 · 未告警指标异常发现</title><style>body{font:17px/1.7 system-ui;max-width:1050px;margin:auto;padding:4vw;background:#f6f9fc;color:#18344a}h1,h2{line-height:1.35}h1{font-size:clamp(25px,4vw,42px)}a{color:#005e84;text-decoration-thickness:1px;text-underline-offset:.18em}nav a{margin-right:16px}aside,pre{background:#13374e;color:white;padding:20px;border-radius:12px;overflow:auto}section{margin:1em 0;background:white;border:1px solid #d2e0eb;border-radius:10px;padding:1em;overflow:auto}li{margin-bottom:.42em}small{color:#4f6978}code{overflow-wrap:anywhere}th,td{text-align:left;vertical-align:top;padding:10px;border-bottom:1px solid #d2e0eb}th{background:#e1eef2}table{border-collapse:collapse;width:100%}p,li,td{overflow-wrap:anywhere}</style>
+<style>pre{white-space:pre-wrap;overflow-wrap:anywhere}summary{cursor:pointer}section{scroll-margin:1em}h2{font-size:1.35em}aside a{color:white}details{padding:.8em}</style><nav><a href="index.html">巡检首页</a><a href="research-status.html#metric-stage">进展</a><a href="business-coverage.html#metrics">指标目录</a><a href="../examples/metric-incident.json">登记样例</a></nav>
+<h1>告警列表为空时如何发现指标异常</h1><p>本页保留原阶段规则与测试结果。当前 9.4.0-sre.3 的接入范围、启用条件和未决项见<a href="../../../docs/system/ascend-sre-brief.html#appendix">全量判定附录</a>。</p><small>2026-12-26　第二阶段 · 夜莺 9.4.0 · 本地合成数据</small>
+<aside>模拟事故查到 0 条告警，发现 1 项双比特 ECC 新增信号和 4 项候选。另一台设备也降到了 1,200 MHz，但负载无法核实，保留未决。<a href="metric-incident.html">打开完整报告</a></aside>
+<section><h2>1　一次调查的五项结果</h2><table><tr><th>节点</th><th>观测</th><th>判定依据</th><th>结论</th></tr><tr><td>node-0000</td><td>连续三点 1,200 MHz</td><td>同绑定的 20 个正常历史窗口、5 台同类主机均为 1,600 MHz。持续偏移超过模拟容差 50 MHz。</td><td>低频候选</td></tr><tr><td>node-0001</td><td>双比特 ECC 累计量新增 1</td><td>同一 Die 相邻有效读数有增长。计数复位时不作新增判断。</td><td>直接信号</td></tr><tr><td>node-0002</td><td>RoCE 重传比例 2%</td><td>40 次重传增量除以 2,000 个发送包增量。模拟上限 1%。</td><td>网络候选</td></tr><tr><td>node-0003</td><td>CPU 等待占比 40%</td><td>等待累计量增长 12 秒，区间 30 秒。模拟上限 20%。</td><td>CPU 竞争候选</td></tr><tr><td>node-0004</td><td>平均每次读取 50 ms</td><td>累计读时长增长 10 秒，完成 200 次。模拟上限 25 ms。</td><td>读延迟候选</td></tr></table>
+<p>这些数值仅用于确认程序行为。不能据此推断现场阈值、物理设备损坏、训练变慢根因或应驱逐的节点。演示采用独立库存的固定计划，模拟后台明确确认告警检索和指标来源完整。提供的 JSON 登记文件将两类信任开关都置为 false，避免未经确认就作出无告警判断。</p>
+<pre>库存应查 38 项 ── 读取 38 项
+                       ├─ 有效判定 24 项
+                       │   ├─ 直接信号 1 项
+                       │   ├─ 统计或阈值候选 4 项
+                       │   └─ 有效样本未命中 19 项
+                       ├─ 参考对象及辅助分母 13 项
+                       └─ 负载未核实 1 项
+五项异常逐项核对同窗告警 → 已匹配 0 · 已查范围内未匹配 5 · 告警未知 0</pre>
+<p>辅助项为 5 台基线参考设备、7 个发送包计数和 1 个磁盘完成次数。相同对象和指标同时命中阈值与双基线时仅计一次。设备信号主机数与全部候选涉及的主机数口径不同。</p></section>
+<section><h2>2　配置与执行边界</h2>
+<p>沿用<a href="policy.html">策略后台</a>和<a href="site-adaptation.html">现场映射</a>。先按授权计划和库存生成查询，再做独立指标判定。告警结果只参与关联，不决定是否查询或计算。注册任务完成后，以实际批次、基线和告警记录生成逐项对账结果。数据以每 256 项一页压缩保存，点查时复用任务归属和版本校验。单独运行批次 CLI 不会自动调用夜莺或执行服务端告警匹配。</p><table><tr><th>规则</th><th>参数与单位</th><th>保守处理</th></tr><tr><td>状态与规格</td><td>ECC 开关和光模块在位采用 ne 对比预期的 0 或 1。进程数、芯片电压、容量、模块温度和供电等按现场规格配置。</td><td>状态值非法、缺规格、缺配置或连续性不足时不判正常。不同规格应分计划登记。</td></tr><tr><td>HBM 容量</td><td>已用容量与同一时刻总容量配对，按 0 至 100 的百分数填写 used 判据。总容量另可与规格值对比。</td><td>分母为零、容量改变、已用超总量和采样错位均未决。</td></tr><tr><td>光模块</td><td>卡侧温度与电压需要同期在位状态。交换机接收光功率可使用负 dBm 界限。</td><td>光模块未确认在位时不判温度及供电，负 dBm 本身不代表异常。</td></tr><tr><td>计数与网络</td><td>四项 ECC 当前计数和隔离页数可配置窗口增量。包量、PFC、CNP、ECN、丢弃等按增量核查。重传除以同方向发送包增量。</td><td>时间不对齐、复位、分母为零或精度不足时保留未决。增量阈值须与流量和窗口匹配，不凭单一计数推断拥塞。</td></tr><tr><td>CPU 和存储</td><td>等待比例和限流比例以小数配置，磁盘平均读取时延以秒配置，区间规则的 consecutive 固定为 1。</td><td>计数器缺失或不同容器、磁盘的值不能混算。</td></tr><tr><td>历史和同类</td><td>沿用双基线中的机型、固件、角色、阶段、负载和策略分组。样本末端 3 点均持续偏移方可形成双侧候选。</td><td>只偏一侧保留线索，缺历史、同类样本不足、负载或绑定未确认时不直接判为故障。</td></tr></table>
+<p>配置 threshold 时须提供 max_gap_ms。当前支持 21 个状态或数值项、12 个增量项和 4 个区间比率项。仅为执行器支持范围。只有配置了适用规则且输入有效的组合才会计入有效判定。原有 9 个直接信号另外统计。</p></section>
+<section><h2>3　怎样判定告警是否匹配</h2>
+<p>登记管理员按客户规则语义填写 plan.policy.alert_rules。键为标准指标名，值列出适用告警来源和规则 ID。示例中的来源为凭据组 TRAINING、业务组 7、数据源 9。必须与 alert_scan 中的授权来源一致。</p>
+<pre>"alert_rules": {
+  "npu_chip_roce_new_pkt_rty_num": [
+    {"source": "TRAINING/7/9", "rule_id": 103}
+  ]
+}</pre>
+<p>核对标准实体全部身份键、规则和有效时间。状态取末次异常时刻，错误增量为前一采样之后至本次采样的区间，阈值和双基线按判定所用区间。重叠只表明可以相互印证。一次指标包含多个异常时刻时，摘要针对代表性异常区间，不能表示每一次波动均触发了告警。</p><table><tr><th>状态</th><th>解释</th></tr><tr><td>matched</td><td>完整告警检索中存在相同对象、同一已映射规则和重叠时间的记录，保留告警位置。</td></tr><tr><td>unmatched</td><td>检索完整且映射已登记，在所查范围和判定区间内没有匹配记录。不能据此断定客户未配置告警。</td></tr><tr><td>unknown</td><td>告警源缺失、部分覆盖、缺映射、对象标签不充分或同窗归属冲突。指标线索仍独立保留。</td></tr><tr><td>na</td><td>没有形成直接信号或候选，不做异常告警匹配。</td></tr></table>
+<p>管理方需确认映射覆盖实际规则及其版本。不把规则当前启停状态当作历史配置。变更规则映射应更新策略版本。客户数据源的留存与标签一致性仍待现场验证。</p></section>
+<section><h2>4　点查、报告与缺口</h2>
+<p>get_inspection_summary 顶层 metric_checks 中的 expected、observed、judged 分别表示应查、有读数及有效判定项。scope 为 inventory 时使用库存，为 plan 时仅限登记范围。outcomes 记录合并判定，readings 记录取数状态，alerts 统计异常与告警关系。原 summary.sample_outcomes 只统计基础规则，不可作为综合判定结果。</p>
+<p>用 get_inspection_evidence，传入 task_id、ref=metric-checks 和 examples.unmatched 的绝对位置，不传 node_uid。返回依据、指标、实体、策略和基线版本等。用 batch_ref 与 batch_position 回查采样，baseline_ref 回查历史和同类，alert_position 回查对应告警。整份报告有“逐指标对账”和“指标异常与告警匹配”两张表。完整对账明细保存在工具服务，模型无需遍历。</p>
+<p>库存可保留目录中已知但未接入的能力。not_connected 是 unplanned 中的一个子集，预检计数不能相加。逐项结果中两者互斥。动态字段须按现场链路或光道核实，不能直接向后端发送占位符。未接入、未映射、未查询、缺测、失败、无规则、无参数和不可判均不能替代正常结论。</p></section>
+<section id="verify"><h2>5　复验与成本</h2>
+<pre>python3 -B -m modules.cluster_inspection.lab.metric_incident
+python3 -B -m pytest -q -p no:cacheprovider modules/cluster_inspection/tests/test_metric_audit.py
+python3 -B -m modules.cluster_inspection.lab.service_budget --checks</pre>
+<p>专项用例验证五项无告警异常、负载反例、错设备、错时、告警断流、计数复位、分母异常、跨页点查和越权拒绝。已通过实际 Go 工具桥与独立服务进程的隔离回放，指标、告警和日志仍使用模拟 HTTP。<a href="../tests/test_metric_audit.py">测试代码</a> · <a href="../lab/metric_incident.py">合成数据</a> · <a href="../src/metric_audit.py">逐项判定实现</a></p>
+<p>8,192 个模拟目标、2 台设备信号主机。沿用 o200k_base、初始 2,000、Skill 2,133、工具指令 60、回答 400 的估算口径。含告警点查的 8 轮脚本累计约 39,920 token，峰值 6,670。登记指标告警映射并额外展开一条未匹配项的 9 轮脚本累计约 46,773，峰值 6,974。额外轮次含重复上下文，未计外部模型账单。该规模测算与 38 项故障对照是不同输入。</p></section></html>

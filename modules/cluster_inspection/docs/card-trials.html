@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>夜莺巡检卡 · 两次故障注入实测</title>
+<style>
+*{box-sizing:border-box}body{max-width:1060px;margin:0 auto;padding:4vw;background:#f3f6fa;font:16px/1.75 system-ui,sans-serif;color:#1b3049}h1,h2,h3{line-height:1.35}h1{font-size:clamp(26px,4vw,38px)}h2{font-size:22px}h3{font-size:16px;margin-bottom:4px}article,section{padding:clamp(16px,3vw,32px);margin:18px 0;border:1px solid #dce4ee;border-radius:14px;background:white}section{background:#153454;color:white}p{margin:6px 0 14px}a{color:#065ba8;text-underline-offset:4px}nav,small{color:#536782}code{overflow-wrap:anywhere}table{width:100%;border-collapse:collapse;margin:14px 0}td,th{padding:9px;text-align:left;border-bottom:1px solid #e0e6ed;vertical-align:top;overflow-wrap:anywhere}th{background:#f2f6fa}strong{color:#05705b}section strong{color:#97ffe3}footer{font-size:14px}ul{padding-left:20px}.links{display:flex;gap:20px;flex-wrap:wrap}
+</style>
+<nav><a href="research-status.html">巡检进展</a>　/　<a href="workflow.html">操作指南</a></nav>
+<h1>夜莺巡检卡能否找出注入故障的节点？</h1>
+<p>2026 年 12 月 29 日 · 北京时间 · Nightingale 9.4.0 · synthetic-a3-1024</p>
+<section><b>验证口径</b><p>管理后台注入故障，在夜莺新建会话中手动点击原生欢迎卡。对照三份记录，分别核实模拟器设置、巡检引擎判定和 AI 最终回答。节点范围与注入清单相符、证据与故障类型一致才判定通过。训练作业受影响程度及根因不在本次验收范围内。</p>
+<p>两次均使用 4 个 256 卡超节点，共 128 台模拟主机。只在接到任务 ID 后恢复模拟组，避免改变巡检已固定的窗口。下载的 HTML 为夜莺本机演示环境生成的原始合成数据报告，时间以各报告标注为准。</p></section>
+<article>
+<small>用例 01　/　15 分钟巡检</small>
+<h2>HBM ECC 与设备复位　<strong>节点和卡号均命中</strong></h2>
+<p>预期只有 <code>sim-node-01</code> 的 0 号设备异常。21:59:10 注入，巡检窗口为 21:45:16 至 22:00:16，22:00:21 恢复健康。</p>
+<table><tr><th>核对项</th><th>实测结果</th></tr>
+<tr><td>引擎判定</td><td>只命中 sim-node-01。3 个直接指标信号、9 个候选项。vdie_id=0 健康值降至 0，HBM 单比特及双比特 ECC 计数各增加 2。</td></tr>
+<tr><td>日志证据</td><td>命中 device-reset、runtime-code、bmc.sel-80E01801，各 1 条。日志与设备指标均指向同一主机。</td></tr>
+<tr><td>AI 最终回答</td><td>指出 sim-node-01 为异常作业成员，引用 0 号设备健康值、双比特 ECC 增量和时间关系。未将其他节点列为异常。明确告警与日志覆盖限制。</td></tr></table>
+<p>任务 <code>16d764f796d7478583d8138fecce2d4b</code> · 364/364 批 · 仅提交 1 次</p>
+<div class="links"><a href="card-trial-15m.html">查看 15 分钟原始报告</a><a href="http://127.0.0.1:17086/nightingale-ai/chat/1be12663-c6f3-4dfa-97c9-8a11f1352dba">本机夜莺对话（需登录）</a></div></article>
+<article>
+<small>用例 02　/　10 分钟巡检 · 首次测试</small>
+<h2>两台主机同时异常　<span style="color:#934600">首次部分通过</span></h2>
+<p>预期 sim-node-01 磁盘慢、sim-node-02 内存压力。22:02:25 注入，巡检窗口为 22:00:48 至 22:10:48，22:10:50 恢复健康。窗口开始时间晚于用例 01 恢复约 27 秒，未混入前一例 ECC 信号。</p>
+<table><tr><th>对象</th><th>巡检引擎的证据</th><th>夜莺 AI 最终回答</th></tr>
+<tr><td>sim-node-01</td><td>nvme0n1 读写时延约 50 毫秒，对照读时延约 2 毫秒。I/O 等待升高，另有 block-io-error 直接日志信号。</td><td>列出节点，但只引用模拟场景切换的 WARNING，未指出磁盘慢和块设备错误。</td></tr>
+<tr><td>sim-node-02</td><td>可用内存约 9 GiB，主机和容器 OOM 计数分别增加 1，命中 oom 日志。</td><td>正确指出主机 OOM 计数增量，未结合内存读数和 OOM 日志。</td></tr>
+<tr><td>作业成员</td><td>模拟作业 sim-training 的绑定中，主机 01 对应 Rank 0–7，主机 02 对应 Rank 8–15。</td><td>把 member_signal_nodes=0 解释为两台主机均未匹配到作业成员。此字段统计分配设备有信号的节点数，不能据此排除主机成员身份。作业影响仍未确认。</td></tr></table>
+<p>引擎得到 17 个候选指标项和 2 个直接日志信号。两台主机均命中，未额外列出其他主机。AI 提到了正确的节点范围，但没有完整说明两台主机各自的异常。</p>
+<p>任务 <code>1751619a96a442f1bb357ae31bd99d8c</code> · 364/364 批 · 仅提交 1 次</p>
+<div class="links"><a href="card-trial-10m.html">查看 10 分钟原始报告</a><a href="http://127.0.0.1:17086/nightingale-ai/chat/16d6c3c5-3971-4e12-ae37-d8cb33c42c4a">本机夜莺对话（需登录）</a></div></article>
+<article id="replay"><h2>修正后回放　<strong>两份原任务均正确解读</strong></h2>
+<p>只读取上面两个已完成任务，在 Nightingale AI 新会话中重新解读。未在提问中提供预期主机或故障类型，未再次注入故障。巡检任务总数前后均为 9。保留首次实测记录，便于核对差异。</p>
+<table><tr><th>原任务</th><th>回放结果</th><th>工具桥摘要</th></tr>
+<tr><td>10 分钟</td><td>AI 分别说明 sim-node-01 的 nvme0n1 读写约 50 毫秒、31 个在途 I/O 和 block-io-error 日志，以及 sim-node-02 的 OOM 增量、约 9.02 GiB 可用内存和 oom 日志。确认两台主机绑定 Rank 0–7、8–15，未把主机旁证解释成分配设备故障。</td><td>2,687 字节</td></tr>
+<tr><td>15 分钟</td><td>AI 仍只指出 sim-node-01 的 0 号设备，列出健康值 0、双比特 ECC 增量 2、设备复位与 BMC SEL 日志，确认主机绑定 Rank 0–7。</td><td>2,087 字节</td></tr></table>
+<p>摘要大小通过独立 Go 回放测得，上限 4,000 字节。实际模型在本次浏览器会话以英文回答。两例验证了已存证据的解读，未重新覆盖注入到提交的全流程。</p>
+<div class="links"><a href="http://127.0.0.1:17086/nightingale-ai/chat/2f74be3f-3d09-4d5d-8659-75e1a2bfca79">双节点回放对话</a><a href="http://127.0.0.1:17086/nightingale-ai/chat/dc0fd0d8-aae5-4391-9952-07af33274fab">ECC 回放对话</a></div></article>
+<article><h2>覆盖和后续建议</h2>
+<p>两次均自动跟踪并生成答复，无人工追问。每次观测 62,836 个指标项，判定 57,462 项，辅助项 5,374 个。每次执行 1,960 项日志检查，其中 160 项因历史不足未决。未配置告警扫描，不能以此证明没有告警。</p>
+<p>工具已按节点保留关键指标、日志规则及成员绑定，模拟切换事件不计为异常日志。设备信号与作业影响分别核实。实际生产节点归属和数据源仍需现场验证。</p>
+<p>已恢复健康对照并保持采集。复核时读时延约 2 毫秒，最低可用内存约 191 GiB，无设备健康异常。此前故障的指标和日志仍在历史窗口内。</p></article>
+<footer>本页记录两次 A3 合成数据实验。相对链接可离线查阅，夜莺会话链接需本机服务和相应账号。模型结论按本次会话归纳。</footer></html>

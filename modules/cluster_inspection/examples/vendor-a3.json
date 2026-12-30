@@ -1,0 +1,26 @@
+{
+  "namespace": "training",
+  "plans": [{
+    "users": ["operator"],
+    "verified_prom": false,
+    "budget": {},
+    "plan": {
+      "inspection_id": "vendor-a3",
+      "source": "synthetic",
+      "cluster_id": "lab-a3",
+      "start_ms": 1767225600000,
+      "end_ms": 1767225660000,
+      "max_gap_ms": 15000,
+      "faultdiag": {
+        "profile": "A3-FaultDiag-v26.2.0",
+        "source_ref": "synthetic-rated-frequency",
+        "rated_mhz": 1600
+      },
+      "groups": [{
+        "inventory": [{"node_uid": "node-a", "vdie_id": "0"}],
+        "metrics": ["npu_chip_info_aicore_current_freq", "npu_chip_info_temperature",
+                    "npu_chip_info_utilization", "npu_chip_info_power"]
+      }]
+    }
+  }]
+}

@@ -1,0 +1,45 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Xing4.1 慢 Step 指标建模审查</title>
+<style>body{font:16px/1.75 system-ui;color:#163549;background:#eef4f6;margin:auto;max-width:1080px;padding:2%}header,section{background:white;border-radius:14px;padding:18px 3%;margin:14px 0}header{background:#13384e;color:white}header a{color:#abf3de}h1,h2{line-height:1.35}h2{font-size:21px}a{color:#076659}aside{padding:14px;background:#fff0da;border-left:4px solid #bd671e}figure{margin:12px 0;overflow:auto}svg,table{min-width:760px;width:100%}td,th{padding:10px;vertical-align:top;text-align:left;border-bottom:1px solid #dae6eb}th{background:#deefed}td:first-child{width:19%;font-weight:600}td:nth-child(2){width:37%}table{font-size:15px;border-collapse:collapse}code{overflow-wrap:anywhere}small{color:#496475}li+li{margin-top:8px}@media print{section,figure,tr{break-inside:avoid}svg,table{min-width:0}body{font-size:12px}}</style>
+<header><a href="xing.html">Xing4.1 诊断目录</a>　/　指标建模审查
+<h1>从 R138 的 20 ms 到可交接的节点名单</h1><p><a href="trace-granularity.html">算法输入 · Trace 阶段与粒度清单</a></p><aside><a href="trace-contract.html">当前定界路线与证据要求</a>　先核实同一步的阶段、通信与上下游依赖。局部计时仅供补证。Metric 提供负载和资源旁证，算法综合定界。</aside>
+<p>结论　保留宏观分组、局部退化和依赖回查。先修订时间边界、等待分解与影响判据，再评估现场可得性。现有记录能筛查异常，不能普遍证明隔离节点可以恢复训练。</p></header>
+<section><h2>01　字节的工作提供了哪些参照？</h2>
+<p>参考论文 <a href="https://arxiv.org/html/2505.05713v2">Understanding Stragglers in Large Model Training Using What-if Analysis</a>。NDTimeline 负责记录，模拟器负责估算替换部分耗时后的完成时间，SMon 将部分分析用于作业监控。三者回答的问题不同。</p>
+<figure><table><tr><th>环节</th><th>论文做法</th><th>本项目取舍</th></tr>
+<tr><td><a href="https://arxiv.org/html/2505.05713v2#S3.SS1">§3.1、表 1</a></td><td>定制 Megatron-LM 默认抽取 10% 的 Step。按微批标记前向、反向、流水线收发，以及 DP 参数聚合、梯度分片归约。记录起止、并行坐标和时钟对齐信息。</td><td>采用粗粒度语义区间。Xing 候选布局 PP=1，优先核对 Shard、TP、CP 及实际启用的 EP 依赖。论文的抽样比例不能作为 A3 时限或开销保证。</td></tr>
+<tr><td><a href="https://arxiv.org/html/2505.05713v2#S3.SS2">§3.2 替换耗时</a></td><td>在同类可比操作内，用均值估计理想计算时长，用中位数估计通信传输段。按流内顺序、跨流依赖和跨 Rank 通信约束重放。</td><td>这里要判断一台机器回到健康表现的效果。保留同工作量健康历史作为替换依据，同组偏差用于筛查。不可把不同专家负载平均后当作修复设备的效果。</td></tr>
+<tr><td><a href="https://arxiv.org/html/2505.05713v2#S7">§7 限制</a>、<a href="https://arxiv.org/html/2505.05713v2#S8">§8 SMon</a></td><td>采样会话结束后按作业、Step 和 worker 展示拖尾影响。粗粒度操作限制了 TP、CP 内部辨识。</td><td>热图可缩小范围。节点交接还需事故绑定、工作量、阻塞链、独立旁证和影响核验。<a href="https://github.com/ByteDance-Seed/StragglerAnalysis">作者公开分析器</a>可供离线对照。</td></tr></table></figure></section>
+<section><h2>02　输入就绪、通信开始和完成必须分开</h2>
+<p>令 R 为组内最晚输入就绪，S 为同次操作最晚开始，E 为本成员操作完成。下图固定 R=100、E=105，只改变 S。单位均为毫秒。</p>
+<figure><svg viewBox="0 0 940 186" role="img" aria-label="就绪到完成相同的两段通信，最晚开始分别为100和104，论文估算传输段分别为5和1毫秒">
+<g fill="#163549" font-size="16"><text x="180" y="23">100 · 最晚就绪</text><text x="593" y="23">104</text><text x="690" y="23">105 · 完成</text>
+<text x="8" y="65">A　立即开始</text><text x="8" y="120">B　稍后开始</text></g>
+<rect x="200" y="40" width="500" height="38" fill="#087868"/><rect x="200" y="95" width="400" height="38" fill="#e8ab60"/><rect x="600" y="95" width="100" height="38" fill="#087868"/>
+<g font-size="16" text-anchor="middle" fill="white"><text x="450" y="65">S = 100　估计传输段 5 ms</text><text x="650" y="120">1 ms</text></g>
+<g font-size="16" fill="#163549"><text x="266" y="120">最晚就绪到最晚开始相差 4 ms</text><text x="734" y="65">E − R = 5 ms</text><text x="734" y="120">E − R = 5 ms</text><text x="200" y="165">两次就绪、完成相同。只读这两个点无法判定传输段。</text></g></svg></figure>
+<p>论文 §3.2 以 E−S 估计传输段。<code>xing_dependency.py</code> 的尾段是 E−R。两者相差 S−R。两个最大值可能来自不同成员，差值不能直接归因于某台主机排队。E−S 也不能证明链路独占传输时间。</p>
+<aside>上一版 R138 图中“传输始终耗时 5 ms”是模拟器给定条件。现有就绪和结束记录只能独立验证尾段 5 ms。在线 <code>collective_evidence</code> 接收外部 transfer_ms，无法从该标量核验开始边界。来源未核实时应保留通信时序线索，暂停区分迟到与传输退化。</aside></section>
+<section><h2>03　指标逐项审查</h2>
+<p>右列是建议采用的指标约定，部分尚未由在线接口强制校验。时间点须有时钟域、参考原点和误差界。跨机先转换到同一坐标；两个各自从本机 Step 起点计时的数值不能直接相减。</p>
+<figure><table><tr><th>指标与结论</th><th>正确口径</th><th>代码边界与修订</th></tr>
+<tr><td>Step 耗时 · 保留</td><td>同一尝试中一次成功更新的起止差，固定完成边界，分开训练、保存、恢复和跳过更新。</td><td>baseline 以配置、tokens 和连续慢步确认。completed 仍需核实成功更新语义。批均值不能还原每步。连续三步属于告警策略。</td></tr>
+<tr><td>可比身份 · 补全</td><td>作业、尝试、组世代、Rank、Step、微批、层、桶、操作序号、方向、流、字节数和角色。绑定按事故时间取值。</td><td>在线阶段摘要主要依赖 comparable 布尔值。对照需检查有效 Token、专家路由量、DSA 桶、Muon 职责和重算，无法确认时仅报告偏慢。</td></tr>
+<tr><td>progress_ms · 限定</td><td>同 Rank 从设备 Step 起点到指定输入最后写完的耗时。ready 是对齐后的写完时刻。</td><td>包含前序等待。只在同一观测点做历史及同组比较。在线进度序列没有完整操作身份，换桶或换点必须分段。</td></tr>
+<tr><td>compute / host / data · 分层</td><td>明确前向或反向、设备流区间、Host 调度区间、消费者实际取数阻塞。声明区间包含哪些通信和等待。</td><td>目前三类 duration 可能重叠。不能直接相加。粗粒度计算跨度内含通信时，降频加跨度增加仍不能证明纯计算故障。</td></tr>
+<tr><td>ready 偏差 · 保留</td><td>同次完整组取最大值减最小值。最晚者下界须超过其他成员上界才可称唯一最晚。</td><td>可找输入迟到者。早到者是可能等待者。不能把就绪差当成实际等待或 Step 损失。</td></tr>
+<tr><td>transfer_ms · 优先修订</td><td>记录估计方法、同次成员、设备开始和本地完成、误差与健康对照口径。区分每成员与组汇总。</td><td>Host 提交、设备开始与输入就绪不可混用。分块流水可能在全组开始前已有进展。若时间倒置或精度不足，保留未知。</td></tr>
+<tr><td>消费者等待 · 拆分</td><td>单一依赖时，需求 N、生产完成 E、放行 L。实际等待 L−N，生产者阻塞 max(0,E−N)，其余为未解释间隔。要求 L≥max(N,E)。</td><td>多前驱取最后必需输入，不能累加各分支等待。当前 trace 对 E&lt;N 返回顺序无效，合法的提前完成需与时间错误分开。rank_sync_wait_seconds 只作对照。</td></tr>
+<tr><td>节点收益 · 单列</td><td>同图原始重放耗时减去仅恢复候选集合后的重放耗时。保留实际耗时与原始重放的拟合差。</td><td>有并列路径时单节点收益可为零。当前最多枚举八个资源中的单项和两项，资源未必等价于节点。缺图则收益未知。0.001 ms 的路径检查是代码门槛，未在现场校准。</td></tr>
+<tr><td>资源旁证 · 保留</td><td>同绑定期、同设备或主机，记录监控采样时刻、窗口、计数器分母和新鲜度。</td><td>频率、CPU 压力或存储时延只能支持局部假设。低频抓取可能跨越多步，不能独自证明阻塞。</td></tr>
+</table></figure></section>
+<section><h2>04　用反例验收，避免把局部延迟算成全局损失</h2>
+<p><b>消费者多等 25 ms，上游只解释 20 ms。</b> 需求均在 78 ms。健康时生产完成和放行都在 85 ms，等待 7 ms。故障时生产完成 105 ms、放行 110 ms，等待 32 ms。回放得到等待增量 25 ms、阻塞增量 20 ms。剩余 5 ms 需要单列，不能一并归给 R138。</p>
+<p><b>三条路径的 Step 都是 130 ms。</b> <a href="blocking.html">R138 对照回放</a>中，只恢复这张卡时，独占关键路径节省 20 ms，被掩盖与并列两种情况均节省 0 ms。三种情形均保留 R138 的本地退化证据。去掉全局收益图仍可通过局部依赖交叉核对。实际交接还需人工核实影响。</p>
+<p><b>模型自洽不等于现场可观测。</b> blocking.py 直接指定 Step 总耗时、通信传输值和分支边长。图长恰好匹配只能验证算法分支。未从原始客户记录独立恢复这些量。</p>
+<p>仓库根目录执行 <code>python3 -m modules.step_trace.lab.metric_review</code>。第一组为构造时间戳的算术反例，第二组调用跨组回查，第三组运行现有观测定界回放。</p></section>
+<section><h2>05　进入轻量采集评估前的顺序</h2><ol>
+<li>先冻结观测点身份和时间语义。逐条标明原始事实、差值、估算量、规则结论与未知项。</li>
+<li>优先核实现场已有摘要能否覆盖最晚输入、设备通信开始及完成、消费需求及放行、并行分支汇合与更新结束。只缺开始时允许报告尾段，缺汇合时不估算换机收益。</li>
+<li>对照健康、迟到、通信延后、提前完成、掩盖与并列样本，再确定缺什么。现阶段不增加探针，不套用 GPU 采样率，不依赖全量跟踪。开销未经验证的新增采集保持关闭。</li></ol>
+<a href="observation-points.html">交互时间线与删点验证</a>　<a href="xing-collection.html">已有采集清单</a>　<a href="scope-audit.html">场景验收</a>　<a href="../../../archive/step_trace/versions/direction-review.html">项目目标</a></section></html>

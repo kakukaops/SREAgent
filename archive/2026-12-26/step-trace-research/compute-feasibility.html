@@ -1,0 +1,64 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>昇腾 A3 本地计算退化 · 证据与采集成本</title>
+<style>
+body{max-width:1020px;margin:auto;padding:4%;font:17px/1.75 system-ui;color:#18354a}a{color:#006866}h2{margin-top:2em}aside,figure,pre{margin:1em 0;background:#eef7f6;padding:1em;border-left:4px solid #07857f;overflow:auto}table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:10px;border-bottom:1px solid #cad9dd;vertical-align:top}th{background:#edf3fa}code{overflow-wrap:anywhere}strong{color:#983c14}figure div{display:flex;min-width:490px;margin:9px 0}span{background:#155577;color:white;padding:6px 0;text-align:center}span.gap{background:#ab501c}input{max-width:95%}output{display:block;font-weight:bold}small{display:block}@media print{tr,figure{break-inside:avoid}}
+</style>
+<nav><a href="../../../modules/step_trace/docs/xing-compute-points.html">Xing4.1 逐层取点</a>　<a href="../../../modules/step_trace/docs/xing.html">诊断目录</a>　<a href="phase-sources.html">阶段边界</a>　<a href="local-phases.html">本地回放</a>　<a href="../../../modules/step_trace/docs/requirements.html#scope">需求 R19</a></nav>
+<h1>判断本地 NPU 计算退化，最少要采什么？</h1>
+<aside>优先读取已有的同工作量、排除等待的设备计算摘要，结合重复退化和同卡独立旁证。此路径可做到零新增设备事件。缺少摘要时，最小候选实验只量一段已确认的同流计算，两端均缺时需要两次记录。一个区间无法覆盖其他阶段。<strong>现有材料不足以确认 A3 上可无阻塞读取或满足开销预算，生产保持关闭。</strong></aside>
+<p>本次可复核的是源码调用、公开 API 约定及合成数据反例。当前环境没有可见的昇腾设备、CANN 安装或客户原始训练样本。没有实测微秒数、训练降速百分比或现场覆盖结论。</p>
+<h2>01　先判断时长能否说明计算退化</h2>
+<figure>同一工作量，设备区间均从 60 增至 80 ms
+<div><span style="width:75%">健康计算 60</span></div>
+<div><span style="width:100%">情形 A　计算 80</span></div>
+<div><span style="width:75%">情形 B　计算 60</span><span class="gap" style="width:25%">等待 20</span></div>
+两端事件给出的结果相同。即使同时观测到降频，也无法消除等待混入的可能。
+</figure>
+<p>对于单流有序区间，设跨度为 S、总测量误差上界为 ε、区间内非计算时间的可信上界为 G。计算耗时落在 [max(0,S−ε−G), S+ε]。G 未知时下界取零。异常下界减健康上界，给出最保守的计算增量。此式只适用于区间能拆成互不重叠部分、工作量与边界一致的情况。跨流总和、并发争用的根因判断不适用。</p>
+<figure><label for="other">试算异常段可能混入多少等待、拷贝或下发空洞　</label><input id="other" type="range" min="0" max="30" value="4"><output id="bound">上界 4 ms，计算增量至少 14 ms。</output>
+<small>健康段 60 ms 且已核实纯计算，异常段 80 ms，两个跨度各有 ±1 ms 总误差。拖动只改变假设，未测上界不可填零。</small></figure>
+<script>
+const other=document.getElementById("other")
+function draw(){let g=Number(other.value),lo=18-g
+document.getElementById("bound").textContent="上界 "+g+" ms，计算增量区间 ["+lo+", 22] ms。"+(lo>0?"在这些假设下能确认计算时间增加。":"不能排除计算时间没有增加。")}
+other.oninput=draw
+draw()
+</script>
+<p>G 为 20 ms 时，增量范围为 −2 至 22 ms。G 未知时为 −61 至 22 ms。计算增加也可能来自正常负载变化，需对齐微批、层、形状、有效 token、专家路由、重算、角色和硬件。此推导用于离线分析，未降低现有纯计算准入要求。</p>
+<h2>02　四条路径的源码核查</h2>
+<h3>MindSpore　已有同步事件缺计时，新增 Python 事件涉及排队等待</h3>
+<p><a href="runtime-events.html">通信句柄核查</a>显示该 PyNative 路径只启用同步标志。<a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/ccsrc/pynative/utils/runtime/event.cc#L176-L215">Event::Query 与 ElapsedTime</a> 对已创建设备事件先调用 <a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/ccsrc/runtime/pipeline/pipeline.cc#L43-L48">WaitForward</a>，等待前端、后端和下发阶段，再进入<a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/ccsrc/plugin/ascend/res_manager/event/ascend_event.cc#L212-L237">Ascend 接口</a>。析构也有等待分支。这与显式同步设备有区别，但把读取挪到后台仍没有排除队列干扰。</p>
+<h3>CANN　原生接口可避开上述包装层，尚无生产无阻塞保证</h3>
+<table><tr><th>调用阶段</th><th>公开实现与限制</th></tr>
+<tr><td>记录</td><td><a href="https://github.com/hicann/runtime/blob/378828d389fc40ef563efaa56cebc328a47d365d/src/runtime/core/src/event/event.cc#L584-L648">Event::Record</a> 有锁、任务分配、时间线更新和提交。预建事件仍有逐次成本。<a href="https://www.hiascend.com/en-sg/document/detail/en/CANNCommunityEdition/920/API/runtimeapi/docs/en/api_ref/07_event_management.md">CANN 9.2 事件说明</a>明确时间戳会影响事件 API 性能。</td></tr>
+<tr><td>判断完成</td><td><a href="https://github.com/hicann/runtime/blob/378828d389fc40ef563efaa56cebc328a47d365d/src/acl/aclrt_impl/event.cpp#L166-L181">aclrtQueryEventStatus</a>映射运行时状态。<a href="https://github.com/hicann/runtime/blob/378828d389fc40ef563efaa56cebc328a47d365d/src/runtime/core/src/event/event.cc#L1286-L1309">尚未 Record 的事件</a>在新模式下也可显示 COMPLETE。必须跟踪本次记录成功、槽位代次和两端状态，不能把旧完成或空事件当本步证据。</td></tr>
+<tr><td>读时长</td><td><a href="https://github.com/hicann/runtime/blob/378828d389fc40ef563efaa56cebc328a47d365d/src/runtime/api/impl/api_impl_event.cc#L142-L180">API 层</a>检查捕获等约束。<a href="https://github.com/hicann/runtime/blob/378828d389fc40ef563efaa56cebc328a47d365d/src/runtime/core/src/event/event.cc#L1427-L1482">核心实现</a>读取时间戳或更新时间线，缺失时间戳可报错。该函数体没有直接调用流同步。官方 9.2 调用顺序仍包含同流记录和流同步。不能由源码推断查询成功即可替代官方前置条件。</td></tr>
+<tr><td>读绝对时刻</td><td><a href="https://www.hiascend.com/doc_center/source/zh/CANNCommunityEdition/910beta1/API/runtimeapi/aclcppdevg_03_1780.html">A3 时间戳 API</a>给出设备启动以来的微秒数，<a href="https://github.com/hicann/runtime/blob/378828d389fc40ef563efaa56cebc328a47d365d/src/runtime/core/src/event/event.cc#L1497-L1528">实现</a>检查有效性。不同卡的绝对值不可直接排序。本地同流时长无需全局校时。</td></tr></table>
+<p>只考虑训练本来就有、且能证明覆盖两个标记的完成边界。确认目标版本允许在该边界后读数、上下文所有权与槽位生命周期均安全，才进入隔离实验。缺任一项就放弃这个样本。禁止为采集增加流同步、忙轮询、跨流等待或集合通信。图捕获、下沉、融合、PyNative 分别核查。</p>
+<h3>已有监控　可作旁证，无法恢复单段执行时间</h3>
+<p><a href="https://www.hiascend.com/doc_center/source/zh/HDK/2610/A3/A3DCMI/dcmia3_055.html">A3 DCMI 利用率</a>按设备和类型返回百分比，特定 profiling 条件下 AI Core 或 Vector Core 的零值无效。<a href="https://www.hiascend.com/doc_center/source/zh/HDK/2610/A3/A3DCMI/dcmia3_057.html">多类利用率接口</a>指定 1 至 4 秒平均窗口。<a href="https://www.hiascend.com/doc_center/source/zh/HDK/2610/A3/A3DCMI/dcmia3_049.html">当前频率</a>是采样时的设备信号。相同窗口内 60 ms 目标计算加 20 ms 其他工作，与 80 ms 目标计算可呈现相同忙碌时间。低利用率也可能源自上游断供。</p>
+<p>现有 resource_evidence.py 将频率换算到 Hz，按事故时节点和卡绑定使用。沿用原 Exporter 周期，核对缓存、新鲜度、同卡并发和温度。没有阶段证据时报告设备异常线索，不把利用率直接乘 Step 时长。<a href="https://www.hiascend.com/document/detail/en/mindstudio/2610/TITools/msPTI/docs/en/api_reference/c_api/context/msptiActivityKind.md">msPTI 活动类别</a>可用于解释已有离线制品。按类别开启后再过滤输出无法证明源端开销受控，默认不启用。</p>
+<h3>字节 NDTimeline　借鉴分段与抽样，保留同步差异</h3>
+<p><a href="https://arxiv.org/html/2505.05713v2#S3.SS1">论文 §3.1 和表 1</a>按微批及流水段记录前后向等区间，默认抽 10% 的步，单段包含多个 kernel。跨机分析需要时钟对齐。论文内部版本与下列公开 veScale 快照不能假定完全一致。</p>
+<ul><li><a href="https://github.com/volcengine/veScale/blob/aa95bb7f1718458b2e0c2b16b56f3bff7abbf1cc/vescale/ndtimeline/pool.py#L34-L60">事件池</a>预热计时事件，耗尽时可继续分配。生产实验须硬限额，满则丢样。</li>
+<li><a href="https://github.com/volcengine/veScale/blob/aa95bb7f1718458b2e0c2b16b56f3bff7abbf1cc/vescale/ndtimeline/timer.py#L317-L373">开始与结束</a>分别记录事件，指定流分支存在 wait_stream，读数执行事件同步。<a href="https://github.com/volcengine/veScale/blob/aa95bb7f1718458b2e0c2b16b56f3bff7abbf1cc/vescale/ndtimeline/timer.py#L649-L674">后台提交</a>可延后处理，但同步成本仍然存在。</li>
+<li><a href="https://github.com/volcengine/veScale/blob/aa95bb7f1718458b2e0c2b16b56f3bff7abbf1cc/vescale/ndtimeline/timer.py#L96-L118">时钟校准</a>包含设备同步，初始化分支还有 barrier 和 all_gather。本项目不复制这些操作。只比各 Rank 自身同段历史跨度时不需要全局时钟。</li></ul>
+<h2>03　取样数量与第三个慢步的约束</h2>
+<p>以下只计算同一 Rank、同一阶段，已具备基线且采样无丢失。三步是当前回放例，未指定为客户 SLA。初筛需要至少两个异常样本。node_scope.py 还要求目标步在支持步中。以第三步为固定目标，枚举所有周期起点如下。</p>
+<table><tr><th>循环计划</th><th>任意三步最少记录</th><th>有两次记录的起点数</th><th>两次且包含第三步</th></tr>
+<tr><td>20 步取 1</td><td>0</td><td>0 / 20</td><td>0 / 20</td></tr>
+<tr><td>40 步连续取 2</td><td>0</td><td>2 / 40</td><td>1 / 40</td></tr>
+<tr><td>交替取样</td><td>1</td><td>1 / 2</td><td>1 / 2</td></tr>
+<tr><td>每三步取前两步</td><td>2</td><td>3 / 3</td><td>2 / 3</td></tr>
+<tr><td>每步有现成摘要</td><td>3</td><td>1 / 1</td><td>1 / 1</td></tr></table>
+<p>对任意连续三步保证两次命中，计数下界为 2/3。若每一步都可能成为必须命中的目标步，则需每步有该阶段证据。表中只枚举时序，不涉及异常识别准确率。轮换通信组、漏采或晚到只会减少可用覆盖。不能以此为由默认开启每步探针。</p>
+<figure>每次选中一个 64 Rank 组的一个区间，两端均需补点<br>
+<b>每次 128 次记录，最多 64 条摘要。</b> 若每分钟 60 次更新、每 20 步取 1、每条摘要 256 字节，则每分钟 384 次记录、192 条摘要、48 KiB 原始载荷。若双槽复用，每 Rank 最多四个事件对象。此为预算算例，不含队列、序列化和框架开销。只覆盖选中的组与阶段。</figure>
+<h2>04　现场如何判定可用</h2>
+<ol><li>只读查验现有训练摘要。核对任务代次、组版本、Rank 到 NPU 绑定、更新与微批、同一计算段、设备流、等待排除依据及工作量。每 Rank 每更新每目标段最多保留一条摘要。使用<a href="phase-sources.html">阶段校验工具</a>检查声明，缺失字段保留未知。</li>
+<li>已具备可信摘要时，先用正常、慢步和纯等待样本对照，核实目标步与重复证据是否实际拿得到。若只有设备信号，仍然只报风险和可疑范围。</li>
+<li>摘要缺失时，在同版隔离作业先核实原生计时 API 的调用条件、已有完成边界和记录位置。用固定容量队列，记录失败、错代、未完成和满槽均丢样计数。任何新增强制同步、阻塞写盘、额外集合通信、逐步张量回读均停止。</li>
+<li>只有前置条件通过才做开关交替对照。固定拓扑、模型、负载、频率策略及预热，分开比较关闭、仅记录、延迟读数、完整摘要。逐窗记录更新 P50/P99、有效 tokens/s、CPU、设备内存、队列峰值、字节量、覆盖与丢样。无约定预算或未实测时保持关闭。</li></ol>
+<pre>python3 -m modules.step_trace.lab.compute_limits
+python3 -m pytest -q modules/step_trace/tests/test_compute_limits.py</pre>
+<p>版本索引为 MindSpore dde43509，公开 Runtime 378828d3，veScale aa95bb7f。源码链接固定提交。测试只验证区间推导和枚举，不代表设备端执行。</p></html>

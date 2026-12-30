@@ -1,0 +1,14 @@
+{
+  "profile": "A3-FaultDiag-v26.2.0",
+  "rule": "FD-OPT-01",
+  "source_ref": "synthetic-base-module-confirmed",
+  "object_id": "node-a-die-0",
+  "port": "p1",
+  "lane": "0",
+  "verified": true,
+  "present": true,
+  "optics": "base",
+  "direction": "rx",
+  "unit": "dBm",
+  "value": -8
+}

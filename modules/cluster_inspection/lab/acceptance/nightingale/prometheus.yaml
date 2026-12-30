@@ -1,0 +1,7 @@
+global:
+  scrape_interval: 1s
+  scrape_timeout: 900ms
+scrape_configs:
+  - job_name: inspection
+    static_configs:
+      - targets: ["fixture:8000"]

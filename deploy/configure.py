@@ -8,6 +8,10 @@ from pathlib import Path
 def configure(source):
     settings = {
         "HTTP": {"Host": '"0.0.0.0"', "Port": "17086"},
+        # Neither heartbeat discovery nor Ibex's RPC scheduler can assume an
+        # outbound network route in a single-host offline installation.
+        "Alert.Heartbeat": {"IP": '"127.0.0.1"'},
+        "Ibex": {"Enable": "false"},
         "DB": {"DBType": '"sqlite"', "DSN": '"/var/lib/sreagent/n9e.db"'},
         "Redis": {"Address": '"redis:6379"', "RedisType": '"standalone"'},
     }

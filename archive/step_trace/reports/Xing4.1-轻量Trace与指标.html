@@ -1,0 +1,29 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Xing4.1 的慢 Step 怎样追踪</title>
+<style>body{margin:auto;padding:30px 5%;max-width:880px;color:#17334b;font:17px/1.85 system-ui;background:#f5f8fa}h1,h2{line-height:1.4}h2{margin-top:1.6em}section,aside{padding:18px;background:white;border-radius:14px;margin:16px 0}aside{background:#daf4ed}a{color:#00695e}input{width:100%}.lane{background:#edf2f7;height:35px;margin:8px 0}.lane b{display:block;color:white;text-align:center;background:#2461a2;height:100%}#comm{background:#077465}#wait{background:#b34b12}td,th{text-align:left;vertical-align:top;border-bottom:1px solid #cddce3;padding:8px}table{font-size:15px;border-collapse:collapse}code{overflow-wrap:anywhere}small{color:#50677c}</style>
+<small>SREAgent　/　MindSpore　/　昇腾 A3</small><aside style="padding:14px;background:#fff0ce;color:#563815">历史版本，仅供追溯。<a href="../../../modules/step_trace/docs/index.html">查看当前灰色故障方案</a></aside><h1>慢 Step 诊断需要怎样的 Trace？</h1>
+<aside>保留常态指标做发现与筛查。在抽样 Step 内，先保留关键事件及依赖，再派生耗时指标。同一份事件既能解释异常，也能生成统计量。采集开销不明时关闭新增点。</aside>
+<h2>01　试一试，两个时长都不变，为什么完成时间变了？</h2>
+<section>一个简化的反向片段。计算下一层需要 35 ms，上一层梯度归约需要 40 ms。两者完成后才能继续。假设不争用资源。<p><label>归约开始时刻　<output id="v">0</output> ms<input type="range" min="0" max="35" value="0" id="delay"></label></p>
+<div class="lane"><b style="width:46.666%">计算 35</b></div><div class="lane"><b id="comm" style="width:53.333%">通信 40</b></div><div class="lane"><b id="wait" style="margin-left:46.666%;width:6.666%"></b></div>
+<small>统一横轴 0–75 ms，橙色为计算结束后等待结果的时间。</small>
+<p id="answer" aria-live="polite">重叠 35 ms，等待 5 ms，片段共 40 ms。</p>
+<script>const get=id=>document.getElementById(id);get('delay').oninput=function(){let d=+this.value;get('v').textContent=d;get('comm').style.marginLeft=d/75*100+'%';get('wait').style.width=(5+d)/75*100+'%';get('answer').textContent='重叠 '+(35-d)+' ms，等待 '+(5+d)+' ms，片段共 '+(40+d)+' ms。'}</script>
+只看两项耗时无法发现归约晚启动。要解释晚启动，还要查输入何时就绪、主机何时下发、前一个通信何时释放执行流。若另有独立分支持续 80 ms 且最后才汇合，上述片段的变化甚至不会改变全步耗时。</section>
+<h2>02　从 Web Trace 迁移到训练</h2>
+<p>一次 Step 可类比一条请求，微批和阶段可类比 span。一个融合 AllReduce 可能依赖多个 ReduceScatter 输出，同时需要其他 rank 参与。用有向无环图保留多个前驱，不能只挂在一个父 span 下面。跨流的先后靠已有事件依赖确认，时间相邻本身不能证明依赖。</p>
+<p><a href="https://www.usenix.org/system/files/osdi25-lin-jinkun.pdf">字节 OSDI 论文 §3 及局限性讨论</a>中，NDTimeline 在定制 Megatron-LM 上默认抽取 10% 的训练步，记录粗粒度操作起止和身份。SMon 借助依赖模型估计影响。该比例与开销不能直接移植到 A3。抽中的 Step 也有不可见的内部细节。</p>
+<h2>03　先追一条跨组路径</h2>
+<p>按<a href="https://arxiv.org/html/2611.22115v2#S3">Xing4 公开方案</a>，优先试一条域内 RS → 跨域融合 AR → 更新的路径。RS 表示 ReduceScatter，AR 表示 AllReduce。下面是模拟读数。</p>
+<table><tr><th>时刻</th><th>事件</th><th>如何解释</th></tr>
+<tr><td>100 / 125</td><td>r0、r1 为域内 RS 准备好梯度</td><td>r1 晚 25 ms，继续查其工作量和前序。</td></tr>
+<tr><td>109 / 132</td><td>r2、r0 为跨域 AR 准备好所有必需分片</td><td>若证实 r0 依赖上面的 RS，跨域晚到可能来自域内。</td></tr>
+<tr><td>118–145</td><td>r2 消费流等待唯一的 AR 结果</td><td>等待 27 ms，其中 14 ms 与 r0 尚未就绪重叠。无法据此计算网络耗时或换卡收益。</td></tr></table>
+<p>若 r1 承担更多专家 token、额外重算或不同 Muon 任务，先按负载复核。若工作量相当且上游正常、本地反复偏慢，再关联故障时设备绑定及独立健康信号。只有等待证据时不建议驱逐。</p>
+<h2>04　生产最小实现</h2>
+<ol><li>常驻复用 Step、有效吞吐、采集新鲜度、已有 rank 进度、硬件与网络指标。组成员、并行角色、操作模板、分片映射按配置世代保存。</li>
+<li>试点只选择一条依赖链，相关组用共同的逻辑更新号和偏移本地选样。保留 run、attempt、组世代、rank、Step、微批、操作序号、桶、流、时钟域、误差与前驱 ID。静态字段引用模板，动态分支记录实际发生的边。不要把这些 ID 全放进 Prometheus 标签。</li>
+<li>复用已有设备事件。沿用手册的试点上限，每个命中 rank 每步最多新增四个事件，可选 Step 起点、输入就绪、消费等待两端。这四点只支持局部分析。若上游 RS 完成和 AR 执行边界未观测，图上留缺口，不能从不同 Step 拼成一条完整链。</li>
+<li>固定容量事件池与环形缓存，异步回收、批量导出。满时记丢样，禁止额外 barrier、设备强同步、逐步张量回读或训练线程写盘。告警只冻结已有记录。未采到的故障无法事后还原。</li>
+<li>先在同类测试环境交替对照关闭和开启，比较吞吐、采样步与全体步 P99、CPU、HBM、输出字节、丢样和可还原链比例。预算未知或超标时回退。生产故障期同样禁用重度 Profiling。</li></ol>
+<aside>验收要同时看成本与覆盖。每 20 步采 1 步时，连续 3 个慢步最多命中 1 次。现有筛查至少需要 2 个异常样本，因此继续保留已有进度指标。单次轨迹可以解释事件，但不足以证明持续性节点故障。</aside>
+<p>当前仓库已具备指标筛查和部分结构化事件分析。跨组采样、自动恢复依赖图及真实 A3 开销验证仍属设计工作。</p></html>

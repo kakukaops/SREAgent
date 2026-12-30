@@ -6,7 +6,7 @@ from pathlib import Path
 from shutil import copytree
 from tempfile import TemporaryDirectory
 
-from modules.fault_isolation.src.observed_window import read_observed_window
+from modules.step_trace.src.evidence.observed_window import read_observed_window
 from modules.observability.src.a3_native_logs import INDEX as DEVICE_INDEX, normalize_line
 from modules.topology.src.training_topology import read_topology, timestamp
 

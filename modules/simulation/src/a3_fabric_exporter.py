@@ -16,6 +16,7 @@ from modules.simulation.src.rank_evidence_metrics import collect as collect_rank
 from modules.simulation.src import live_diagnosis, live_rank_replay
 
 CYCLE_SECONDS = 120
+FRAME_BYTES = 4096  # Synthetic mean payload, not device MTU.
 LIVE = "a3-live"
 FABRIC_FAULTS = {"switch-fault": "roce-congestion", "lingqu-fault": "lingqu-optical-degrade"}
 
@@ -29,8 +30,15 @@ def trend_seeds(rows, counters):
             continue
         identity = tuple((key, item) for key, item in labels.items() if key != "phase")
         paired.setdefault((name, identity), {})[labels["phase"]] = value
+    def rates(name, identity):
+        if name in ("port_rx_packets_total","port_tx_packets_total"):
+            speed = paired.get((name.replace("packets_total","bytes_per_second"),identity))
+            if speed:
+                return {"packet_rates":{phase:v/FRAME_BYTES for phase,v in speed.items()}}
+        return {}
+
     return [
-        {"metric": f"sre_sim_a3_trend_{name}", "labels": dict(identity), "counter": name in counters,
+        {**rates(name,identity),"metric": f"sre_sim_a3_trend_{name}", "labels": dict(identity), "counter": name in counters,
          "baseline": phases["baseline"], "incident": phases["incident"]}
         for (name, identity), phases in paired.items()
     ]
@@ -39,10 +47,17 @@ def trend_seeds(rows, counters):
 def trend_value(seed, elapsed):
     cycle, seconds = divmod(elapsed, CYCLE_SECONDS)
     baseline = seed["baseline"]
-    if seed.get("discrete"):
+    if seed.get("discrete") or seed["metric"].endswith(("_alarm","_present","_up")):
         return seed["incident"] if 30 <= seconds < 70 else baseline
     delta = seed["incident"] - baseline
     if seed["counter"]:
+        if "packet_rates" in seed:
+            # Integrate the same trapezoid as the byte-rate gauge (15s rise, 40s plateau, 20s fall).
+            rise = min(15,max(0,seconds-15))
+            fall = min(20,max(0,seconds-70))
+            area = 57.5*cycle + rise**2/30 + min(40,max(0,seconds-30)) + fall-fall**2/40
+            rates = seed["packet_rates"]
+            return baseline + int(rates["baseline"]*(elapsed-area)+rates["incident"]*area)
         # Each incident contributes a fixed number of events, and recovery never resets the counter.
         incident_progress = min(1, max(0, (seconds - 15) / 50))
         return baseline + int(seed.get("steady_rate", 0) * elapsed) + int(delta * (cycle + incident_progress))
@@ -60,7 +75,7 @@ def render_trends(seeds, elapsed, *, live=None):
             continue
         if metric not in samples:
             samples[metric] = [f'# TYPE {metric} {"counter" if seed["counter"] else "gauge"}']
-        samples[metric].append(f"{metric}{{{labels}}} {value:.10g}")
+        samples[metric].append(f"{metric}{{{labels}}} {value:.17g}")
     return "\n".join(line for group in samples.values() for line in group) + "\n"
 
 
@@ -76,6 +91,8 @@ def live_seeds(seeds):
         entry = combined.setdefault(key, dict(seed, labels=labels, variants={}))
         if case == "healthy":
             entry["baseline"] = seed["baseline"]
+        if "packet_rates" in seed:
+            entry.setdefault("case_rates",{})[case] = seed["packet_rates"]["incident"]
         entry["variants"][case] = seed["incident"]
     return list(combined.values())
 
@@ -88,6 +105,11 @@ def live_value(seed, elapsed, fault, durations):
     if observed is None or baseline is None:
         return observed
     if seed["counter"]:
+        if "case_rates" in seed:
+            normal = seed["packet_rates"]["baseline"]
+            adjustment = sum((seed["case_rates"].get(FABRIC_FAULTS.get(name,"healthy"),normal)-normal)*duration
+                             for name,duration in durations.items())
+            return baseline + int(normal*elapsed+adjustment)
         return baseline + int(seed.get("steady_rate", 0) * elapsed) + sum(
             int(max(0, variants.get(FABRIC_FAULTS.get(name, "healthy") if fabric else name, baseline) - baseline)
                 * duration / 50) for name, duration in durations.items())
@@ -114,7 +136,7 @@ def live_ports(ports, elapsed):
         speed = 50e9 if tags["segment"].startswith("roce_") else 25e9
         load = .38 + .10 * math.sin(elapsed / 20 + index % 29)
         for metric, value in zip(groups, (1, speed, speed * load, speed * (load + .03))):
-            groups[metric].append(f"sre_sim_a3_live_{metric}{{{labels}}} {value:.10g}")
+            groups[metric].append(f"sre_sim_a3_live_{metric}{{{labels}}} {value:.17g}")
         wave = math.sin(elapsed / 41 + index % 17)
         if tags["segment"] == "hccs_electrical":
             groups["electrical_hilink_snr_db"].append(

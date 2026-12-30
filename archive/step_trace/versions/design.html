@@ -1,0 +1,17 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Xing4.1 · 02　技术方案</title><link rel="stylesheet" href="../../../modules/step_trace/docs/style.css"><nav><a href="../../../modules/step_trace/docs/ablation.html">P0.6 最小采集集</a><a href="../../../modules/step_trace/docs/acceptance.html">P0.5 规模化盲测</a><a href="../../../modules/step_trace/docs/handoff.html#recovery-guide">P0.4 恢复核验</a><a href="../../../modules/step_trace/docs/handoff.html">P0.3 处置交接</a><a href="rolling.html">P0.2 告警滚动复判</a><a href="../../../modules/step_trace/docs/node-scope.html">P0.1 多节点定界验收</a><a href="../../../modules/step_trace/docs/sla-review.html">慢步定界生产评审</a><a href="../../../modules/step_trace/docs/xing-diagnosis.html">诊断思路全解</a><a href="../../../modules/step_trace/docs/capability.html">客户定界全景图</a>　<a href="../../../modules/step_trace/docs/requirements.html">需求</a><a href="design.html">技术方案</a><a href="plan.html">开发计划</a><a href="index.html">回放验收</a><a href="../../../modules/step_trace/docs/sparse.html">第二轮 · 稀疏回放</a><a href="../../../modules/step_trace/docs/hybrid.html">第三轮 · 混合并行</a>　<a href="../../../modules/step_trace/docs/budget.html">第四轮 · 采样预算</a><a href="../../../modules/step_trace/docs/xing-collection.html">指标采集手册</a></nav><aside style="padding:14px;background:#fff0ce;color:#563815">历史版本，仅供追溯。<a href="../../../modules/step_trace/docs/index.html">查看当前灰色故障方案</a></aside><h1>02　技术方案</h1><p><a href="../../../modules/step_trace/docs/requirements.html#r20">R20 · 适用范围</a>　聚焦仍能推进的慢 Step，含极慢后完成的步。超时保留未决，完全 Hang、进程退出和节点离线由独立路线诊断。</p>
+<div class="flow">作业与拓扑快照 → 合成活动 DAG → 本地回放文件 → 依赖回溯 → 指标摘要 → 夜莺</div>
+<h2>三种关系分别存储</h2>
+<table><tr><th>对象</th><th>约定</th></tr>
+<tr><td>运行身份</td><td>job、attempt、step、generation 和 segment。段内固定微批、层、融合批次、操作序号与配置。节点 ID 只在一次更新内唯一。重启、换卡或分组变更后另建窗口。</td></tr>
+<tr><td>拓扑</td><td>每个 Rank 关联域、主机、设备和分片位置。同域形成分片组，同位置跨域构成复制组。只在模拟器中按规则生成，诊断读取显式成员表。</td></tr>
+<tr><td>活动</td><td>以 ID 为键，记录类型、所属 Rank 或组、相对起止毫秒与直接前序。每次集合操作共享一个汇合节点，避免成员两两连边。工作量和独立设备事件另存。按更新保存 JSON，离线逐步处理。</td></tr></table>
+<h2>一次更新的分叉与汇合</h2>
+<pre>取数 ─────────┐
+域内 AllGather ┴→ 前向 → Loss → 反向就绪 ┬→ 尾部计算 ─────────┐
+                                      └→ 分片组 RS → 复制组 AR ┴→ 更新</pre>
+<p>RS 是 ReduceScatter，AR 是融合 AllReduce。共享节点用最后一个前序完成作为逻辑起点，代表模拟的剩余服务区间，真实通信可能更早启动。等待 = max(0, AR 完成 − 尾算完成)。这只适用于有明确消费依赖的合成图，输入到达差不能当作空闲时间。</p>
+<h2>判定与防误判</h2>
+<p>先验证拓扑分区、身份、前序集合、时间及完整度，再从最晚更新逆向走制约完成的分支。与同身份健康步对比，实验阈值为 10 ms。记录发生增量的活动及到完成点的路径。多条并列路径去重，多源冲突不归因。重复观测至少两次，计算工作量相同且同一设备告警独立存在才复核。试验使用确定性健康步，生产需同角色历史分布及误差预算。</p>
+<h2>资源与接入</h2>
+<p>遍历按节点及边数线性增长。保留一个健康基线和当前步，摘要单独保存。模拟使用本机演示采集端点与独立看板。仅固定场景进入标签，Rank、设备与路径留在离线记录。异常期间仍禁用全量跟踪。实采边界见验收页。</p>
+<h2>第二轮 · 梯度累积与局部观察</h2><p>按微批给活动键加前缀。串行累积时前一微批尾算完成后启动本 Rank 下一微批计算，参数保持驻留，末微批归约一次。此策略仅为模拟选项。每步仅抽一个分片组的同一微批，使用已映射到公共时间轴的输入就绪时刻及其误差界。最晚成员下界严格大于其余成员上界才能判断先后。另以同卡本地计算时长对照健康值。局部观察不继承完整图结论，也不能反推整步因果。</p><h2>第三轮 · 混合并行与共享路径</h2><p>实验使用一个微批、四个代表层，独立于第二轮累积策略。域内每 16 个 Rank 形成 2 × 2 × 4 的 TP、CP、EP 坐标，分片与复制组沿用第一轮合成拓扑。用共享集合节点表达汇合，按流顺序与数据边计算最早开始时间。沿最长路径查服务增量，按专家接收量排除负载变化。多组共同变慢且有同窗路径映射和告警才列共享路径候选。布局及耗时是教学假设，不能据此推断客户并行度。</p><h2>第四轮 · 联合回放与采样预算</h2><p>串行梯度累积，最后一个微批才执行 RS 和跨域 AR，每个 Rank 更新一次。复用混合并行图及组内误差界检查。选定一个 EP 组、一个微批、一层。两点记录专家计算起止，四点再观察分发输入就绪与返回结果可用。仅在已有工作量和可信边界齐备时细分。通信暴露区间不能替代设备服务时间。实验分母为构造慢步，拆开错过采样和采到了仍不可判。</p><h2>第五轮 · 客户定界能力与等预算轮转</h2><p>按场景定义必要证据集合，允许独立分支，逐条核对依赖。缺少相应时间窗、同组覆盖或同角色基线时降级。轮转选 2 个 EP 组 × 3 个微批 × 2 层，事先固定顺序，与固定方案均每 20 步选 1 次，每次 4 人各 4 点。对照统一健康基线成本，单步只分析当步，不拼接因果。模型输出仅为对接预估。</p></html>

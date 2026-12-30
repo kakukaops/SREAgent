@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>故障模拟 · SREAgent</title>
+  <link rel="stylesheet" href="admin.css">
+  <script defer src="admin-api.js"></script>
+  <script defer src="simulation.js"></script>
+</head>
+<body class="simulation-page">
+  <main>
+    <a href="/">← 管理后台首页</a>
+    <section id="inspection-sim" hidden aria-labelledby="sim-title">
+      <h1 id="sim-title">A3 集群智能巡检模拟</h1>
+      <aside>独立模拟组 · 4 个超节点 · 128 台主机 · 1,024 卡<br>
+        <span id="sim-state" role="status">正在读取巡检模拟状态…</span>
+      </aside>
+      <p>先积累 2 分钟健康样本，再选择场景并保持至少 30 秒。恢复请选择健康对照。累计错误保留历史值。只操作本地合成数据。</p>
+      <div class="sim-grid" id="sim-controls">
+        <button type="button" id="sim-toggle" disabled>暂停采集</button>
+      </div>
+      <p id="sim-error" role="alert" hidden></p>
+      <button id="sim-retry" type="button" hidden>重新读取状态</button>
+      <h2>核对巡检结果</h2>
+      <a href="http://127.0.0.1:17086/dashboards/11">千卡全景</a>　<a href="/inspection-results.html">查看最近巡检证据与日志</a>
+      <p>下方按钮会新建巡检。浏览大盘、注入故障或读取历史报告不会发起巡检。150 秒窗口适合看持续变化，需约 10 分钟历史才能做完整日志频率比较。30 秒可查近期事件，窗内统计点数不足会显示未决。</p>
+      <div class="sim-grid">
+        <button type="button" data-window="150">手动巡检最近 150 秒并下载</button>
+        <button type="button" data-window="30">手动巡检最近 30 秒并下载</button>
+      </div>
+      <p id="sim-message" role="status"></p>
+      <h2>最近切换 · UTC</h2>
+      <ol id="sim-events"></ol>
+      <p>夜莺指标源 sre-demo-prometheus，日志源 sre-demo-elasticsearch，索引 sre-sim-a3-1024。刷新查看最新状态。</p>
+    </section>
+    <details id="legacy-lab"><summary>专项实验归档 · 原 384 卡超节点回放，独立于千卡演示</summary>
+    <section id="replay" hidden aria-labelledby="replay-title">
+      <h2 id="replay-title">A3 模拟数据与采集</h2>
+      <p id="replay-status" role="status">正在读取采集状态…</p>
+      <div class="actions">
+        <button id="replay-refresh" type="button">刷新状态</button>
+        <button id="replay-start" disabled>生成数据并启动采集</button>
+        <button id="replay-stop" disabled>暂停采集</button>
+      </div>
+    </section>
+    <section id="fault-simulation" hidden aria-labelledby="fault-title">
+      <h2 id="fault-title">A3 拓扑回放 · 故障注入</h2>
+      <p id="fault-status" role="status">等待采集状态。</p>
+      <div class="actions">
+        <label for="replay-fault">故障类型</label>
+        <select id="replay-fault">
+          <option value="card-slow">NPU 降频</option>
+          <option value="switch-fault">RoCE 拥塞</option>
+          <option value="lingqu-fault">灵衢光衰</option>
+          <optgroup label="无设备告警的慢 Step">
+            <option value="rank-mild">单卡轻微拖尾</option>
+            <option value="rank-intermittent">单卡间歇拖尾</option>
+            <option value="rank-shared-node">同节点八卡共慢</option>
+            <option value="rank-concurrent">两处同时拖尾</option>
+          </optgroup>
+          <optgroup label="慢 Step 诊断对照">
+            <option value="rank-pure-wait">纯同步等待（对照）</option>
+            <option value="rank-uniform">全作业等幅变慢（对照）</option>
+            <option value="rank-sparse">慢 Step 采样不足（对照）</option>
+          </optgroup>
+        </select>
+        <button id="replay-inject" type="button" disabled>注入故障</button>
+        <button id="replay-recover" type="button" disabled>恢复健康</button>
+        <a id="rank-dashboard" hidden>在夜莺查看拖尾证据</a>
+      </div>
+    </section>
+    </details>
+  </main>
+</body>
+</html>

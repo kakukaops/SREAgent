@@ -1,0 +1,31 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>T06 · AllGather 实例关联</title><link rel="stylesheet" href="../../../modules/step_trace/docs/style.css">
+<nav><a href="../../../modules/step_trace/docs/research-status.html">调研进展</a><a href="../../../modules/step_trace/docs/trace-feasibility.html#bucket">回放结果</a><a href="runtime-events.html">原生事件</a><a href="../../../modules/step_trace/docs/trace-granularity.html">算法输入</a></nav>
+<h1>跨微批预取如何找到正确的 AllGather</h1><p><a href="parameter-path.html">2026-12-25 逐参数路径修正</a>　公开 285B 样例关闭通信融合。默认按单参数实例关联，融合桶打包及其写入上界仅用于匹配的分支。</p>
+<aside>框架能在本进程内保存异步句柄。已查路径没有现成的跨 Rank 桶实例编号。离线验证表明，若提交时能传递稳定实例标识，异步记录乱序仍可关联。该标识不能证明实际等待时间、唯一阻塞前驱或节点故障。</aside>
+<h2>两种身份解决不同问题</h2>
+<pre>同一 Step，分片组 10，桶 3，第 1 次 AllGather，微批 1 发起
+  Rank 138   提交 ── 本进程代次与序号 ── 通信流下发
+  Rank  10   提交 ── 本进程代次与序号 ── 通信流下发
+                └── 同一实例的结果句柄 ── 消费流等待 ── 微批 2 使用
+                                               ↓
+                         生成 producer_id 与 producer_ref
+                         再核对时间、工作量和依赖证据</pre>
+<p>跨 Rank 用作业、尝试、Step、配置、组世代、组与并行轴、微批、层、桶、操作类型和逻辑序号匹配，核对数据类型、字节数与时间锚点。序号必须由同组一致的执行计划或已核实的运行时映射提供。重复执行、重算和同布局桶需能区分，否则拒绝关联。各 Rank 本地序号可以不同。</p>
+<p>本地用 Rank、进程代次和不复用的提交序号把提交、原生下发与消费等待连接起来。建议在任务入队前固定标识，传到通信任务与结果句柄。异步工作线程不能读取最新的全局步号。禁止把内存地址写入输出。若真实版本无法传递，保留缺口。</p>
+<h2>源码逐段核查</h2>
+<table><tr><th>路径</th><th>已核实</th><th>采集限制</th></tr>
+<tr><td><a href="https://repo.mindspore.cn/mindspore/hyper-parallel/version/202607/20260703/r1.0.0_20260703000008_14380de6b82098d1455f1ea1229e946337a0351c_newest/coverage/htmlcov/z_193f6319e181a474_param_group_py.html#t77">AllGatherMetadata 77–104</a></td><td>hash_key 根据布局、类型和长度等构造。AllGatherResult 保存输出、元数据和句柄。</td><td>相同布局可重复出现，不能用布局哈希当作桶 ID。不能用输出缓冲区地址代表本次调用。</td></tr>
+<tr><td><a href="https://repo.mindspore.cn/mindspore/hyper-parallel/version/202607/20260703/r1.0.0_20260703000008_14380de6b82098d1455f1ea1229e946337a0351c_newest/coverage/htmlcov/z_193f6319e181a474_param_group_py.html#t398">unshard 398–405</a>、<a href="https://repo.mindspore.cn/mindspore/hyper-parallel/version/202607/20260703/r1.0.0_20260703000008_14380de6b82098d1455f1ea1229e946337a0351c_newest/coverage/htmlcov/z_193f6319e181a474_param_group_py.html#t508">508–533</a></td><td>已有结果直接返回，单分片可无句柄。实际提交后保存结果，拷出时等待，最后清空。</td><td>按真正提交计数。跳过、空输入和单分片不生成虚构通信。拷出前等待与模型首次使用仍有距离。</td></tr>
+<tr><td><a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/ops/kernel/ascend/hccl/pyboost/dist_comm_all_gather_into_tensor.cc#L29-L63">PyBoost 29–63</a></td><td>任务捕获 op、输入输出及组，调用 HcclAllGather。同步分支另有内部 Wait。</td><td>提交返回后才给 Python 句柄加标签可能错过原生下发。该原型只研究异步分支。</td></tr>
+<tr><td><a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/ops/kernel/ascend/hccl/pyboost/comm_common.cc#L81-L161">通信下发 81–161</a></td><td>按配置选择共享、原操作流或按组通信流。普通 AllGather 分支先执行 func，再用同一 comm_handle 记录事件。</td><td>流号不能代替操作实例。下发命令不是设备实际开始。输入流与通信流间的同步仅证明顺序。</td></tr>
+<tr><td><a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/ccsrc/pynative/forward/pyboost/comm_handle_py.cc#L31-L64">Python 绑定 31–64</a>、<a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/ccsrc/pynative/utils/pyboost/comm_handle.cc#L142-L170">原生等待 142–170</a></td><td>绑定跳过空句柄及同流重复等待，异步任务捕获句柄和消费流。不同消费流可以分别等待。</td><td>只认实际派发的等待。多个消费流目前保留未决。指针字符串仅为进程内地址，不能作为持久 ID。</td></tr>
+<tr><td><a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/ccsrc/pynative/utils/pyboost/comm_handle.cc#L64-L90">事件与任务号</a></td><td>同步事件未启用计时，任务号关联本地流。</td><td>目前无法从这些标识直接取得输入就绪、通信起止或消费者实际阻塞时段。</td></tr></table>
+<p>HyperParallel 使用 MindSpore 实现快照 14380de6，MindSpore 使用 dde43509。两个快照分开核查，未在客户镜像联合运行。</p>
+<h2>离线验证与开销边界</h2>
+<p><code>python3 -m pytest -q modules/step_trace/tests/test_bucket_link.py</code> 使用构造的提交、下发和等待标记。先移除消费者已有的生产者 ID，在没有预填 producer_ref 的跨微批样例中倒序输入，生成引用，经过 JSON 往返和离线投影，再交给现有依赖回查。</p>
+<table><tr><th>实验</th><th>结果</th></tr>
+<tr><td>5 个健康步和 2 个慢步，微批 1 到微批 2</td><td>两个慢步均从 Rank 10 回查至 138 的计算候选。计时、工作量与唯一依赖仍由合成样本提供。</td></tr>
+<tr><td>成员记录不全、额外等待、旧进程、序号冲突、错误流字段、错桶、错步或错微批</td><td>拒绝生成引用。无自动补配或按时间猜测。</td></tr></table>
+<p>每个选中的单桶单消费者实例，G 个成员对应 2G+1 条逻辑标记。两成员示例每步 5 条。只读离线，未新增设备事件。标记可在本地合并，实际传输量尚未测量。上线前需核实同组编号一致性、进程内不复用、异步任务传参、乱序丢失率、内存、输出字节、时延及训练扰动。无已有可信来源则关闭新增采集。</p>
+<p><a href="bucket-plan.html">分片计划与实例编号复核</a>已完成源码检查和离线试验。真实组内提交顺序仍需验证。</p></html>

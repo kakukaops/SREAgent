@@ -1,0 +1,79 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>P5 · 慢 Step 节点定界算法复核</title><link rel="stylesheet" href="style.css">
+<nav><a href="research-status.html">进展表</a><a href="requirements.html#scope">R19</a><a href="requirements.html#r20">R20</a><a href="minimum-evidence.html#p2">场景矩阵</a><a href="collection-plan.html">P4 采集方案</a><a href="#replay">复现</a></nav>
+<h1>哪些异常节点能进入复核？</h1>
+<p><a href="incident-review.html">2026-12-26 · P0 / P1 修复与当前定界边界</a></p>
+<section id="fix"><h2>2026-12-26 · 等待证据修正</h2>
+<p>以下 P5 原始结果用于对照。现已修正第二节的缺证升级。每条支持记录都要求 <code>wait_excluded</code> 严格为布尔 true。两种规模重新运行下方脚本，第二台为 false 或缺失时均为 partial，仅第一台复核。两台都有明确证明时仍为 review，两台复核。</p>
+<p>同一 Rank 同阶段至少两步有效且含目标步。仅缺部分历史时保留其余有效支持步。对于已有匹配资源支持但阶段支持不足的候选，<code>rank_gaps</code> 用 <code>wait_not_excluded</code> 列出未排除等待的阶段和步号。该原因表示未决。详见<a href="node-review.html#wait-proof">证明边界</a>。后续已修正触发、分页和早期异常统计，见<a href="incident-review.html">当前验收结果</a>。</p></section>
+<h2>以下为修正前的 P5 记录</h2><p class="lead">2026-12-25　源码核查与合成回放。当前实现能在持续慢步中筛出有独立阶段退化和资源旁证的节点。等待证据缺失时存在误纳风险，多机和短时异常存在遗漏。review 仅供复核，不能视为已确认的完整节点清单。</p>
+<pre>作业连续超限 → 同角色 Rank 对比 → 绑定节点 → 查询阶段 → 逐节点验证
+   │                 │                 │             │
+短串未启动       常规筛选需两次       明细最多八个 Rank    依赖、工作量与旁证
+   ↓                 ↓                 ↓             ↓
+保留异常步       标出缺测和整组偏移    标出未查范围       按事故 UID 合并</pre>
+<h2>一、当前代码允许走到哪一步</h2>
+<p>源码位于 modules/step_trace/src。下列限制适用于当前观测入口。图中下行是应保留的信息，现有实现尚未全部输出。</p>
+<table><tr><th>判断</th><th>当前条件</th><th>定界上限</th></tr>
+<tr><td>作业慢步</td><td>fault_isolation.py 的 baseline 要求同桶至少五个健康样本，严格超过健康中位数的 1.10 倍和 P95，连续三步才 confirmed。</td><td>按<a href="minimum-evidence.html#p2">已有逐步回放</a>，单次极慢、隔步慢、每次只慢两步均未启动。周期中若有连续三步超限可触发。超时不判 Hang。</td></tr>
+<tr><td>候选</td><td>rank_screening.py 比较自身历史和同组中心，常规路径至少两次命中。observed_window.py 在有空位时可用同次通信迟到者补查。</td><td>迟到只提供查询线索。整组偏移或共享通信慢可报域，不能把全组都判为异常。</td></tr>
+<tr><td>节点支持</td><td>node_scope.py 核对绑定、可比工作量、同 Rank 同阶段超健康值 10% 的至少两步且含目标步，并要求匹配的资源旁证。等待排除的缺省处理见下表。</td><td>以事故时 UID 去重。同机多卡合并，跨机分别复核。绑定缺失、仅一步阶段信息、工作量不同的独立回放均无复核节点。</td></tr></table>
+<h2 id="wait">二、删除证据能让结论变强</h2>
+<p>固定两台机器、三步退化、相同工作量与降频旁证，移除通信摘要。第一台各步均声明已排除等待。只改变第二台计算阶段的 wait_excluded。1024 与 8192 Rank 得到相同结果。</p>
+<table><tr><th>第二台的字段</th><th>当前复核结果</th><th>按 R19 应如何处理</th></tr>
+<tr><td>false</td><td>partial，只有第一台</td><td>第二台未决，不能仅凭这个值认定纯等待。</td></tr>
+<tr><td>缺失</td><td>review，两台</td><td>没有等价独立证明时，第二台仍应未决。</td></tr>
+<tr><td>true</td><td>review，两台</td><td>若来源能证明覆盖全部相关等待，保留两台。</td></tr></table>
+<p>phase_support 仅对目标步已标记可能等待或共享通信慢的成员强制显式排除等待。缺少通信摘要时，未标记成员的空值也能计入支持。该对照证明缺证可升级，未模拟真实纯等待者被误判。降频不能证明观察区间没有继承上游等待。</p>
+<p>正向对照中，<a href="node-review.html#wait-proof">混合等待实验</a>用独立时间段验证本地计算。加入下游共享慢通信后两台仍保留，整体 partial。普通 wait 回放仅一台进入复核，不能据此推断所有纯等待均可排除。</p>
+<h2 id="coverage">三、能看到第二台，仍可能漏掉它</h2>
+<table><tr><th>合成对照</th><th>1024 Rank 未进入复核</th><th>8192 Rank 未进入复核</th><th>影响</th></tr>
+<tr><td>两台前两步都慢，第二台第三步恢复</td><td>uid-n0113</td><td>uid-n0880</td><td>均查到两个 Rank，只有一台进入复核。第二台缺目标步支持，事故期间退化与目标步仍慢需分别记录。</td></tr>
+<tr><td>九台各有一个持续退化 Rank</td><td>uid-n0089</td><td>uid-n0968</td><td>均为 partial，三轮读取相同八个 Rank。初筛没有遗漏，明细仍少一台。</td></tr></table>
+<p>第二组使用默认查询路径。候选绑定池上限 32，优先不同节点，按需明细每轮最多 8 个 Rank。仅合成缓存分支支持轮换。screen_omitted 为零不保证查齐明细。该限制针对补查，已有主事件携带阶段时不能套用八台上限。</p>
+<h2 id="changes">四、必要修改与验收顺序</h2>
+<ol><li>先修缺证升级。每个支持步都要有可信的等待排除依据，允许已验证的阶段语义替代显式字段。依赖不全则保留未决原因。删除证据不能增加复核节点，混合等待的独立退化不能丢。现场缺字段会减少可复核范围，应明示此影响。</li>
+<li>分别记录初筛、绑定、明细和旁证的未覆盖范围。保持单轮预算，优先读未查节点，在同一事故和有效绑定下复用已查结果。时限内无法补齐就列出未决，不清除已证实节点。</li>
+<li>将持续告警与已完成异常步的留存分开。按实际发生步记录节点支持和恢复状态。间歇与周期按相同身份、绑定、阶段和可比负载核实，禁止跨节点拼接。单次证据不足则只报该步异常。未制定新阈值。</li></ol>
+<p>本轮未改算法或采集。真实阶段语义、可用历史、查询时限与训练成本仍待现场核验。两种规模使用同一规则。</p>
+<details id="replay"><summary>复现等待与分页对照（早期旁证另见专项测试） · 在仓库根目录运行以下 Python</summary>
+<p>使用现有合成后端及实际诊断队列。输出规模、场景、等待排除值、状态、复核数、遗漏 UID、请求轮数和不同查询批次数。最后打印混合等待对照。此处 early 样例仅给目标步旁证，故早期节点仍未决。历史资源样本齐备的对照见 test_incident.py。人为设置的布尔值仅用于检查逻辑。</p>
+<pre>from unittest.mock import patch
+from modules.step_trace import blind_worker as worker
+from modules.step_trace.lab.inject import cluster, inject
+from modules.step_trace.lab.mixed_wait_review import compare
+
+class Reader(worker.Store):
+    def details(self, *args):
+        pages.append(tuple(args[-1]))
+        rows = super().details(*args)
+        for row in rows:
+            if row[&quot;phase&quot;] == &quot;compute&quot;:
+                if row[&quot;rank&quot;] != second:
+                    row[&quot;wait_excluded&quot;] = True
+                elif flag is not None:
+                    row[&quot;wait_excluded&quot;] = flag
+                else:
+                    row.pop(&quot;wait_excluded&quot;, None)
+        return rows
+
+for size in (1024, 8192):
+    mesh = cluster(size)
+    for case, flag in [(&quot;within&quot;, x) for x in (False, None, True)] + [
+        (&quot;early&quot;, True), (&quot;too_many&quot;, True)]:
+        frame, key = inject(mesh, &quot;within&quot; if case == &quot;early&quot; else case, 17)
+        second = key[&quot;ranks&quot;][1]
+        if case != &quot;too_many&quot;:
+            frame[&quot;operations&quot;] = []
+        if case == &quot;early&quot;:
+            frame[&quot;phases&quot;][second][-1][0] = 50
+            frame[&quot;progress&quot;][second][-1] = 120
+            frame[&quot;durations&quot;][-1] = max(x[-1] for x in frame[&quot;progress&quot;]) + 80
+            frame[&quot;times&quot;][-1] = frame[&quot;times&quot;][-2] + frame[&quot;durations&quot;][-1]
+        pages = []
+        with patch.object(worker, &quot;Store&quot;, Reader):
+            result = worker.run(frame, audit=True)
+        print(size, case, flag, result[&quot;status&quot;], len(result[&quot;selected&quot;]),
+              set(key[&quot;truth&quot;]) - set(result[&quot;selected&quot;]), len(pages), len(set(pages)))
+    print(compare(size))
+</pre></details></html>

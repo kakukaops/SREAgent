@@ -1,0 +1,261 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>从 Web SRE 到昇腾 A3 训练诊断 · 读懂 Xing4.1 的 Step</title>
+<style>
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:64px}body{margin:0;color:#19334a;background:#f5f7f9;font:17px/1.85 system-ui,"Microsoft YaHei",sans-serif}main,header>div,nav>div{width:min(100% - 36px,1000px);margin:auto}header{background:#102b42;color:white;padding:48px 0 42px}header p{color:#d3e3f1;max-width:790px}h1,h2,h3{line-height:1.45;margin:.6em 0}h1{font-size:clamp(30px,4.6vw,50px)}h2{font-size:clamp(23px,3vw,30px)}h3{margin-top:1.55em;font-size:21px}small,.sub,figcaption{font-size:14px;color:#506779}header small{letter-spacing:2px;color:#81e0ca}nav{position:sticky;top:0;background:white;z-index:4;border-bottom:1px solid #dae2e8}nav div{display:flex;gap:24px;overflow:auto;padding:11px 0;white-space:nowrap}a{color:#076c72;text-underline-offset:4px}nav a{font-size:15px;text-decoration:none;font-weight:bold}section{margin:26px 0;padding:clamp(15px,3.5vw,38px);border:1px solid #dce5ec;border-radius:18px;background:white}section>small{color:#087565;font-weight:700;letter-spacing:2px}p{margin:12px 0}aside,details{background:#eaf6f3;padding:15px 20px;border-radius:10px;margin:18px 0}aside.warn{background:#fff3e5}summary{font-weight:bold;cursor:pointer}pre{background:#102b42;color:#f1f6fb;padding:20px;border-radius:12px;font-size:15px;line-height:1.75;overflow:auto}code{font: .93em ui-monospace,Consolas,monospace;color:#005e6c;overflow-wrap:anywhere}table{width:100%;border-collapse:collapse;font-size:15px;margin:18px 0}th,td{text-align:left;border-bottom:1px solid #dce5ec;padding:11px;vertical-align:top}th{background:#edf3f8}td:first-child{font-weight:600}tr:last-child td{border-bottom:0}.scroll{overflow:auto}.scroll table{min-width:650px}.flow{display:flex;flex-wrap:wrap;gap:8px;margin:20px 0}.flow div{background:#eef4f9;flex:1;min-width:125px;padding:12px;border-top:4px solid #3572ad;border-radius:6px;font-size:15px}.flow b{display:block}.flow div:nth-child(3){border-color:#008270}.flow div:nth-child(4){border-color:#795898}.ctrl,.scores{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin:18px 0}.ctrl label,.scores div{padding:12px;background:#f0f5f9;border-radius:9px;font-size:15px}.scores{grid-template-columns:repeat(4,1fr)}.scores b{display:block;color:#006e66;font-size:25px}input{width:100%;accent-color:#087566}output{float:right;font-weight:bold}button{cursor:pointer;padding:8px 12px;font:inherit;font-size:15px;background:white;border:1px solid #91b4c6;border-radius:8px;color:#143f60;margin:3px}button:hover,button.active{background:#123e5b;color:white}svg{display:block;width:100%;min-width:735px}li{margin:8px 0}footer{padding:0 0 50px} @media(max-width:650px){.scores{grid-template-columns:1fr 1fr}.ctrl{grid-template-columns:1fr}body{font-size:16px}td,th{padding:7px}}@media print{nav,button,input{display:none}section{border:0;padding:0}svg{min-width:0}pre{white-space:pre-wrap}*{print-color-adjust:exact}tr,aside,pre,.scroll{break-inside:avoid}details>*{display:block}body{background:white;font-size:14px}}
+</style>
+<header><div><small>ASCEND A3　 /　MINDSPORE　 /　XING4.1</small><h1>Xing4.1 的一次 Step，时间花在哪儿？</h1><p>从一行 per_step_time 日志入手，沿 MindFormers 回调、MindSpore 设备执行和 HyperParallel 分片通信追查延迟。用 Web SRE 熟悉的异步请求，理解谁先慢、谁在等。</p><small>建议用时 35 分钟　·　离线交互实验　·　无需训练环境</small></div></header>
+<nav><div><a href="#web">01 Web 类比</a><a href="#entry">02 日志入口</a><a href="#code">03 训练代码</a><a href="#async">04 异步</a><a href="#lab">05 时间实验</a><a href="#real">06 Xing4 并行</a><a href="#measure">07 取证</a><a href="#test">08 复盘</a></div></nav>
+<main>
+<section id="web"><small>01　从熟悉的系统出发</small><h2>如果一次请求必须等齐所有分片呢？</h2>
+<p>假设一条搜索请求要查两个分片。协调器先发出两个 RPC，自己同时做权限计算，最后合并结果。分片 A 用 12 ms，B 用 40 ms，权限计算用 35 ms。三件事同时开始，合并用 5 ms。请求耗时是多少？</p>
+<details><summary>先自己算，再展开</summary>最早合并时间是 max(12, 40, 35) = 40 ms，总计 45 ms。权限计算结束后只等了 5 ms。若只看协调器的等待日志，会漏掉 B 已经工作了 35 ms。若把所有区间相加，则会得到不可能的 92 ms。</details>
+<p>这个带有汇合点的请求很接近分布式训练。普通无状态副本通常可以接手下一个请求。同步训练中，每个参与进程有一个编号，叫 <b>rank</b>。它可能持有独有的参数分片，也可能处理本轮独有的样本。其余进程已经按约定的成员和顺序进入通信，直接摘掉一个进程可能导致通信超时，甚至整轮重启。</p>
+<table><tr><th>Web 中的直觉</th><th>A3 上的对应物</th><th>诊断时多问一句</th></tr>
+<tr><td>请求与 Trace ID</td><td>一次参数更新 Step，拆为若干微批和通信实例</td><td>是不是同一轮启动、同一微批、同一组的同一操作？</td></tr>
+<tr><td>工作线程、任务队列</td><td>主机线程向 NPU 执行流提交工作</td><td>函数返回时，设备真的执行完了吗？</td></tr>
+<tr><td>并发 RPC 与 Future</td><td>多个 rank 共同参与的集合通信，产生异步结果</td><td>谁的输入晚到？谁已经需要结果？</td></tr>
+<tr><td>缓存预热与后台写盘</td><td>数据预取、异步保存训练状态</td><td>训练线程真的阻塞了吗？是否争用 CPU、内存或带宽？</td></tr>
+<tr><td>摘除副本</td><td>协调故障恢复、重建通信组、恢复一致的训练状态</td><td>是否有平台支持的恢复机制和有效检查点？</td></tr></table>
+<aside>本课用一次计划中的优化器更新轮次作为逻辑 Step。日志里的 step 可能是轮内编号，per_step_time 也可能是区间平均。下一节就拿同一轮训练算给你看。</aside></section>
+<section id="entry"><small>02　从客户发来的一行日志开始</small><h2>看到 1200 ms，先别急着定位慢 rank</h2>
+<pre># 教学日志，省略了其他字段
+epoch: 2, step: [120/600], loss: 2.31, per_step_time: 1200 ms</pre>
+<p>把它当作一条 Web access log。先查是谁打印的、计时器包住了哪段函数、分母是什么。这里的 120 可能是第 2 个 epoch 内的进度，600 是该轮的步数。只有这行日志，还不知道哪一个 rank 慢，甚至不能断定第 120 步恰好用时 1200 ms。</p>
+<h3>从模型名到运行代码，分三层核对</h3>
+<table><tr><th>已知信息</th><th>可以据此做什么</th></tr>
+<tr><td>客户确认</td><td>使用 MindSpore 和 Xing4.1。先确认具体模型修订、训练阶段以及实际启动命令。加载开源权重做微调，可能换了整套训练循环。</td></tr>
+<tr><td>公开参考</td><td><a href="https://huggingface.co/XingChen-AGI/Xing4.1-Preview-MindSpore">Xing4.1-Preview 的 MindSpore 模型卡</a>指向 <a href="https://gitcode.com/mindspore/mindformers/blob/master/configs/xing4/README.md">MindFormers Xing4 训练指南</a>。本课依据公开报告讲解 HyperParallel-FSDP。训练指南正文未能读取，以下不假定默认 YAML 值。</td></tr>
+<tr><td>现场待核实</td><td>启动器是否真的调用 MindFormers，训练用图模式还是 PyNative，加载哪个回调，是否启用累积、循环下沉和分片并行。先记录 MindSpore、MindFormers、HyperParallel、CANN 的版本或提交号。</td></tr></table>
+<div class="flow"><div><b>1　启动脚本</b>入口、配置路径<br>命令行覆盖</div><div><b>2　训练入口</b>构建模型、数据集<br>初始化并行组</div><div><b>3　训练循环</b>前反向与更新<br>设备执行</div><div><b>4　回调</b>开始、结束计时<br>换算并打印</div></div>
+<p>这是阅读代码的路线。回调的开始点包在训练执行之前。若客户给出了源码目录，先在该版本下做只读检索，用日志里实际出现的字段反查打印位置。</p>
+<pre>rg -n 'per_step_time|MFLossMonitor|on_train_step_(begin|end)' .
+rg -n 'dataset_sink_mode|sink_mode|sink_size|micro_batch_num|gradient_accumulation_steps|pipeline_stage' .</pre>
+<p>检索结果中可能有示例和未使用的类。沿启动命令查实际配置合并结果、Trainer 或自定义训练循环、注册的 callbacks、继承与重写，最后核对进程日志。找不到 MFLossMonitor 时，直接查看命中的日志函数，不套用下面公式。</p>
+<h3>一次更新、四个微批、一次日志，怎样对应？</h3>
+<p>先假设 r0 每次只能处理 8 条样本，累积 4 批再更新一次。r1 也一样，两个数据并行副本处理不同样本。只有数据并行维度把样本数翻倍，协作计算同一份样本的其他并行维度不重复计数。</p>
+<pre>逻辑更新轮次 31　（假设从 1 开始编号）
+  r0  微批 121 → 微批 122 → 微批 123 → 微批 124 ┐
+  r1  微批 121 → 微批 122 → 微批 123 → 微批 124 ┘
+      每批 8 条，每次都做前向和反向，累积梯度
+      完成必要同步 → 更新一次 → 进入轮次 32</pre>
+<p>此例每个 rank 消费 32 条，两个副本合计 64 条。若四次前反向各 100 ms，余下未被覆盖的同步和更新共 100 ms，整轮为 500 ms。最后一个微批若被计入收尾，记录可能是 100、100、100、200 ms。最后一批长期较慢，先与历史的最后一批比。</p>
+<aside class="warn">流水线为填满不同阶段而切分的微批，与为节省内存而跨批累积的计数可能重合。不要直接把 micro_batch_num 和 gradient_accumulation_steps 相乘。沿循环找到梯度清零、微批调度、同步条件和优化器调用；遇到数值溢出时还要区分计划更新与实际执行成功的更新。</aside>
+<h3>沿 MFLossMonitor 源码读一遍</h3>
+<p>以下依据 <a href="https://www.mindspore.cn/mindformers/docs/en/master/_modules/mindformers/core/callback/callback.html">MindFormers master 的 callback.py</a> 中 MFLossMonitor 的两个方法改写。示意变量均按毫秒解读，现场以安装版为准。</p>
+<pre>on_train_step_begin:
+    start = host_wall_clock()           # 主机墙钟
+
+on_train_step_end:
+    elapsed_ms = (host_wall_clock() - start) * 1000
+    divisor = cb_params.batch_num if cb_params.dataset_sink_mode else 1
+    per_step_time = elapsed_ms / divisor
+    # 后续还会处理 loss、进度、打印频率等</pre>
+<p>这里实际读取的是回调参数 <code>batch_num</code>。不能把它直接当成每批样本数、梯度累积次数、日志间隔或 YAML 的 sink_size。该版显示的步号还会结合 <code>initial_step</code> 和 <code>steps_per_epoch</code> 在 epoch 内重新编号。断点恢复后，单独一个 step 数字无法跨日志唯一定位。</p>
+<p><a href="https://www.mindspore.cn/tutorials/experts/zh-CN/r2.2/optimize/execution_opt.html">MindSpore 下沉机制说明</a>区分数据通道、计算图和循环下沉。数据下沉让设备侧从通道取数据；循环下沉允许设备连续执行多次迭代再返回 Host。仅看日志每 10 步出现一次，无法推出回调覆盖了 10 步。Host 计时也未必覆盖全部设备工作。</p>
+<h3>实验一　把同一组迭代换三种方式打印</h3>
+<p>只为观察计时粒度，假设一次设备迭代正好更新一次，十次中只有第 5 次慢。忽略额外开销。改变慢步用时，对比逐步上报、间隔打印和下沉平均三种读数。</p>
+<label>第 5 步耗时　<output id="slowval"></output><input id="slow" type="range" min="1000" max="6000" step="100" value="3000" style="max-width:100%"></label>
+<div id="batchbars" style="display:flex;gap:4px;height:130px;align-items:end;margin-top:18px" aria-hidden="true"></div>
+<div id="logdemo" aria-live="polite"></div>
+<script>
+function logdemo(){
+ const ms=+document.getElementById('slow').value, sum=9000+ms;
+ document.getElementById('slowval').textContent=ms+' ms';
+ document.getElementById('batchbars').innerHTML=Array.from({length:10},(_,i)=>'<div style="flex:1;border-radius:5px 5px 0 0;text-align:center;color:white;background:'+(i===4?'#af4b14':'#3164ac')+';height:'+(i===4?ms/50:20)+'px;font:14px/20px system-ui">'+(i+1)+'</div>').join('');
+ document.getElementById('logdemo').innerHTML='<table><tr><th>观测方式</th><th>你能读到什么</th></tr><tr><td>每步单独计时并打印</td><td>第 5 步 '+ms+' ms，其他各 1000 ms</td></tr><tr><td>每步计时，只打印第 10 步的值</td><td>1000 ms。第 5 步没有出现在日志中。</td></tr><tr><td>一个回调覆盖 10 步，分母为 10</td><td>'+sum+' ÷ 10 = <b>'+sum/10+' ms</b>。看不到单步分布。</td></tr></table>';
+}
+document.getElementById('slow').oninput=logdemo;logdemo();
+</script>
+<details><summary>拿到开头的 1200 ms，我该如何向客户求证？</summary><p>索取两个 rank 的连续几行原始日志、启动命令与生效配置、打印函数所在版本。若允许，在测试任务的回调开始和结束记录 rank、cur_step_num、dataset_sink_mode、batch_num、时间戳、优化器计数和 overflow。对比相邻回调步号增量、更新次数及未除之前的原始时间。只有平均值时，保留区间范围，不能复制出十个伪造的单步样本。</p></details>
+</section>
+<section id="code"><small>03　跟着一批文本走</small><h2>训练代码为什么要通信？</h2>
+<p>先暂时收起 Xing4.1 的分片与专家路由，使用最简单的两副本数据并行（DP）。每个 rank 有相同的参数，各读不同文本。模型根据前文预测下一个 token（文本切分后的单元）。预测和目标的差距用损失值表示。反向传播从损失出发，算出每个参数应该怎样调整，这些导数叫梯度。</p>
+<p>例如同一个参数在 r0 算出的梯度是 2，在 r1 是 6。两边样本权重相同时，取平均得到 4。两边都用 4 去更新，才能保持副本一致。<b>AllReduce</b> 可以把相同位置的数求和，并把结果交给所有参与者。若归约结果为 8，训练逻辑再除以 2。真实训练要按有效样本或 token 权重及框架的缩放规则处理。</p>
+<div class="flow"><div><b>① 数据</b>样本 → token<br>Host → NPU</div><div><b>② 前向</b>输入 → 预测<br>计算损失</div><div><b>③ 反向</b>损失 → 梯度<br>逆序逐层生成</div><div><b>④ 归约</b>按桶同步<br>可与③重叠</div><div><b>⑤ 更新</b>用梯度改参数<br>供下一步使用</div></div>
+<h3>第一遍读代码，只看业务顺序</h3>
+<pre>for step in training:
+    batch = next(loader)                  # 取已预处理的一批数据
+    x, target = copy_to_npu(batch)        # Host → Device
+    prediction = model(x)                 # 前向，依次穿过各层
+    loss = compare(prediction, target)
+    grads = backward(loss)                # 由最后一层向前求梯度
+    synced = mean_across_group(grads)     # 先假设全算完才同步
+    optimizer.update(synced)              # 修改参数及优化器状态
+    if should_save(step):
+        save_checkpoint()                 # 有条件执行</pre>
+<p class="sub">本课代码均为语义伪代码。MindSpore 的求导、优化器、编译器和并行框架可把多行合到一个图里。框架已经同步梯度时，不能照抄再做一次归约。</p>
+<h3>把代码落到昇腾 A3 的机器上</h3>
+<table><tr><th>谁做</th><th>在做什么</th><th>现场可能看到什么</th></tr>
+<tr><td>存储和 CPU</td><td>读取训练集、解码、拼批、预取到队列</td><td>磁盘或远端存储读很慢，队列有余量时训练仍可继续</td></tr>
+<tr><td>Host 运行时</td><td>MindSpore 或 PyTorch 经昇腾软件栈提交设备任务，CANN 负责执行相关工作</td><td>Python 函数很快返回，NPU 队列仍有大量任务</td></tr>
+<tr><td>NPU 计算流</td><td>前向矩阵乘、注意力、反向求导、优化器更新</td><td>同一流内按序执行。不同流是否同时推进要看依赖和硬件资源</td></tr>
+<tr><td>HCCL 与设备通信任务</td><td>按组执行归约或数据交换，可能涉及多个设备流</td><td>超节点内可能经 HCCS，跨超节点常见 RoCE。实际选择还要核对配置与运行证据</td></tr></table>
+<aside><b>磁盘耗时的第一个陷阱。</b> 假设前一步给数据预取留下 80 ms，读取和处理需 90 ms。无其他干扰且只有这一个批次时，训练线程只需要再等 10 ms。若预取持续赶不上消费，缓冲会耗尽。保存 checkpoint 也要分清提交、后台写完和下一次被迫等写完的时刻。</aside>
+</section>
+<section id="async"><small>04　把异步拆成三个问题</small><h2>发出去了，跑起来了，还是已经省时间了？</h2>
+<p>Web 中发出 Future 后立即 await，通常没有机会用这段时间做别的事。训练也一样。反向从最后一层向前算，靠近输出的层先得到梯度。框架会把若干梯度凑成一批，称为<b>梯度桶</b>。桶 A 的最后一份数据已经在 NPU 上写完，就有机会一边同步 A，一边继续计算桶 B。</p>
+<h3>第二遍读代码，找出两条可以同时走的路</h3>
+<pre>A = backward_output_layers()             # 产生桶 A
+ready_A = record_after_last_write(A)     # 在真实生产流记录完成边界
+comm_stream.depends_on(ready_A)          # A 写完才能被通信读取
+future_A = all_reduce_async(A)           # 提交，结果可能还没好
+
+B = backward_earlier_layers()            # 不读取归约后的 A
+ready_B = record_after_last_write(B)
+comm_stream.depends_on(ready_B)
+future_B = all_reduce_async(B)           # 本例与 A 共用串行通信流
+
+update_stream.depends_on(future_A, future_B)
+optimizer.update(A, B)                   # 这里才必须看到两个结果</pre>
+<p>这里的“依赖”可以是设备流之间的事件，也可能由编译器安排。即使 CPU 已经提交 B，设备上的 B 仍可能要等。反之，CPU 在等待一次调用时，NPU 也可能还在计算。异步期间还要保持输入缓冲有效，不能提前覆写。</p>
+<table><tr><th>概念</th><th>判断条件</th><th>单独看到什么还不够</th></tr>
+<tr><td>异步提交</td><td>调用方可以先继续执行，稍后取得结果</td><td>API 很快返回，无法证明设备同时运行</td></tr>
+<tr><td>计算通信重叠</td><td>设备上两段活动有交集，且确实在推进工作</td><td>两条流、两条很长的活动条也可能包含空等</td></tr>
+<tr><td>通信被掩盖</td><td>一部分通信耗时没有推迟依赖它的后续工作</td><td>通信变短能否让整步变快，还要看其他路径和资源竞争</td></tr></table>
+<h3>同样 40 ms 的通信，三种结果</h3>
+<div class="scroll"><svg viewBox="0 0 900 242" role="img" aria-label="串行耗时75毫秒，重叠时40毫秒，计算持续50毫秒时通信完全被覆盖">
+<g font-size="15" fill="#213e59"><text x="8" y="40">提交后立即等</text><text x="8" y="113">先算独立工作</text><text x="8" y="190">独立工作更长</text>
+<path d="M180 8V228 M460 8V228 M500 8V228 M580 8V228 M780 8V228" stroke="#ccd7df" stroke-dasharray="4 4"/>
+<path fill="#07786b" d="M180 16h320v30H180z M180 87h320v28H180z M180 164h320v28H180z"/>
+<path fill="#3164ac" d="M500 16h280v30H500z M180 118h280v28H180z M180 195h400v28H180z"/>
+<path fill="#ba500d" d="M460 118h40v28h-40z"/>
+<g fill="white"><text x="195" y="37">通信 40</text><text x="518" y="37">计算 35</text><text x="195" y="107">通信 40</text><text x="195" y="138">计算 35</text><text x="475" y="138">5</text><text x="195" y="184">通信 40</text><text x="195" y="215">计算 50</text></g>
+<text x="792" y="38">共 75 ms</text><text x="515" y="117">共 40 ms，余下 5 ms</text><text x="595" y="201">共 50 ms，余下 0 ms</text></g></svg></div>
+<p>图中只截取两段都完成之前的局部区间。两者同时开始且互不干扰时，汇合点用时为 <code>max(计算, 通信)</code>。两者起点不同，则先在同一时间轴上找两个终点。若计算因争用内存带宽从 35 涨到 55，通信即使完全藏在计算里，整段仍可能比原来更慢。</p>
+<aside class="warn">关键路径是从本步起点到指定终点，决定最早完成时刻的那条依赖链。图里可能有多条同样长的路径。缩短当前最长路径之后，另一条会接管。所以“等了 5 ms”“网络慢了 5 ms”“修复后能节省 5 ms”是三个不同的判断。</aside>
+</section>
+<section id="lab"><small>05　动手实验　 /　时间单位 ms</small><h2>让两次 Step 都变成 140 ms</h2>
+<p>这是用来验证时间算术的简化模型，不代表 Xing4.1 的实际流数与调度。实验采用两个同步副本 r0、r1，简化为一条计算流和一条串行通信流。两边从相同起点开始。各自取数与搬运 8，前向 32，反向第一段 20，所以桶 A 在 60 就绪。两边继续算 B。为了看清依赖，本模型假定每次归约等双方到齐才开始有效服务，双方同时完成，更新需 10。真实 HCCL 可能流水化传输、提前推进或各端完成时间不同。</p>
+<div id="presets"><button>健康基线</button><button>① r1 取数慢</button><button>② A 通信慢</button><button>③ 完全掩盖</button><button>④ r0 反向慢</button></div>
+<div class="ctrl">
+<label>r1 额外取数阻塞 <output></output><input type="range" min="0" max="80" value="0"></label>
+<label>桶 A 归约服务时间 <output></output><input type="range" min="5" max="100" value="40"></label>
+<label>两端反向 B 基本耗时 <output></output><input type="range" min="10" max="100" value="35"></label>
+<label>r0 反向 B 额外耗时 <output></output><input type="range" min="0" max="70" value="0"></label></div>
+<div class="scores" aria-live="polite"><div>Step 完成<b id="total"></b></div><div>r0 等 A 输入齐<b id="skew"></b></div><div>B 因 A 推迟<b id="exposed"></b></div><div>A 缩短 10 可省<b id="save"></b></div></div>
+<div class="scroll"><svg id="timeline" viewBox="0 0 930 342" role="img" aria-label="两个rank的计算与通信动态时间线"></svg></div>
+<p class="sub">蓝色表示计算，青色表示归约服务，橙色表示本模型中输入就绪后的等候区间，紫色表示更新。橙色与蓝色可重叠。短条数值见下方。横轴随总时长缩放。</p>
+<aside id="math"></aside><p id="verdict"></p>
+<noscript>请启用浏览器本地 JavaScript 使用滑块。默认 A 在 60 开始、100 完成，B 在 95 就绪、100 开始、110 完成。更新到 120 结束。</noscript>
+<h3>现在当一次值班 SRE</h3>
+<ol><li><b>先按健康基线。</b> A 在 60–100 归约，B 在 60–95 计算。B 归约要到 100 才能开始。两端在 110 同步完 B，120 更新完。若直接把各段相加，你会得到 155，重算了 35。</li>
+<li><b>依次按①和②。</b> 两个 Step 都是 140，r0 从 A 输入就绪到归约结束都经历 60。① 中 r1 到 80 才就绪，② 中两边到 60 就准备好了。只有②应该先查 A 归约阶段，其中仍可能有调度、通信资源竞争或网络问题。</li>
+<li><b>按③，再把 A 从 40 调到 48。</b> B 需要 50，A 仍在 B 就绪前完成，Step 保持 130。再调到 55，Step 变成 135。这就是一个延迟问题越过掩盖范围以后才被业务发现。</li>
+<li><b>按④。</b> r1 很早算完 B，r0 的 B 晚到。即使 A 再快 10，整步也不变。先查 r0 反向 B 的工作量和依赖。单看 r1 等得久就摘掉 r1 会误判。</li></ol>
+<details><summary>手算公式与一个重要的计时区别</summary><p>令 a₀、a₁ 为 A 输入就绪，b₀、b₁ 为 B 输入就绪。A 完成 = max(a₀,a₁) + A 服务。B 开始 = max(b₀,b₁,A 完成)。Step = B 开始 + B 服务 10 + 更新 10。</p><p>“B 因 A 推迟” = max(0,A 完成 − max(b₀,b₁))。它表示本模型里移除 A 串行约束后能提前多少。若仅将 A 服务缩短 10，收益还受原服务时间及 B 就绪时刻限制。其他变量保持不变。r0 等 A 输入齐是相对就绪差，这期间 r0 仍在算 B，不能作为设备空闲或 HCCL 内部等待的实测值。</p></details>
+</section>
+<script>
+const by=id=>document.getElementById(id),inputs=[...document.querySelectorAll('#lab input')],buttons=[...document.querySelectorAll('#presets button')],cases=[[0,40,35,0],[20,40,35,0],[0,60,35,0],[0,40,50,0],[0,40,35,30]];
+function model(d,c,b,x){
+ const a0=60,a1=60+d,end=a1+c,b0=a0+b+x,b1=a1+b,ready=Math.max(b0,b1),start=Math.max(ready,end),t=start+20;
+ return {a0,a1,end,b0,b1,ready,start,t,tail:start-ready,gain:start-Math.max(ready,a1+Math.max(0,c-10))};
+}
+function draw(){
+ const vals=inputs.map(i=>+i.value),[d,c,b,x]=vals,{a0,a1,end,b0,b1,ready,start,t,tail,gain}=model(...vals);
+ inputs.forEach(i=>i.previousElementSibling.textContent=i.value+' ms');
+ buttons.forEach((e,j)=>{e.classList.toggle('active',cases[j].every((v,k)=>vals[k]===v));e.setAttribute('aria-pressed',e.classList.contains('active'))});
+ for(const [key,v] of Object.entries({total:t,skew:d,exposed:tail,save:gain}))by(key).textContent=v+' ms';
+ const X=v=>130+775*v/t,txt=(u,y,l,color='#203957',center='start')=>'<text x="'+u+'" y="'+y+'" font-size="14" fill="'+color+'" text-anchor="'+center+'">'+l+'</text>';
+ let s='<title>Step '+t+' ms</title>';
+ for(let v=0;v<t-5;v+=t>185?30:20)s+=txt(X(v),22,v,'#516b81','middle')+'<path stroke="#dbe4ea" d="M'+X(v)+' 30v302"/>';
+ s+=txt(X(t),22,t,'#006e66','middle');
+ const bar=(y,f,to,l,fill)=>{if(to<=f)return;let w=X(to)-X(f);s+='<g><title>'+l+' '+f+'–'+to+' ms</title><rect x="'+X(f)+'" y="'+y+'" width="'+w+'" height="32" rx="4" fill="'+fill+'"/>'+(w>l.length*15+6?txt(X(f)+w/2,y+21,l,'white','middle'):'')+'</g>'};
+ const comp='#3264aa',sync='#00786d',wait='#bb520d';
+ for(const [j,a,z] of [[0,a0,b0],[1,a1,b1]]){
+ let y=42+j*145;s+=txt(4,y+21,'r'+j+'  计算 / 取数')+txt(4,y+63,'A  就绪后')+txt(4,y+105,'B  就绪后');
+ bar(y,0,a-52,'取数','#526b80');bar(y,a-52,a-20,'前向',comp);bar(y,a-20,a,'反向 A','#254979');bar(y,a,z,'反向 B',comp);
+ bar(y+42,a,a1,'等同伴',wait);bar(y+42,a1,end,'归约 A',sync);
+ bar(y+84,z,ready,'等同伴',wait);bar(y+84,ready,start,'等 A','#963f09');bar(y+84,start,start+10,'B',sync);bar(y,start+10,t,'更新','#724898');
+ }
+ by('timeline').innerHTML=s;
+ by('math').innerHTML='<b>桶 A</b>　r0 在 60、r1 在 '+a1+' 就绪，归约从 '+a1+' 到 '+end+'。<br><b>桶 B</b>　r0 在 '+b0+'、r1 在 '+b1+' 就绪，归约从 max('+b0+', '+b1+', '+end+') = '+start+' 到 '+(start+10)+'。<br><b>更新</b>　'+(start+10)+' + 10 = '+t+' ms，相对基线 '+(t>=120?'+':'')+(t-120)+' ms。';
+ by('verdict').textContent=(end>ready?'决定 B 开始的是 A 通信流。':end===ready?'A 完成与 B 输入齐同时发生，单独加快一边没有收益。':'决定 B 开始的是 '+(b0===b1?'两端同时完成 B':b0>b1?'r0 算完 B':'r1 算完 B')+'。')+'r0 从 A 就绪到 A 完成共 '+(end-a0)+' ms，其中 '+d+' ms 发生在 r1 就绪前。若只把 r1 额外取数阻塞清零，按模型整步可省 '+(t-model(0,c,b,x).t)+' ms。';
+}
+buttons.forEach((e,j)=>e.onclick=()=>{inputs.forEach((i,k)=>i.value=cases[j][k]);draw()});inputs.forEach(i=>i.oninput=draw);draw();
+</script>
+<section id="real"><small>06　回到 A3 客户现场</small><h2>为什么真实代码里，到处都有通信？</h2>
+<p>实验里每个副本存完整模型。模型变大以后，参数、梯度、优化器状态可能无法全部放进单个设备的高带宽内存（HBM）。解决办法之一是分片存放，需要时再拼。下面借用 <a href="https://arxiv.org/html/2611.22115v2#S3">Xing4 训练报告 §3</a> 和 <a href="https://arxiv.org/abs/2609.21594">HyperParallel-FSDP 论文</a> 中的超节点分层思路。四个 rank 是缩小的教学布局，客户的真实分组要从运行配置获取。</p>
+<div class="scroll"><svg viewBox="0 0 900 282" role="img" aria-label="超节点A有r0和r1，B有r2和r3，纵向分片组横向副本组">
+<rect x="18" y="5" width="270" height="265" rx="16" fill="#e4f4ef"/><rect x="612" y="5" width="270" height="265" rx="16" fill="#e4f4ef"/>
+<g text-anchor="middle" fill="#163750" font-size="17"><text x="153" y="36">物理超节点 A</text><text x="747" y="36">物理超节点 B</text>
+<path stroke="#168570" stroke-width="3" d="M55 84V219 M845 84V219"/><path stroke="#3867a5" stroke-width="3" d="M240 84H660 M240 219H660"/>
+<path fill="#163750" d="M39 58h228v52H39z M633 58h228v52H633z M39 193h228v52H39z M633 193h228v52H633z"/>
+<g fill="white"><text x="153" y="91">r0　分片 0</text><text x="747" y="91">r2　分片 0</text><text x="153" y="226">r1　分片 1</text><text x="747" y="226">r3　分片 1</text></g>
+<text x="450" y="71">同分片梯度 AllReduce</text><text x="450" y="206">同分片梯度 AllReduce</text><text x="160" y="145">参数 AllGather</text><text x="160" y="171">梯度 ReduceScatter</text><text x="740" y="145">参数 AllGather</text><text x="740" y="171">梯度 ReduceScatter</text><text x="450" y="151" fill="#506779">连线表示通信组关系</text></g></svg></div>
+<h3>同一个桶现在要经过两站</h3>
+<ol><li><b>用前拼参数。</b> 假设这一层参数分为 [W0, W1]，r0 只存 W0，r1 只存 W1。AllGather 把两份拼成完整参数供本层计算。若提前在上一层计算时预取，等到本层才暴露剩余延迟。若计算后释放完整副本，反向前可能要再次收集。</li>
+<li><b>算后分梯度。</b> 假设 r0 算出 [2,8]，r1 算出 [6,4]。ReduceScatter 按位置相加得到 [8,12]，r0 只接收 8，r1 只接收 12。B 域同理，假设 r2 得到 10、r3 得到 16。</li>
+<li><b>跨域合并同一片。</b> r0 和 r2 对 8、10 做 AllReduce，得到 18；r1 和 r3 得到 28。按四份等权样本取均值时分别为 4.5 和 7。各自更新所持分片，下一步再按需拼参数。实际归一化可能提前或分多次完成。</li></ol>
+<pre>预取第 k+1 层参数 ───────────────┐
+计算第 k 层 ────────────────────┴→ 第 k+1 层才能开始
+
+r1 的梯度晚到 → A 域 ReduceScatter 晚完成
+                → r0 分片晚就绪 → r0 与 r2 的 AllReduce 晚完成
+                                  → r2 的更新被推迟</pre>
+<p>r2 记录到的是跨域归约慢。它和 r1 甚至没有参加同一个跨域组。查到 r0 晚到时，要看 r0 等的上一站。若只查 r0 到 r2 的交换机，会错过 r1。</p>
+<h3>回到 Xing4 的实际反向调度</h3>
+<p><a href="https://arxiv.org/html/2611.22115v2#S3">训练报告 §3.1 图 3、4</a> 描述了不同粒度的两种调度。域内按参数执行 AllGather 和 ReduceScatter。跨域则把多份梯度分片放在一起进行融合 AllReduce，减少频繁启动的成本。前面实验用的桶 A、B 更接近这里的融合单元。</p>
+<pre>反向方向        第 k 层                     第 k−1 层
+参数预取        AG(k) ─┐        AG(k−1) ──────┐
+计算流                 反向(k) ─────────────→ 反向(k−1)
+域内梯度                   └→ RS(k)                 └→ RS(k−1)
+跨域归约                       └→ 已备齐的一组分片 AR ───→ 更新前核对结果
+AG = AllGather　RS = ReduceScatter　AR = AllReduce</pre>
+<p>图表示依赖关系，横向长度不代表实测比例。AG(k−1) 可以与反向(k) 重叠，但反向(k−1) 必须等自己的参数。RS(k) 可以与后续反向重叠。跨域 AR 在对应分片齐备时异步发起，反向末尾再等待尚未完成的必要结果。首层预取不足和末尾没有下一层可掩盖，都是重点观察位置。</p>
+<aside><b>这里要修正一个常见的打点假设。</b> 报告的优化路径让 RS 直接写到预分配的连续梯度缓冲区。对同一个融合 AR，先找所有对应 RS 输出的最后完成点，不要凭空加一段打包耗时。若客户代码另有格式变换或复制，再把实际最后写入作为输入就绪边界。</aside>
+<h3>跟着一个 token 走过 MoE 层</h3>
+<p>路由器给 token 选择专家。若启用了跨设备专家并行，先按目的专家整理数据，分发到持有专家的 rank，执行专家计算，再把结果送回并加权合并。反向还要按对应关系传播梯度。实际分发可能采用融合算子，日志里不一定出现两条名为 AllToAll 的记录。</p>
+<pre>输入 → 路由 → 分发 dispatch → 专家计算 → 回传 combine → 后续层
+            记录各目的 token 数   ↑          ↑
+                        热门专家晚完成    其他人可能在等</pre>
+<p>假设两个同类专家在相同硬件上分别收到 2000 和 1000 个 token，计算分别花 20 和 10 ms。两者粗略单位耗时都为 10 微秒每 token。先查路由偏斜，再查是否有设备退化。这个比值只做线索，实际批大小、填充、内核效率和专家数量仍要匹配。注意力层也可能被长序列拖慢。</p>
+<p>公开报告还描述了特定稀疏训练阶段的索引器辅助反向，可在主干前向期间提前执行。因此查看时间线时，不能把第一段反向活动机械地当成整个前向结束。核对模块名、主干与辅助分支、累积边界和实际训练阶段。</p>
+<h3>再遇到这些缩写，先问“在等哪份数据”</h3>
+<div class="scroll"><table><tr><th>策略</th><th>被切开的工作</th><th>可能阻塞的位置</th><th>可比条件</th></tr>
+<tr><td>TP 张量并行</td><td>同一层矩阵分块算</td><td>下一算子等部分结果合并，单层内也可能多次同步</td><td>同层、同角色、同张量形状</td></tr>
+<tr><td>PP 流水线并行</td><td>不同阶段负责不同层，微批穿过各阶段</td><td>等上游激活或下游梯度。流水线填充和排空会自然留空</td><td>同阶段、微批、方向和调度位置</td></tr>
+<tr><td>EP 专家并行</td><td>按路由把 token 发给不同专家</td><td>AllToAll 分发、专家计算、回传。热门专家算得多会让其他人等待</td><td>各专家实际 token、收发量和容量</td></tr>
+<tr><td>CP 上下文并行</td><td>长序列拆成片段</td><td>注意力计算等远端键值块或其他分块结果</td><td>序列长度、块序号、有效掩码</td></tr></table></div>
+<p><b>两个常见的假异常。</b> 梯度累积把多个微批合成一次更新，可能仅最后一个微批发起特定同步。激活重计算用额外计算换内存，反向中会重跑部分前向。不要拿无需同步的微批或未重算的层当基线。训练框架还可能把多步下沉到设备执行，Host 一行日志未必对应设备一步。</p>
+</section>
+<section id="measure"><small>07　自己采到可信证据</small><h2>把一段慢通信拆成七个观察点</h2>
+<p>下表又截取一次操作，用新的示例时钟。所有数值仅用于教学，假设已校准。第一行很早出现，是因为主机可以预先把依赖排入设备队列。</p>
+<table><tr><th>时间</th><th>观察点</th><th>它能回答什么</th></tr>
+<tr><td>80–81</td><td>Host 发起并返回</td><td>提交花 1 ms。设备可能尚未开始。</td></tr>
+<tr><td>100</td><td>本端输入最后写完</td><td>若有打包、重排或格式转换，计入实际写入。多个生产流需覆盖全部必需输入。</td></tr>
+<tr><td>110</td><td>设备通信活动开始</td><td>就绪后又过 10 ms。先查前一个通信、流依赖与排队。</td></tr>
+<tr><td>118</td><td>消费流到达等待点</td><td>独立工作已经完成，接下来需要归约结果。</td></tr>
+<tr><td>125</td><td>最后一个同伴输入就绪</td><td>本端早就绪 25 ms。部分数据传输可能已经发生。</td></tr>
+<tr><td>140</td><td>通信完成，本例唯一依赖同时解除</td><td>设备通信活动持续 30 ms，消费流等了 22 ms。现场应分别记录这两个结束点。</td></tr>
+<tr><td>143</td><td>首个消费者实际开工</td><td>另有 3 ms 间隔，需要查调度或资源，不能自动算到网络里。</td></tr></table>
+<aside>22 ms 中只有 118–125 这 7 ms 与同伴尚未就绪重叠。余下 15 ms 可能有算法步骤、设备排队、传输和通知等。即使同伴提前到达，也可能改变后续执行过程。不能从这些时间戳直接推出纯传输时长或可节省时间。</aside>
+<h3>生产常态先拿什么？</h3>
+<div class="scroll"><table><tr><th>级别</th><th>获取手段</th><th>读数与局限</th></tr>
+<tr><td>已有数据</td><td>训练日志、调度记录、分组导出、已有框架计时</td><td>先确认覆盖所有 rank。记录微批、有效 token、并行角色、Step 起止、取数阻塞、保存与重试事件。只有 rank 0 日志时不能还原其他成员。</td></tr>
+<tr><td>已接 TaskD</td><td><a href="https://www.hiascend.com/document/detail/zh/mindcluster/72rc1/clustersched/dlug/dl_resume_112.html">MindCluster 7.2 RC1 轻量打点</a></td><td>核对 Step、DataLoader、SaveCheckpoint 的边界。该版 MindSpore 的 Step 靠 MindFormers，FP 只列 PyTorch 单算子。通信开关可能降速。TaskD 属于轻量 profiling。</td></tr>
+<tr><td>框架抽样</td><td><a href="https://www.mindspore.cn/docs/en/r2.5.0/api_python/runtime/mindspore.runtime.Event.html">MindSpore Event</a> 或安装版 torch_npu 对应设备事件</td><td>在真实流标记阶段、桶输入和已有等待的两端。缺少语义时需训练框架配合。全组按相同操作抽样，不强制每桶同步。</td></tr>
+<tr><td>已有离线制品</td><td><a href="https://www.hiascend.com/document/detail/en/mindstudio/2610/TITools/msMonitor/docs/en/advanced_features/monitor_feature.md">msMonitor 26.1 Monitor</a></td><td>API 看主机起止，Communication 看设备 Start(us)、End(us)、CommName、Stream ID，必要时查 Kernel。Correlation ID 用于进程内关联，不能跨 rank 当同次操作编号。</td></tr></table></div>
+<h3>给开发同事看的计时约定</h3>
+<pre># 示意，记录在真实生产流，事件由池管理
+begin.record(producer_stream)
+produce_and_finish_writes()
+ready.record(producer_stream)
+# 几步之后，在不阻塞训练的采集逻辑中检查
+if begin.query() and ready.query():
+    local_ms = begin.elapsed_time(ready)</pre>
+<p>MindSpore 计时事件需启用 <code>enable_timing=True</code>。两点之间的流上区间可包含依赖等待。这个数是本地相对耗时，不能直接拿去减另一张卡的时间戳。图编译、算子融合、多流和数据下沉都需核实实际插入位置。若只能包住 Python 调用，请明确标成主机侧。不要为观察而新增 barrier、逐桶 synchronize 或逐步强制读取设备张量。</p>
+<p>跨 rank 关联至少要有作业轮次、全局 rank、组身份与世代、Step、微批、层或桶、操作类型与序号、消息量、时钟域和误差界。核对 <a href="https://www.mindspore.cn/docs/en/stable/api_python/communication/mindspore.communication.get_process_group_ranks.html">组成员</a> 和 <a href="https://www.hiascend.com/doc_center/source/zh/canncommercial/900/API/hcclug/hcclug_000066.html">RankTable</a>。两个时间戳各有 ±2 ms 误差，观察到 3 ms 差值时无法确定先后。每个 rank 各自把 Step 起点归零也会抹掉上一步传来的迟到。</p>
+<aside class="warn"><b>生产不启用重度 Profiling，异常时同样适用。</b> 先用已有日志和允许的应用内打点。若缺少设备边界或依赖，报告写“某组通信区间变长，尚不能区分上游晚到和通信执行异常”。正式上线前对照开启前后的吞吐、Step P50/P99、丢样和落盘量。</aside>
+</section>
+<section id="test"><small>08　值班演练</small><h2>读完一条告警，下一步查什么？</h2>
+<p>先尝试独立回答，再展开对照。你的目标是选择下一项最有区分度的证据。</p>
+<details><summary>日志练习　两个 rank 都打印 step 120、1200 ms，能否证明第 120 步两人一起慢？</summary><p>不能。先核对启动轮次、epoch、恢复偏移、回调边界和分母。两者可能是区间平均，甚至可能各自在不同的单步发生了一次延迟。若能回到同一更新轮次，依次核对微批、路由负载、参数 AG、反向、RS 与融合 AR 的输入和消费时刻，再排查优化器及保存。不能用相同均值证明同一因果。</p></details>
+<details><summary>一　r0 通信 60 ms，r1 通信 40 ms。能否直接隔离 r0？</summary><p>不能。先核对同组同次操作、消息量和计时边界，再对比输入就绪、主机提交与前序依赖。r0 可能提前到达。若 r1 取数慢，检查预取队列是否耗尽、实际读取服务时间及 Host 争用。只有通信总时长时连谁先到都不知道。</p></details>
+<details><summary>二　网络优化把 A 从 40 降到 20，健康 Step 能降到 100 吗？</summary><p>实验中只降到 115。B 在 95 才就绪，A 现在 80 完成。余下 B 归约和更新仍需 20。收益只有 5。若线上观察到更大变化，还要看带宽竞争和其他组是否一起改善。</p></details>
+<details><summary>三　输入同时就绪，跨域归约慢了 30 ms，某交换机 PFC 同时增加。可以定根因吗？</summary><p>先比设备开始时间，排除主机提交晚和前一桶占流。用实际 Device IP 与网卡、双端邻居、切换历史及流级证据核对路径。PFC 是相邻端口按优先级的反馈，可能从下游传播。再看同一方向的出口队列、ECN、CNP、重传和不经过该口的对照组。秒级计数不能独立证明毫秒级因果。</p></details>
+<details><summary>四　所有 rank 的 Step 都从 120 变为 140，且没有明显离群者。能排除单点吗？</summary><p>不能。同步可以把一个 rank 的变慢传播到所有人。向前找到最早发生分歧的取数、计算或通信输入。如果整组都没分歧，查共享存储、共同网络、工作量变化、编译和周期性保存。组内横向对比必须配合健康历史纵向对比。</p></details>
+<h3>带走这份诊断顺序</h3>
+<ol><li><b>确认真的慢。</b> 对齐有效 token、微批、累积、角色和计划内分支，同时看吞吐和 Step 完成间隔。</li><li><b>找第一个异常汇合点。</b> 看哪段延迟实际延后了消费者，沿关键依赖向前查。</li><li><b>找最早偏离基线的输入。</b> 分清前序已经迟到、本地生产增加和设备排队，允许多个候选。</li><li><b>把软件证据落到硬件。</b> 取故障时刻的 rank、进程、物理设备、通信组和实际网络平面，确认端口与方向。</li><li><b>验证影响。</b> 对照正常组或恢复窗口，分开写已观察、推断、证据缺口与下一步。涉及隔离和重建时交由训练平台协调。</li></ol>
+<aside><b>一次合格的值班结论示例</b><br>同工作量下 Step 增加 20 ms。r1 的取数阻塞比基线增加 20 ms，随后 A、B 输入均晚到 20 ms，r0 本地生产正常。按本例依赖模型可解释全部增量。当前定位到 r1 输入供给，尚不能确定是存储、解码还是 CPU 排队，下一步取预取队列与读请求分段记录。</aside>
+</section>
+<footer class="sub">课程边界　案例数据均为教学模拟，公开训练设计与客户当前运行配置需分别核实，未在客户 A3 集群实测。文中链接用于查阅原始资料，正文、插图与实验可离线使用。<br>仓库配套材料　docs/references/a3/昇腾 A3 组网与故障诊断.html　·　deploy/docs/A3-rank-timing.md</footer></main></html>

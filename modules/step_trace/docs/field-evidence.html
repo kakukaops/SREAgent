@@ -1,0 +1,19 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Xing4.1 · 目标作业证据核对</title><link rel="stylesheet" href="style.css">
+<nav><a href="research-status.html#current">当前决策</a><a href="incident-review.html#field">算法边界</a><a href="collection-plan.html">采集方案</a><a href="node-review.html#wait-proof">等待排除依据</a></nav>
+<h1>Xing4.1 目标作业证据核对</h1>
+<p class="lead">2026-12-26　只读检查项目内已有配置、告警库与离线制品。未找到可对应同一真实 Xing4.1 作业的告警、阶段和版本记录。三项生产能力均待核实。现有演示只能验证部分输入形态。</p>
+<h2>现有制品能证明什么</h2>
+<p>以下统计来自本地快照，不同目录的样本没有按作业关联。数量是记录条数，可能包含重复导出，不能当作独立事故数。</p>
+<section style="overflow:auto"><table><tr><th>决策</th><th>本地只读证据</th><th>对定界的影响</th></tr>
+<tr><td>间歇慢步能否自动进入</td><td>以只读模式查看 .sre-demo/n9e.db 的 alert_rule 和 alert_his_event。规则 4 为模拟连续慢步，38 条历史中 19 条为非恢复记录，全部标注 sre_step_id=8。模拟配置 modules/simulation/src/provision_live_diagnosis.py 第 68–82 行限定 synthetic-a3 和固定目标步。</td><td>没有证明第 6、8 步间隔超限时第 8 步会动态投递。算法可处理已送达的超限步，未送达时不能承诺自动触发。</td></tr>
+<tr><td>历史明细更正能否使旧页失效</td><td>这 19 条非恢复记录均无 sre_evidence_revision。modules/step_trace/src 下 investigations.py 读取可选修订号，rolling.py 的 newer 比较版本，同目标同截止时间也可由更高版本触发刷新。新请求会清空旧分页。</td><td>缺版本字段本身不能证明缓存错误。若既有明细会被静默改写，旧页可能过期。须验证历史不可变或更正会推进修订号，未验证前不把跨轮结果作为完整生产结论。</td></tr>
+<tr><td>阶段能否支持物理节点复核</td><td>扫描 .sre-demo 下 NDJSON 的 kind。6,478 条 rank_phase 全为 synthetic，其中 compute 2,160 条、host 和 data 各 2,159 条。均不含 wait_excluded，未发现 rank_phase_detail。modules/step_trace/fixtures/xing/xing1024.json 标记 candidate。</td><td>按 node_scope.py 的 phase_support，这批阶段记录没有一条可作为已排除等待的支持步。即使有同卡降频也只能保留候选。候选拓扑无法替代事故时 UID 绑定。不能据此判断客户的字段是否存在。</td></tr></table></section>
+<h2>为什么现场对接检查通过仍不足以验收</h2>
+<p>源码核对 deploy/check_a3_integration.py 第 311–350 行。check_tool 直接请求指定时间窗，检查身份和可配置状态。check_diagnosis 可检查阶段或通信记录是否存在。两者均未证明告警实际送达、修订时缓存失效或每个阶段排除了等待。<code>candidates</code> 也可能只有进度线索。本轮没有对生产端点执行脚本。</p>
+<h2 id="resume">何时恢复核对</h2>
+<p>优先只读取得同一个脱敏作业的已有记录。沿 cluster_id、namespace、run_id、attempt_id、step_id 和事件时间关联，保留相同实体的一致匿名标识。仅核对有新证据的分支。</p>
+<ol><li><b>先核实阶段。</b> 对照至少五个可比健康步、两个已完成超限步和间隔正常步。核对进度、工作量、阶段定义及等待排除来源、相关同次依赖、可用历史资源样本与有效节点绑定。仅有布尔值且不清楚生成依据时保持未决。</li>
+<li><b>核实投递。</b> 对照真实规则、非恢复事件和接收任务，核实目标步、投递时刻和查询截止时间。正常步不能计入重复支持。没有关联记录时只确认离线分析能力。</li>
+<li><b>核实修订。</b> 查存储不可变约束，或核对已有更正前后版本、任务修订及重新查询记录。若明细可变且无法验证刷新，标记覆盖未决。</li></ol>
+<p>未找到目标作业样本时在此停止。没有启用新采集，没有对生产时延或训练开销作推断。</p></html>

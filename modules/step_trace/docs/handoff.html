@@ -1,0 +1,635 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>慢 Step 处置交接 · SREAgent</title>
+<style>*{box-sizing:border-box} [hidden]{display:none!important}
+:root{color:#173249;background:#eff4f6;font:15px/1.6 system-ui,"Noto Sans CJK SC","Microsoft YaHei",sans-serif;--teal:#026e64;--muted:#526e80;--border:#d6e2e7;--amber:#8a4913}
+body{margin:0}header{background:#102e44;color:white}.wrap{width:min(1160px,94%);margin:auto}
+.bar,.row,.brand,.heading{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.bar,.heading,.split{justify-content:space-between}.bar{min-height:58px}.brand{font-size:18px;font-weight:700}.brand span{padding-left:14px;border-left:1px solid #547284;color:#cee0ea;font-size:14px}header a{color:#bef0e7;text-decoration:none}
+.heading{margin:22px 0 15px}small{font-size:13px;font-weight:650;color:var(--teal);letter-spacing:.06em}
+h1,h2,h3,p{margin:0;overflow-wrap:anywhere}h1{font-size:clamp(25px,3vw,31px)}h2{font-size:19px}h3{font-size:16px;margin:16px 0 8px}
+.badge{display:inline-block;font-size:13px;font-weight:650;padding:4px 11px;border-radius:5px;background:#e2ebf2;color:#375871}
+.panel,details{background:white;border:1px solid var(--border);border-radius:12px;padding:20px 23px;margin-bottom:15px}
+#auth{align-items:end}label{display:block;font-size:14px;font-weight:600}input,select,button{border-radius:7px;font:inherit;padding:9px 12px;border:1px solid #a8bdc9;min-width:0;background:white;color:inherit}
+input,select{display:block;width:100%;margin-top:5px;font-weight:400}button{background:var(--teal);border-color:var(--teal);color:white;font-size:14px;font-weight:650;cursor:pointer}button.light{background:white;color:var(--teal)}button:disabled{cursor:default;opacity:.48}button:hover:enabled{filter:brightness(.92)}:focus-visible{outline:3px solid #37a899;outline-offset:3px}.grow{flex:1;min-width:220px}
+#notice{margin:0 0 14px;color:#405e72}.note,.muted{font-size:13px;color:var(--muted);margin:5px 0 10px}#notice.error{color:#a23819;font-weight:650}
+.metrics{display:grid;grid-template-columns:repeat(4,1fr);margin:14px 0}.metrics div{font-size:13px;color:var(--muted);padding-left:22px;border-left:1px solid var(--border)}.metrics div:first-child{padding-left:0;border:none}
+.metrics strong{font-size:24px;display:block;color:#193449;font-variant-numeric:tabular-nums}.metrics #count{color:var(--teal)}
+.message{border-radius:8px;padding:11px 14px;font-weight:600}.warn{background:#fff1dc;color:var(--amber)}.ok{background:#def5ec;color:#07675e}
+.cols{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(340px,1fr);gap:15px}
+article{border:1px solid var(--border);border-left:4px solid #93aebb;border-radius:9px;padding:15px 16px;margin-top:12px;overflow-wrap:anywhere}
+article.review{border-left-color:#0b907e}article h3{font-size:17px;margin:0}article p{margin-top:5px;font-size:14px}
+dl{display:grid;grid-template-columns:minmax(82px,24%) 1fr;margin:10px 0 0;gap:7px 12px;font-size:14px}
+dt{color:var(--muted)}dd{margin:0;overflow-wrap:anywhere}
+ul{list-style:none;padding:0;margin:8px 0}#checks li{padding:5px 0;border-bottom:1px solid #edf2f5;display:flex;gap:10px;align-items:center;justify-content:space-between;font-size:14px}#checks b{font-size:13px;padding:2px 8px;border-radius:6px;flex-shrink:0}
+#entry label,fieldset{margin-top:11px}#commit{margin:14px 0 5px;width:100%}fieldset{border:1px solid var(--border);border-radius:8px}.ack,#actual label{display:flex;align-items:center;gap:9px;overflow-wrap:anywhere;font-size:14px}
+input[type=checkbox]{width:17px;height:17px;flex:none;accent-color:var(--teal);margin:0}details summary{cursor:pointer;color:var(--teal);font-weight:650}main{padding-bottom:36px}a{color:var(--teal)}
+pre{background:#17354b;color:white;white-space:pre-wrap;overflow-wrap:anywhere;border-radius:8px;padding:16px}code{overflow-wrap:anywhere}
+@media(max-width:840px){.cols{display:block}#auth label{flex-basis:100%}.panel,details{padding:15px}.metrics{grid-template-columns:1fr 1fr;gap:10px}.metrics div:nth-child(3){border:none;padding:0}.metrics strong{font-size:21px}.heading{gap:5px}.brand{gap:6px}.bar a{font-size:13px}}
+@media print{header,#auth,#entry{display:none}.wrap{width:100%}body{background:white}article,pre{break-inside:avoid}.panel{padding:10px}.cols{display:block}*{print-color-adjust:exact}}
+#progress-strip{gap:5px}
+#timeline{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}
+#timeline div{margin-top:14px;background:#edf4f7;border-top:3px solid #7195ad;padding:8px;font-size:13px;overflow-wrap:anywhere}
+#timeline strong{display:block;font-size:16px}
+#timeline div:last-child{border-color:var(--teal)}
+@media(max-width:750px){#timeline{grid-template-columns:repeat(3,1fr)}#timeline div{margin-top:6px}}
+</style>
+
+</head>
+<body data-preview>
+<header><div class="wrap bar"><div class="brand"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 17h6l4-12 5 22 4-10h5" fill="none" stroke="#69e2c8" stroke-width="3" stroke-linejoin="round"/></svg>SREAgent <span>训练运维</span></div><a href="xing.html" id="home">诊断目录 ↗</a></div></header>
+<main class="wrap">
+<div class="heading"><div><small>P0.3 – P0.4　/　离线交互样例</small><h1>慢 Step 处置交接</h1></div><span class="badge">仅记录交接，不执行驱逐</span></div>
+
+<section class="panel row"><label class="grow">选择回放情景
+<select id="case"><option value="ready">01　双机计算退化 · 具备人工交接条件</option>
+<option value="capacity">02　两台候选仅一台备机 · 暂缓交接</option>
+<option value="moved">03　运行尝试已变更 · 旧审批失效</option>
+<option value="receipt">04　实际只执行一台 · 记录部分失败</option>
+<option value="replay">05　已追平旧进度 · 重算不计入稳定窗口</option>
+<option value="single">06　仅一步好转 · 继续观察</option>
+<option value="throughput">07　步耗时正常 · 有效吞吐下降</option>
+<option value="stable">08　新增五步连续达标 · 核验恢复用时</option>
+<option value="relapse">09　达标后再次退化 · 复发</option>
+<option value="gap">10　其他四组缺证 · 保留两台复核节点，暂停交接</option></select></label>
+<a href="#guide">交接接入 ↓</a><a href="#recovery-guide">恢复验收 ↓</a></section>
+<p id="notice">本页采用合成样本，时钟固定在各帧的采样时刻。可切换情景核对节点、检查项和台账。页面不联网，不接受提交。</p>
+<div id="board" hidden>
+<section class="panel summary">
+<div class="row split"><h2 id="job"></h2><b class="badge" id="valid"></b></div>
+<p id="context" class="muted"></p>
+<div class="metrics"><div>目标更新<strong id="step"></strong></div><div>超额耗时<strong id="extra"></strong></div><div>当前复核节点<strong id="count"></strong></div><div>可能等待的 Rank<strong id="wait"></strong></div></div>
+<div id="decision" class="message"></div>
+</section>
+<section id="recovery" class="panel" hidden>
+<div class="row split"><h2>训练恢复核验</h2><b id="recovery-status" class="badge"></b></div>
+<p id="recovery-reason" class="muted"></p>
+<div id="progress-strip" class="row" aria-label="最近新增更新"></div>
+<dl id="recovery-info"></dl>
+<div id="timeline"></div>
+</section>
+<div class="cols">
+<div>
+<section class="panel"><div class="row split"><h2>节点与证据</h2><span id="scope" class="badge"></span></div>
+<p class="muted" id="changes"></p>
+<div id="nodes"></div>
+<h3>影响与未决范围</h3><dl id="impact"></dl>
+</section>
+<section class="panel"><h2>操作台账</h2><div id="history"></div></section>
+</div>
+<div>
+<section class="panel"><div class="row split"><h2>交接前核验</h2><b id="score"></b></div>
+<p class="muted" id="age"></p>
+<ul id="checks"></ul>
+<dl id="proof"></dl>
+</section>
+<section class="panel" id="entry">
+<h2 id="entry-title">人工确认</h2>
+<p class="muted" id="action-note">确认将完整清单转交现有调度流程。提交时会重新核对最新证据。</p>
+<label>经办人工号<input id="operator" maxlength="128" autocomplete="off"></label>
+<label>外部操作单号<input id="op" maxlength="128" placeholder="例如 OP-123" autocomplete="off"></label>
+<div id="receipt-fields" hidden>
+<label>外部执行结果<select id="outcome"><option value="">请选择</option><option value="executed">全部执行</option><option value="failed">失败或部分执行</option><option value="cancelled">已取消</option></select></label>
+<label>执行回执编号<input id="ref" maxlength="128"></label>
+<fieldset><legend>实际执行节点</legend><div id="actual"></div></fieldset>
+</div>
+<label class="ack"><input type="checkbox" id="ack"><span id="ack-text">已核对本次调查、节点和审批材料</span></label>
+<button id="commit" disabled>确认交接并记录</button>
+<p class="note">交接后由 SRE 在原调度系统操作。登记回执不代表训练已恢复。</p>
+</section>
+</div>
+</div>
+<details><summary>查看核验标识</summary><dl id="ids"></dl></details>
+</div>
+<section id="guide" class="panel">
+<small>P0.3　/　现场接入与验收</small>
+<h2>从调查清单到调度回执</h2>
+<p>切换到场景 10，核对覆盖缺口对交接的影响。两台节点的本地证据仍可复核。另有四组未完成两步比较，整体范围为 partial，调查仍在等待复查，交接暂停。界面最多列出八个缺证组及各组可比人数，其余显示组数。可对照<a href="ablation.html#scale">两种规模的同故障回放</a>。</p>
+<p>先在上方切换前四个场景，观察节点证据、未通过的条件和交接历史。第三个场景中，事故时清单仍在有效期内，但调度快照已指向新的运行尝试，因此不能确认旧交接。第四个场景中，原单计划替换两台，实际只处理了一台，值班人员需要重新核实剩余影响。</p>
+<figure style="margin:16px 0;overflow:auto"><svg viewBox="0 0 1020 168" style="min-width:750px;width:100%;display:block" role="img" aria-label="从有效调查、平台核验、人工确认到外部操作和回执，核验失败则停在交接前">
+<defs><marker id="arr" markerWidth="7" markerHeight="7" refX="8" refY="5" orient="auto" viewBox="0 0 10 10"><path d="M0 0L10 5L0 10Z" fill="#547a90"/></marker></defs>
+<g fill="#e3edf4"><rect x="2" y="6" width="168" height="68" rx="9"/><rect x="211" y="6" width="168" height="68" rx="9"/><rect x="634" y="6" width="168" height="68" rx="9"/></g>
+<g fill="#d9f3ea"><rect x="422" y="6" width="168" height="68" rx="9"/><rect x="844" y="6" width="170" height="68" rx="9"/></g>
+<rect x="118" y="111" width="354" height="46" rx="8" fill="#ffebce"/>
+<g stroke="#547a90" stroke-width="2" marker-end="url(#arr)"><path d="M171 40H206"/><path d="M380 40H417"/><path d="M591 40H629"/><path d="M803 40H839"/><path d="M295 75V107"/></g>
+<g text-anchor="middle" font-size="16" fill="#15354b">
+<text x="86" y="33">当前调查版本</text><text x="86" y="56">多节点清单</text>
+<text x="295" y="33">平台只读快照</text><text x="295" y="56">逐项核验</text>
+<text x="506" y="33">人工确认</text><text x="506" y="56">写入交接台账</text>
+<text x="718" y="33">SRE 外部操作</text><text x="718" y="56">原调度系统执行</text>
+<text x="929" y="33">登记真实回执</text><text x="929" y="56">另行验证恢复</text>
+<text x="295" y="140">缺证、过期、范围不一致 → 暂缓交接</text></g></svg></figure>
+<h3>值班步骤</h3>
+<ol>
+<li>在已启用的管理后台打开“慢 Step 处置交接”，点击加载调查，读取本命名空间最近 20 条观测告警。也支持 <code>/handoff.html?task_id=调查ID</code>。本机回放演示模式不开放交接接口。</li>
+<li>核对作业、运行尝试、目标 Step、版本、证据和影响范围。只有当前版本已完成、整体范围为 review、节点集合完整一致，且平台各项条件通过时才可确认。可能等待的 Rank 和共享域不能单独作为换机理由。</li>
+<li>输入经办人工号和外部操作单号，勾选核对声明并确认。服务器重新读取最新调查和快照。若提示版本变化，请重新核对。提交成功只写台账，不会调用调度、审批或通知服务。工号由操作者填写，本地记录无法独立证明个人身份。</li>
+<li>由 SRE 在调度系统中再次核实最新绑定和容量后操作。返回原单，选择全部执行、失败或部分执行、已取消，填写回执编号并勾选实际节点。全部执行要求完整集合，取消要求空集合，部分失败按实际范围记录。旧调查过期仍可补录既有原单的回执。</li>
+</ol>
+<aside class="message warn">每个调查最多确认一次，并可登记一次终态回执。重复请求按操作单号和内容去重，不覆盖冲突记录。执行结果为人工登记，尚未与调度系统自动对账。登记全部执行后，按<a href="#recovery-guide">恢复核验流程</a>核对新运行和有效训练进度。</aside>
+<h3>平台需要发布的快照</h3>
+<p>当前仓库没有客户调度、检查点及审批系统的实时接口。由现场可信适配器按作业发布 JSON，采用同目录临时文件写完后原子替换。快照目录只允许可信发布方写入。管理页面不接受浏览器提交的门禁值。缺文件、标识不一致、快照超时或未审批时保留调查线索并阻止交接。</p>
+<p>使用 <code>deploy/compose.yaml</code> 叠加 <code>deploy/admin.compose.yaml</code>。宿主机路径为 <code>deploy/input/handoff/&lt;cluster_id&gt;/&lt;namespace&gt;/&lt;run_id&gt;.json</code>，以实际部署的 Compose 所在目录为准。容器只读目录 <code>/handoff-input</code>。台账单独持久化在 <code>handoff-data</code> 卷内。单独更新工具与管理服务的同版镜像及配置，旧调查缺少 Pod UID 时需等待新证据。</p>
+<details><summary>展开完整的双机快照样例（模拟客户接口，禁止作为真实审批）</summary>
+<pre id="snapshot">{
+  &quot;task_id&quot;: &quot;8399788fccf829ddb0bde67bfa0af8f0&quot;,
+  &quot;identity&quot;: {
+    &quot;cluster_id&quot;: &quot;a3-east&quot;,
+    &quot;namespace&quot;: &quot;training&quot;,
+    &quot;run_id&quot;: &quot;xing41&quot;,
+    &quot;attempt_id&quot;: &quot;try-01&quot;,
+    &quot;step_id&quot;: &quot;8&quot;
+  },
+  &quot;revision&quot;: 1,
+  &quot;check_attempt&quot;: 1,
+  &quot;source&quot;: &quot;customer_observed&quot;,
+  &quot;observed_at&quot;: &quot;2026-01-01T00:00:16+00:00&quot;,
+  &quot;impact_verified&quot;: true,
+  &quot;checkpoint_id&quot;: &quot;ckpt-006&quot;,
+  &quot;checkpoint_valid&quot;: true,
+  &quot;spare_capacity&quot;: true,
+  &quot;spare_node_uids&quot;: [
+    &quot;uid-n-51&quot;,
+    &quot;uid-n-52&quot;
+  ],
+  &quot;compatible_placement&quot;: true,
+  &quot;target_node_uids&quot;: [
+    &quot;uid-n-17&quot;,
+    &quot;uid-n-32&quot;
+  ],
+  &quot;operator_approved&quot;: true,
+  &quot;approval_ref&quot;: &quot;CHG-008&quot;,
+  &quot;rollback_ref&quot;: &quot;RB-006&quot;,
+  &quot;placements&quot;: {
+    &quot;1&quot;: {
+      &quot;node_uid&quot;: &quot;uid-n-17&quot;,
+      &quot;node&quot;: &quot;n-17&quot;,
+      &quot;physical_npu&quot;: &quot;n-17-1&quot;,
+      &quot;pod_uid&quot;: &quot;pod-n-17&quot;
+    },
+    &quot;2&quot;: {
+      &quot;node_uid&quot;: &quot;uid-n-32&quot;,
+      &quot;node&quot;: &quot;n-32&quot;,
+      &quot;physical_npu&quot;: &quot;n-32-2&quot;,
+      &quot;pod_uid&quot;: &quot;pod-n-32&quot;
+    }
+  }
+}</pre>
+</details>
+<ul>
+<li>identity 必须对应当前运行尝试和目标步。task_id、revision、check_attempt 取当前调查结果。observed_at 是带时区的快照生成时间，不能早于本轮查询完成或晚于服务器当前时间。服务时钟应对齐。</li>
+<li>target_node_uids 为完整候选集合，placements 按候选 Rank 的十进制字符串给出当前节点名、节点 UID、Pod UID 与物理卡。沿用已有平台绑定，禁止从卡数推断。</li>
+<li>impact_verified 由训练团队核实可比负载、阻塞传播、对全局更新和其他作业的影响。checkpoint_valid、checkpoint_id、rollback_ref 分别来自检查点校验与回退预案。spare_capacity、spare_node_uids 和 compatible_placement 由调度系统针对整个候选集合确认，按每台一台独立替代机核验。operator_approved 和 approval_ref 由已有审批流程提供。引用填编号，不能填凭据。</li>
+<li>快照默认最多有效 30 秒，可用 <code>SRE_ADMIN_HANDOFF_MAX_AGE_SECONDS</code> 调整为 1 至 3600 秒。调查自身到期会更早终止确认。默认时长仅供试点，尚未实测现场 SLA。</li>
+</ul>
+<h3>负载与验收</h3>
+<p>每个可见页面每 5 秒读取所选调查、最近快照和台账，提交时再核验。快照单文件上限 200 KiB。建议仅在待交接期间以及平台状态变化时发布，过期重新核实。交接记录按命名空间和调查隔离。按并发值班人数检查数据库锁等待、读量、接口延迟与台账磁盘增长，制定台账保留与备份策略。后端不可用时暂停确认，训练端无新增采样、同步和写盘。</p>
+<pre>python3 -m unittest -v modules.admin.tests.test_handoff
+python3 -m modules.step_trace.lab.handoff_report</pre>
+<p><a href="node-scope.html">节点定界条件</a>　<a href="../../../archive/step_trace/versions/rolling.html">版本与时限</a>　<a href="../../../archive/step_trace/versions/plan.html">开发计划</a>　<a href="xing-collection.html">采集手册</a></p>
+</section>
+<section class="panel" id="recovery-guide">
+<small>P0.4　/　训练恢复核验</small>
+<h2>换机完成后，何时可以认定训练恢复</h2>
+<p>切换页面顶部的场景 05 至 09。两台目标节点已退出本作业，训练从检查点 #6 重新开始。旧运行最后成功提交的是 #8。只有超过 #8 的有效更新才能贡献新增进度。示例中，首次成功更新距首慢步 72.1 秒，稳定恢复用时 72.7 秒。数据均为合成，现场 SLA 目标尚未设置。</p>
+<figure style="overflow:auto;margin:16px 0">
+<svg viewBox="0 0 1020 235" style="display:block;min-width:800px;width:100%" role="img" aria-label="第七、八步重算，第九至十三步连续达标，若第十四步再次退化则改报复发">
+<g font-size="16" fill="#183951">
+<text x="8" y="45">旧运行</text><text x="8" y="132">新运行</text>
+<rect x="114" y="14" width="278" height="48" rx="7" fill="#dce9f2"/>
+<text x="133" y="45">#6 检查点</text><text x="280" y="45">#8 旧进度</text>
+<path d="M160 63V126H211" fill="none" stroke="#547a90" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="213" y="100" width="179" height="48" rx="7" fill="#ffe5bb"/>
+<rect x="410" y="100" width="480" height="48" rx="7" fill="#c9f0e4"/>
+<rect x="908" y="100" width="94" height="48" rx="7" fill="#ffdbcf"/>
+<path d="M401 8V190M899 63V190" stroke="#698195" stroke-dasharray="4 4"/>
+<g text-anchor="middle"><text x="257" y="131">#7</text><text x="347" y="131">#8</text>
+<text x="458" y="131">#9 ✓</text><text x="554" y="131">#10 ✓</text><text x="650" y="131">#11 ✓</text>
+<text x="746" y="131">#12 ✓</text><text x="842" y="131">#13 ✓</text><text x="955" y="131">#14 ×</text>
+<text x="303" y="178">重算 2 步</text><text x="650" y="178">新增 5 步，耗时和有效吞吐同时达标</text><text x="955" y="178">复发</text></g>
+<text x="422" y="44" fill="#006d62">超过旧进度后开始计数</text><text x="710" y="85" fill="#006d62">首次达到连续窗口 ↓</text>
+<text x="8" y="220" fill="#526e80">若 #13 耗时仍为 100 ms，但有效 tokens 仅 70，吞吐为 700 tokens/s，连续计数归零。</text>
+</g></svg>
+</figure>
+<h3>值班核对顺序</h3>
+<ol>
+<li>核对原操作单和完整回执。失败、部分执行或取消时先复核实际影响。即使原告警已解除，仍从原交接记录读取运行身份、检查点、候选 UID 和健康基线。</li>
+<li>在同一集群、命名空间和作业内，确认新运行尝试与旧尝试不同，确已加载核验的检查点。用新运行完整节点清单排查残留目标。这里只能证明目标退出该作业，无法由此断言机器已隔离或硬件已修复。</li>
+<li>核对回退量、重算量和新增成功更新。跳号、混入预热或评估、未成功提交、负载变化、首慢步不符、时间倒置或证据缺失均暂停核验。等待记录补齐，禁止从等待时间推断故障机器。</li>
+<li>新进度每步检查耗时和有效吞吐。达标前退化会清零计数，已达标后再次退化或新运行再告警均报复发。按新运行重新调查，避免复用原单。无自动关单、回滚或驱逐。</li>
+</ol>
+<h3>怎样采集与发布</h3>
+<p>由可信平台在管理后台挂载目录内按调查原子替换 <code>deploy/input/handoff/&lt;cluster_id&gt;/&lt;namespace&gt;/&lt;run_id&gt;/&lt;task_id&gt;.recovery.json</code>。容器根目录为 <code>/handoff-input</code>。管理后台只读，浏览器不能提交恢复状态。所有日期时间必须带时区，使用对齐的时钟。只填引用编号，不填凭据。</p>
+<dl>
+<dt>原运行健康基线</dt><dd>复用已有 ES 全局成功更新事件与同时间 Prometheus 耗时。在 kind 为 step 的健康事件中取整数 valid_tokens，口径为全局实际参与训练的有效 token 数，排除填充。每个健康更新一个值，至少 5 个同配置、同 tokens 预算的健康训练步。健康吞吐为有效数之和除以耗时总秒数。任一缺失均不以预算代填。旧交接若缺基线，需要人工核验。</dd>
+<dt>调度与检查点</dt><dd>从外部操作、检查点加载记录及当前调度清单关联 task_id、operation_id、receipt_ref、old_identity、new_attempt_id、checkpoint_id 和实际处置开始时间。每次快照列出新运行全部去重节点 UID，expected_node_count 取调度期望规模，placement_complete 表示已独立核验覆盖。关联不确定时停止发布。</dd>
+<dt>进度与回退</dt><dd>从框架已有全局优化器成功提交日志取 checkpoint_step、旧运行结束前最高提交号 previous_high_water 和新运行最新提交号 through_step。要求编号跨重启连续。回退步数为旧最高号减检查点号。重算数 replayed_updates 为新旧最高号较小值减检查点号。用 contiguous_from_checkpoint 声明确认无缺口、重复或跳步。首慢步号 first_slow_step 为旧事故完整记录中的十进制字符串，不能用告警到达时刻代替。</dd>
+<dt>新运行更新</dt><dd>progress_start_at 为首个更新开始时间，first_success_at 为首次成功时间。有重算时提供 last_replay_at。updates 仅含超过旧进度的全部成功训练更新，按号严格递增。每步一条，最多 256 条，不截尾。有效耗时取日志耗时与相邻完成间隔较大者，首步无重算时从更新开始计时。有效吞吐为该步 valid_tokens 除以有效耗时秒数。same_workload_verified 还需由训练团队核对工作量、并行配置与有效计数口径。</dd>
+<dt>复发与有效期</dt><dd>从新运行告警历史核实 refired，出现过复发即保留 true。observed_at 为本次平台快照时间。快照及最后成功更新都需在有效期内。平台应防止旧快照覆盖新证据。后台按当前文件复算，台账仅持久化原交接与回执。长期追踪需平台保留历史，窗口超限或过期后无法继续给出稳定结论。</dd>
+</dl>
+<details><summary>展开场景 08 的完整恢复快照（合成）</summary><pre>{
+  &quot;source&quot;: &quot;customer_observed&quot;,
+  &quot;task_id&quot;: &quot;8399788fccf829ddb0bde67bfa0af8f0&quot;,
+  &quot;operation_id&quot;: &quot;OP-123&quot;,
+  &quot;receipt_ref&quot;: &quot;scheduler-321&quot;,
+  &quot;old_identity&quot;: {
+    &quot;cluster_id&quot;: &quot;a3-east&quot;,
+    &quot;namespace&quot;: &quot;training&quot;,
+    &quot;run_id&quot;: &quot;xing41&quot;,
+    &quot;attempt_id&quot;: &quot;try-01&quot;,
+    &quot;step_id&quot;: &quot;8&quot;
+  },
+  &quot;new_attempt_id&quot;: &quot;try-02&quot;,
+  &quot;execution_started_at&quot;: &quot;2026-01-01T00:00:18+00:00&quot;,
+  &quot;observed_at&quot;: &quot;2026-01-01T00:01:27+00:00&quot;,
+  &quot;checkpoint_id&quot;: &quot;ckpt-006&quot;,
+  &quot;checkpoint_step&quot;: 6,
+  &quot;previous_high_water&quot;: 8,
+  &quot;first_slow_step&quot;: &quot;6&quot;,
+  &quot;active_node_uids&quot;: [
+    &quot;uid-n-06&quot;,
+    &quot;uid-n-51&quot;,
+    &quot;uid-n-52&quot;
+  ],
+  &quot;placement_complete&quot;: true,
+  &quot;expected_node_count&quot;: 3,
+  &quot;same_workload_verified&quot;: true,
+  &quot;refired&quot;: false,
+  &quot;contiguous_from_checkpoint&quot;: true,
+  &quot;progress_start_at&quot;: &quot;2026-01-01T00:01:26+00:00&quot;,
+  &quot;first_success_at&quot;: &quot;2026-01-01T00:01:26.100000+00:00&quot;,
+  &quot;replayed_updates&quot;: 2,
+  &quot;last_replay_at&quot;: &quot;2026-01-01T00:01:26.200000+00:00&quot;,
+  &quot;through_step&quot;: 13,
+  &quot;updates&quot;: [
+    {
+      &quot;step&quot;: 9,
+      &quot;completed_at&quot;: &quot;2026-01-01T00:01:26.300000+00:00&quot;,
+      &quot;duration_ms&quot;: 100,
+      &quot;valid_tokens&quot;: 98,
+      &quot;config&quot;: &quot;v1&quot;,
+      &quot;tokens&quot;: 100,
+      &quot;stage&quot;: &quot;train&quot;,
+      &quot;success&quot;: true
+    },
+    {
+      &quot;step&quot;: 10,
+      &quot;completed_at&quot;: &quot;2026-01-01T00:01:26.400000+00:00&quot;,
+      &quot;duration_ms&quot;: 100,
+      &quot;valid_tokens&quot;: 98,
+      &quot;config&quot;: &quot;v1&quot;,
+      &quot;tokens&quot;: 100,
+      &quot;stage&quot;: &quot;train&quot;,
+      &quot;success&quot;: true
+    },
+    {
+      &quot;step&quot;: 11,
+      &quot;completed_at&quot;: &quot;2026-01-01T00:01:26.500000+00:00&quot;,
+      &quot;duration_ms&quot;: 100,
+      &quot;valid_tokens&quot;: 98,
+      &quot;config&quot;: &quot;v1&quot;,
+      &quot;tokens&quot;: 100,
+      &quot;stage&quot;: &quot;train&quot;,
+      &quot;success&quot;: true
+    },
+    {
+      &quot;step&quot;: 12,
+      &quot;completed_at&quot;: &quot;2026-01-01T00:01:26.600000+00:00&quot;,
+      &quot;duration_ms&quot;: 100,
+      &quot;valid_tokens&quot;: 98,
+      &quot;config&quot;: &quot;v1&quot;,
+      &quot;tokens&quot;: 100,
+      &quot;stage&quot;: &quot;train&quot;,
+      &quot;success&quot;: true
+    },
+    {
+      &quot;step&quot;: 13,
+      &quot;completed_at&quot;: &quot;2026-01-01T00:01:26.700000+00:00&quot;,
+      &quot;duration_ms&quot;: 100,
+      &quot;valid_tokens&quot;: 98,
+      &quot;config&quot;: &quot;v1&quot;,
+      &quot;tokens&quot;: 100,
+      &quot;stage&quot;: &quot;train&quot;,
+      &quot;success&quot;: true
+    }
+  ]
+}</pre></details>
+<h3>时间线与试点参数</h3>
+<p>t0 取首个连续慢步完成时间，t1 取告警入队时间，t2 取人工确认交接时间，t3 取调度开始处置时间，t4 取新运行首次成功更新时间，t5 取首次达到连续窗口的时间。按 t5−t0 核算本次稳定恢复时长。告警入队后的调查预算另算。回执补录时间仅用于核对处置先后。</p>
+<pre>SRE_ADMIN_RECOVERY_STEPS=5
+SRE_ADMIN_RECOVERY_STEP_RATIO=1.10
+SRE_ADMIN_RECOVERY_THROUGHPUT_RATIO=0.90
+SRE_ADMIN_RECOVERY_MAX_AGE_SECONDS=60
+SRE_ADMIN_RECOVERY_SLA_SECONDS=0</pre>
+<p>依次为连续步数（2–256）、单步耗时上限相对健康中位数的倍数（1–2）、最低有效吞吐比例（大于 0 且不超过 1）、有效期秒数（1–3600）及总 SLA 秒数（0 表示未设置）。在部署环境中调整并重新加载管理服务。上述默认值仅供回放和试点。全量验收还需把未决、超时、复发事故单列，不能只统计已恢复样本。</p>
+<h3>开销和验收边界</h3>
+<p>复用既有日志与调度数据。建议只在核验期间由平台每 5 秒合并发布一次，每单一个文件，单文件不超过 200 KiB，每个可见页面每 5 秒刷新。卡数增加时按作业节点数增长，无逐 Rank 新指标。新增采集开销未知时关闭。禁止为补证引入重度 Profiling、设备同步、额外通信、训练线程写盘或逐步张量回读。</p>
+<p>现场先以历史记录影子回放，核对漏报、误报、重算及复发，再对照相同负载下启停适配器的有效吞吐、Step P95/P99、日志延迟、CPU、内存、输出量和查询耗时。缺少有效计数、时钟或完整成员时保留证据缺口。当前没有客户适配器实测、生产开销或 1024 / 8192 卡 SLA 达标结论。</p>
+<pre>python3 -m unittest -v modules.admin.tests.test_recovery
+python3 -m modules.step_trace.lab.handoff_report</pre>
+<p><a href="#case">回到情景选择 ↑</a>　<a href="sla-review.html#budget">时间预算</a>　<a href="xing-collection.html">采集手册</a></p>
+</section>
+
+</main>
+<script type="application/json" id="examples">{"ready":{"task_id":"8399788fccf829ddb0bde67bfa0af8f0","revision":1,"check_attempt":1,"identity":{"cluster_id":"a3-east","namespace":"training","run_id":"xing41","attempt_id":"try-01","step_id":"8"},"checked_at":1767225616,"version":"cdf6f391191aa428a6c4cc49327e6fec7198b29246ac96ea38f7dff02045103f","rolling":{"validity":"current","deadline_at":1767225676.0,"checks":1,"next_check_at":null,"stop_reason":null,"eviction_authorized":false,"last_observation":{"revision":1,"attempt":1,"step_id":"8","event_time":"2026-01-01T00:00:16+00:00","checked_at":1767225616,"status":"review","incident_review_node_uids":["uid-n-17","uid-n-32"],"incident_truncated":false,"review_node_uids":["uid-n-17","uid-n-32"],"review_count":2,"truncated":false,"added":["uid-n-17","uid-n-32"],"removed":[]},"incident_review_node_uids":["uid-n-17","uid-n-32"],"current_review_node_uids":["uid-n-17","uid-n-32"]},"source":"customer_observed","state":"anomalous","scope_status":"review","nodes":[{"node_uid":"uid-n-17","node":"n-17","ranks":[1],"support":[{"rank":1,"phase":"compute","supporting_steps":[6,7,8],"metric":"npu_clock_hertz","wait_excluded":true,"extra_ms":30,"healthy_median":1500000000,"incident_value":900000000}],"status":"review","reasons":[],"members":[{"rank":1,"node_uid":"uid-n-17","node":"n-17","pod_uid":"pod-n-17","physical_npu":"n-17-1","evidence":"late_arrival","confidence":"corroborated"}]},{"node_uid":"uid-n-32","node":"n-32","ranks":[2],"support":[{"rank":2,"phase":"compute","supporting_steps":[6,7,8],"metric":"npu_clock_hertz","wait_excluded":true,"extra_ms":30,"healthy_median":1500000000,"incident_value":900000000}],"status":"review","reasons":[],"members":[{"rank":2,"node_uid":"uid-n-32","node":"n-32","pod_uid":"pod-n-32","physical_npu":"n-32-2","evidence":"phase_regression","confidence":"corroborated"}]}],"baseline":{"status":"confirmed","healthy_samples":5,"expected_ms":100,"extra_ms":40,"residual":0.4,"diagnostic_steps":[6,7,8],"pattern":"sustained","first_slow_step":"6"},"coverage":{"screen_status":"not_run","screen_omitted":0,"resource_omitted":0,"telemetry_gaps":[]},"waiting_ranks":[0],"unresolved_ranks":[],"shared_groups":[],"common_shifts":[],"recovery_baseline":{"config":"v1","tokens":100,"expected_ms":100,"first_slow_step":"6","first_slow_at":"2026-01-01T00:00:14+00:00","healthy_samples":5,"valid_tokens_per_s":1000.0,"alert_at":1767225616.0},"recovery":{"required_steps":5,"sla_target_s":null,"status":"pending","reason":"待登记交接和完整执行回执。","stable_verified":false},"checks":{"current":true,"production":true,"complete":true,"snapshot":true,"fresh":true,"identity":true,"version":true,"bindings":true,"impact":true,"checkpoint":true,"capacity":true,"placement":true,"approval":true,"rollback":true},"proof":{"observed_at":"2026-01-01T00:00:16+00:00","checkpoint_id":"ckpt-006","approval_ref":"CHG-008","rollback_ref":"RB-006","spare_node_uids":["uid-n-51","uid-n-52"]},"history":[],"server_time":1767225616,"valid_until":1767225646.0,"can_confirm":true,"eviction_authorized":false},"capacity":{"task_id":"8399788fccf829ddb0bde67bfa0af8f0","revision":1,"check_attempt":1,"identity":{"cluster_id":"a3-east","namespace":"training","run_id":"xing41","attempt_id":"try-01","step_id":"8"},"checked_at":1767225616,"version":"d4cd9fc02fba43cef48584d6f5f3a886988beb0b2fa38c48cb5ad11c3a874b0c","rolling":{"validity":"current","deadline_at":1767225676.0,"checks":1,"next_check_at":null,"stop_reason":null,"eviction_authorized":false,"last_observation":{"revision":1,"attempt":1,"step_id":"8","event_time":"2026-01-01T00:00:16+00:00","checked_at":1767225616,"status":"review","incident_review_node_uids":["uid-n-17","uid-n-32"],"incident_truncated":false,"review_node_uids":["uid-n-17","uid-n-32"],"review_count":2,"truncated":false,"added":["uid-n-17","uid-n-32"],"removed":[]},"incident_review_node_uids":["uid-n-17","uid-n-32"],"current_review_node_uids":["uid-n-17","uid-n-32"]},"source":"customer_observed","state":"anomalous","scope_status":"review","nodes":[{"node_uid":"uid-n-17","node":"n-17","ranks":[1],"support":[{"rank":1,"phase":"compute","supporting_steps":[6,7,8],"metric":"npu_clock_hertz","wait_excluded":true,"extra_ms":30,"healthy_median":1500000000,"incident_value":900000000}],"status":"review","reasons":[],"members":[{"rank":1,"node_uid":"uid-n-17","node":"n-17","pod_uid":"pod-n-17","physical_npu":"n-17-1","evidence":"late_arrival","confidence":"corroborated"}]},{"node_uid":"uid-n-32","node":"n-32","ranks":[2],"support":[{"rank":2,"phase":"compute","supporting_steps":[6,7,8],"metric":"npu_clock_hertz","wait_excluded":true,"extra_ms":30,"healthy_median":1500000000,"incident_value":900000000}],"status":"review","reasons":[],"members":[{"rank":2,"node_uid":"uid-n-32","node":"n-32","pod_uid":"pod-n-32","physical_npu":"n-32-2","evidence":"phase_regression","confidence":"corroborated"}]}],"baseline":{"status":"confirmed","healthy_samples":5,"expected_ms":100,"extra_ms":40,"residual":0.4,"diagnostic_steps":[6,7,8],"pattern":"sustained","first_slow_step":"6"},"coverage":{"screen_status":"not_run","screen_omitted":0,"resource_omitted":0,"telemetry_gaps":[]},"waiting_ranks":[0],"unresolved_ranks":[],"shared_groups":[],"common_shifts":[],"recovery_baseline":{"config":"v1","tokens":100,"expected_ms":100,"first_slow_step":"6","first_slow_at":"2026-01-01T00:00:14+00:00","healthy_samples":5,"valid_tokens_per_s":1000.0,"alert_at":1767225616.0},"recovery":{"required_steps":5,"sla_target_s":null,"status":"pending","reason":"待登记交接和完整执行回执。","stable_verified":false},"checks":{"current":true,"production":true,"complete":true,"snapshot":true,"fresh":true,"identity":true,"version":true,"bindings":true,"impact":true,"checkpoint":true,"capacity":false,"placement":true,"approval":true,"rollback":true},"proof":{"observed_at":"2026-01-01T00:00:16+00:00","checkpoint_id":"ckpt-006","approval_ref":"CHG-008","rollback_ref":"RB-006","spare_node_uids":["uid-n-51"]},"history":[],"server_time":1767225616,"valid_until":1767225646.0,"can_confirm":false,"eviction_authorized":false},"moved":{"task_id":"8399788fccf829ddb0bde67bfa0af8f0","revision":1,"check_attempt":1,"identity":{"cluster_id":"a3-east","namespace":"training","run_id":"xing41","attempt_id":"try-01","step_id":"8"},"checked_at":1767225616,"version":"2b1fd406843e3af2c2473ee0f79da2d8dc8d86f3117bb082e692a7b815770205","rolling":{"validity":"current","deadline_at":1767225676.0,"checks":1,"next_check_at":null,"stop_reason":null,"eviction_authorized":false,"last_observation":{"revision":1,"attempt":1,"step_id":"8","event_time":"2026-01-01T00:00:16+00:00","checked_at":1767225616,"status":"review","incident_review_node_uids":["uid-n-17","uid-n-32"],"incident_truncated":false,"review_node_uids":["uid-n-17","uid-n-32"],"review_count":2,"truncated":false,"added":["uid-n-17","uid-n-32"],"removed":[]},"incident_review_node_uids":["uid-n-17","uid-n-32"],"current_review_node_uids":["uid-n-17","uid-n-32"]},"source":"customer_observed","state":"anomalous","scope_status":"review","nodes":[{"node_uid":"uid-n-17","node":"n-17","ranks":[1],"support":[{"rank":1,"phase":"compute","supporting_steps":[6,7,8],"metric":"npu_clock_hertz","wait_excluded":true,"extra_ms":30,"healthy_median":1500000000,"incident_value":900000000}],"status":"review","reasons":[],"members":[{"rank":1,"node_uid":"uid-n-17","node":"n-17","pod_uid":"pod-n-17","physical_npu":"n-17-1","evidence":"late_arrival","confidence":"corroborated"}]},{"node_uid":"uid-n-32","node":"n-32","ranks":[2],"support":[{"rank":2,"phase":"compute","supporting_steps":[6,7,8],"metric":"npu_clock_hertz","wait_excluded":true,"extra_ms":30,"healthy_median":1500000000,"incident_value":900000000}],"status":"review","reasons":[],"members":[{"rank":2,"node_uid":"uid-n-32","node":"n-32","pod_uid":"pod-n-32","physical_npu":"n-32-2","evidence":"phase_regression","confidence":"corroborated"}]}],"baseline":{"status":"confirmed","healthy_samples":5,"expected_ms":100,"extra_ms":40,"residual":0.4,"diagnostic_steps":[6,7,8],"pattern":"sustained","first_slow_step":"6"},"coverage":{"screen_status":"not_run","screen_omitted":0,"resource_omitted":0,"telemetry_gaps":[]},"waiting_ranks":[0],"unresolved_ranks":[],"shared_groups":[],"common_shifts":[],"recovery_baseline":{"config":"v1","tokens":100,"expected_ms":100,"first_slow_step":"6","first_slow_at":"2026-01-01T00:00:14+00:00","healthy_samples":5,"valid_tokens_per_s":1000.0,"alert_at":1767225616.0},"recovery":{"required_steps":5,"sla_target_s":null,"status":"pending","reason":"待登记交接和完整执行回执。","stable_verified":false},"checks":{"current":true,"production":true,"complete":true,"snapshot":true,"fresh":true,"identity":false,"version":true,"bindings":true,"impact":true,"checkpoint":true,"capacity":true,"placement":true,"approval":true,"rollback":true},"proof":{},"history":[],"server_time":1767225616,"valid_until":1767225646.0,"can_confirm":false,"eviction_authorized":false},"receipt":{"task_id":"8399788fccf829ddb0bde67bfa0af8f0","revision":1,"check_attempt":1,"identity":{"cluster_id":"a3-east","namespace":"training","run_id":"xing41","attempt_id":"try-01","step_id":"8"},"checked_at":1767225616,"version":"f5199ef900d208d437fc50db2882ba924d0f8ccbfa4f2c9284851a8cecffaae2","rolling":{"validity":"expired","deadline_at":1767225676.0,"checks":1,"next_check_at":null,"stop_reason":null,"eviction_authorized":false,"last_observation":{"revision":1,"attempt":1,"step_id":"8","event_time":"2026-01-01T00:00:16+00:00","checked_at":1767225616,"status":"review","incident_review_node_uids":["uid-n-17","uid-n-32"],"incident_truncated":false,"review_node_uids":["uid-n-17","uid-n-32"],"review_count":2,"truncated":false,"added":["uid-n-17","uid-n-32"],"removed":[]},"incident_review_node_uids":[],"current_review_node_uids":[]},"source":"customer_observed","state":"anomalous","scope_status":"review","nodes":[{"node_uid":"uid-n-17","node":"n-17","ranks":[1],"support":[{"rank":1,"phase":"compute","supporting_steps":[6,7,8],"metric":"npu_clock_hertz","wait_excluded":true,"extra_ms":30,"healthy_median":1500000000,"incident_value":900000000}],"status":"review","reasons":[],"members":[{"rank":1,"node_uid":"uid-n-17","node":"n-17","pod_uid":"pod-n-17","physical_npu":"n-17-1","evidence":"late_arrival","confidence":"corroborated"}]},{"node_uid":"uid-n-32","node":"n-32","ranks":[2],"support":[{"rank":2,"phase":"compute","supporting_steps":[6,7,8],"metric":"npu_clock_hertz","wait_excluded":true,"extra_ms":30,"healthy_median":1500000000,"incident_value":900000000}],"status":"review","reasons":[],"members":[{"rank":2,"node_uid":"uid-n-32","node":"n-32","pod_uid":"pod-n-32","physical_npu":"n-32-2","evidence":"phase_regression","confidence":"corroborated"}]}],"baseline":{"status":"confirmed","healthy_samples":5,"expected_ms":100,"extra_ms":40,"residual":0.4,"diagnostic_steps":[6,7,8],"pattern":"sustained","first_slow_step":"6"},"coverage":{"screen_status":"not_run","screen_omitted":0,"resource_omitted":0,"telemetry_gaps":[]},"waiting_ranks":[0],"unresolved_ranks":[],"shared_groups":[],"common_shifts":[],"recovery_baseline":{"config":"v1","tokens":100,"expected_ms":100,"first_slow_step":"6","first_slow_at":"2026-01-01T00:00:14+00:00","healthy_samples":5,"valid_tokens_per_s":1000.0,"alert_at":1767225616.0},"recovery":{"required_steps":5,"sla_target_s":null,"status":"incomplete","reason":"未全部执行，请按台账核对剩余影响。","stable_verified":false},"checks":{"current":false,"production":true,"complete":false,"snapshot":true,"fresh":false,"identity":true,"version":true,"bindings":false,"impact":true,"checkpoint":true,"capacity":false,"placement":false,"approval":true,"rollback":true},"proof":{"observed_at":"2026-01-01T00:00:16+00:00","checkpoint_id":"ckpt-006","approval_ref":"CHG-008","rollback_ref":"RB-006","spare_node_uids":["uid-n-51","uid-n-52"]},"history":[{"kind":"confirmed","recorded_at":1767225616.0,"operation_id":"OP-123","operator":"sre1","version":"cdf6f391191aa428a6c4cc49327e6fec7198b29246ac96ea38f7dff02045103f","node_uids":["uid-n-17","uid-n-32"],"identity":{"cluster_id":"a3-east","namespace":"training","run_id":"xing41","attempt_id":"try-01","step_id":"8"},"revision":1,"check_attempt":1,"proof":{"observed_at":"2026-01-01T00:00:16+00:00","checkpoint_id":"ckpt-006","approval_ref":"CHG-008","rollback_ref":"RB-006","spare_node_uids":["uid-n-51","uid-n-52"]},"valid_until":1767225646.0,"nodes":[{"node_uid":"uid-n-17","node":"n-17","ranks":[1],"support":[{"rank":1,"phase":"compute","supporting_steps":[6,7,8],"metric":"npu_clock_hertz","wait_excluded":true,"extra_ms":30,"healthy_median":1500000000,"incident_value":900000000}],"status":"review","reasons":[],"members":[{"rank":1,"node_uid":"uid-n-17","node":"n-17","pod_uid":"pod-n-17","physical_npu":"n-17-1","evidence":"late_arrival","confidence":"corroborated"}]},{"node_uid":"uid-n-32","node":"n-32","ranks":[2],"support":[{"rank":2,"phase":"compute","supporting_steps":[6,7,8],"metric":"npu_clock_hertz","wait_excluded":true,"extra_ms":30,"healthy_median":1500000000,"incident_value":900000000}],"status":"review","reasons":[],"members":[{"rank":2,"node_uid":"uid-n-32","node":"n-32","pod_uid":"pod-n-32","physical_npu":"n-32-2","evidence":"phase_regression","confidence":"corroborated"}]}],"checks":{"current":true,"production":true,"complete":true,"snapshot":true,"fresh":true,"identity":true,"version":true,"bindings":true,"impact":true,"checkpoint":true,"capacity":true,"placement":true,"approval":true,"rollback":true},"recovery_baseline":{"config":"v1","tokens":100,"expected_ms":100,"first_slow_step":"6","first_slow_at":"2026-01-01T00:00:14+00:00","healthy_samples":5,"valid_tokens_per_s":1000.0,"alert_at":1767225616.0}},{"kind":"receipt","recorded_at":1767225681.0,"operation_id":"OP-123","operator":"sre2","outcome":"failed","actual_node_uids":["uid-n-17"],"receipt_ref":"scheduler-321"}],"server_time":1767225681,"valid_until":1767225646.0,"can_confirm":false,"eviction_authorized":false},"gap":{"task_id":"8399788fccf829ddb0bde67bfa0af8f0","revision":2,"check_attempt":1,"identity":{"cluster_id":"a3-east","namespace":"training","run_id":"xing41","attempt_id":"try-01","step_id":"8"},"checked_at":1767225616,"version":"c9cecae3139b35fb1b257f63cfeab5795d554e0453a574d62c0a420c4fd699a7","rolling":{"validity":"current","deadline_at":1767225676.0,"checks":2,"next_check_at":1767225618.0,"stop_reason":null,"eviction_authorized":false,"last_observation":{"revision":2,"attempt":1,"step_id":"8","event_time":"2026-01-01T00:00:16+00:00","checked_at":1767225616,"status":"partial","incident_review_node_uids":["uid-n-17","uid-n-32"],"incident_truncated":false,"review_node_uids":["uid-n-17","uid-n-32"],"review_count":2,"truncated":false,"added":[],"removed":[]},"incident_review_node_uids":["uid-n-17","uid-n-32"],"current_review_node_uids":["uid-n-17","uid-n-32"]},"source":"customer_observed","state":"anomalous","scope_status":"partial","nodes":[{"node_uid":"uid-n-17","node":"n-17","ranks":[1],"support":[{"rank":1,"phase":"compute","supporting_steps":[6,7,8],"metric":"npu_clock_hertz","wait_excluded":true,"extra_ms":30,"healthy_median":1500000000,"incident_value":900000000}],"status":"review","reasons":[],"members":[{"rank":1,"node_uid":"uid-n-17","node":"n-17","pod_uid":"pod-n-17","physical_npu":"n-17-1","evidence":"late_arrival","confidence":"corroborated"}]},{"node_uid":"uid-n-32","node":"n-32","ranks":[2],"support":[{"rank":2,"phase":"compute","supporting_steps":[6,7,8],"metric":"npu_clock_hertz","wait_excluded":true,"extra_ms":30,"healthy_median":1500000000,"incident_value":900000000}],"status":"review","reasons":[],"members":[{"rank":2,"node_uid":"uid-n-32","node":"n-32","pod_uid":"pod-n-32","physical_npu":"n-32-2","evidence":"phase_regression","confidence":"corroborated"}]}],"baseline":{"status":"confirmed","healthy_samples":5,"expected_ms":100,"extra_ms":40,"residual":0.4,"diagnostic_steps":[6,7,8],"pattern":"sustained","first_slow_step":"6"},"coverage":{"comparable_ranks":896,"expected_ranks":1024,"incomplete_group_count":4,"incomplete_groups":[{"role":"worker","group_id":"cp-28","comparable_ranks":0,"expected_ranks":32},{"role":"worker","group_id":"cp-29","comparable_ranks":0,"expected_ranks":32},{"role":"worker","group_id":"cp-30","comparable_ranks":0,"expected_ranks":32},{"role":"worker","group_id":"cp-31","comparable_ranks":0,"expected_ranks":32}],"screen_status":"candidates","screen_omitted":0,"resource_omitted":0,"telemetry_gaps":[]},"waiting_ranks":[0],"unresolved_ranks":[],"shared_groups":[],"common_shifts":[],"recovery_baseline":{"config":"v1","tokens":100,"expected_ms":100,"first_slow_step":"6","first_slow_at":"2026-01-01T00:00:14+00:00","healthy_samples":5,"valid_tokens_per_s":1000.0,"alert_at":1767225616.0},"recovery":{"required_steps":5,"sla_target_s":null,"status":"pending","reason":"待登记交接和完整执行回执。","stable_verified":false},"checks":{"current":false,"production":true,"complete":false,"snapshot":true,"fresh":true,"identity":true,"version":true,"bindings":true,"impact":true,"checkpoint":true,"capacity":true,"placement":true,"approval":true,"rollback":true},"proof":{"observed_at":"2026-01-01T00:00:16+00:00","checkpoint_id":"ckpt-006","approval_ref":"CHG-008","rollback_ref":"RB-006","spare_node_uids":["uid-n-51","uid-n-52"]},"history":[],"server_time":1767225616,"valid_until":1767225646.0,"can_confirm":false,"eviction_authorized":false},"replay":{"task_id":"8399788fccf829ddb0bde67bfa0af8f0","revision":1,"check_attempt":1,"identity":{"cluster_id":"a3-east","namespace":"training","run_id":"xing41","attempt_id":"try-01","step_id":"8"},"checked_at":1767225616,"version":"f5199ef900d208d437fc50db2882ba924d0f8ccbfa4f2c9284851a8cecffaae2","rolling":{"validity":"expired","deadline_at":1767225676.0,"checks":1,"next_check_at":null,"stop_reason":null,"eviction_authorized":false,"last_observation":{"revision":1,"attempt":1,"step_id":"8","event_time":"2026-01-01T00:00:16+00:00","checked_at":1767225616,"status":"review","incident_review_node_uids":["uid-n-17","uid-n-32"],"incident_truncated":false,"review_node_uids":["uid-n-17","uid-n-32"],"review_count":2,"truncated":false,"added":["uid-n-17","uid-n-32"],"removed":[]},"incident_review_node_uids":[],"current_review_node_uids":[]},"source":"customer_observed","state":"anomalous","scope_status":"review","nodes":[{"node_uid":"uid-n-17","node":"n-17","ranks":[1],"support":[{"rank":1,"phase":"compute","supporting_steps":[6,7,8],"metric":"npu_clock_hertz","wait_excluded":true,"extra_ms":30,"healthy_median":1500000000,"incident_value":900000000}],"status":"review","reasons":[],"members":[{"rank":1,"node_uid":"uid-n-17","node":"n-17","pod_uid":"pod-n-17","physical_npu":"n-17-1","evidence":"late_arrival","confidence":"corroborated"}]},{"node_uid":"uid-n-32","node":"n-32","ranks":[2],"support":[{"rank":2,"phase":"compute","supporting_steps":[6,7,8],"metric":"npu_clock_hertz","wait_excluded":true,"extra_ms":30,"healthy_median":1500000000,"incident_value":900000000}],"status":"review","reasons":[],"members":[{"rank":2,"node_uid":"uid-n-32","node":"n-32","pod_uid":"pod-n-32","physical_npu":"n-32-2","evidence":"phase_regression","confidence":"corroborated"}]}],"baseline":{"status":"confirmed","healthy_samples":5,"expected_ms":100,"extra_ms":40,"residual":0.4,"diagnostic_steps":[6,7,8],"pattern":"sustained","first_slow_step":"6"},"coverage":{"screen_status":"not_run","screen_omitted":0,"resource_omitted":0,"telemetry_gaps":[]},"waiting_ranks":[0],"unresolved_ranks":[],"shared_groups":[],"common_shifts":[],"recovery_baseline":{"config":"v1","tokens":100,"expected_ms":100,"first_slow_step":"6","first_slow_at":"2026-01-01T00:00:14+00:00","healthy_samples":5,"valid_tokens_per_s":1000.0,"alert_at":1767225616.0},"recovery":{"required_steps":5,"sla_target_s":null,"new_attempt_id":"try-02","observed_at":1767225687.0,"valid_until":1767225746.2,"remaining_node_uids":[],"active_node_count":3,"checkpoint_step":6,"previous_high_water":8,"through_step":8,"rollback_steps":2,"replayed_updates":2,"healthy_tokens_per_s":1000.0,"min_tokens_per_s":900.0,"max_step_ms":110.00000000000001,"consecutive":0,"recent":[],"timeline":[1767225614.0,1767225616.0,1767225616.0,1767225618.0,1767225686.1],"status":"replaying","reason":"正在重算或刚追平旧进度，尚无新增有效更新。","stable_verified":false},"checks":{"current":false,"production":true,"complete":false,"snapshot":true,"fresh":false,"identity":true,"version":true,"bindings":false,"impact":true,"checkpoint":true,"capacity":false,"placement":false,"approval":true,"rollback":true},"proof":{"observed_at":"2026-01-01T00:00:16+00:00","checkpoint_id":"ckpt-006","approval_ref":"CHG-008","rollback_ref":"RB-006","spare_node_uids":["uid-n-51","uid-n-52"]},"history":[{"kind":"confirmed","recorded_at":1767225616.0,"operation_id":"OP-123","operator":"sre1","version":"cdf6f391191aa428a6c4cc49327e6fec7198b29246ac96ea38f7dff02045103f","node_uids":["uid-n-17","uid-n-32"],"identity":{"cluster_id":"a3-east","namespace":"training","run_id":"xing41","attempt_id":"try-01","step_id":"8"},"revision":1,"check_attempt":1,"proof":{"observed_at":"2026-01-01T00:00:16+00:00","checkpoint_id":"ckpt-006","approval_ref":"CHG-008","rollback_ref":"RB-006","spare_node_uids":["uid-n-51","uid-n-52"]},"valid_until":1767225646.0,"nodes":[{"node_uid":"uid-n-17","node":"n-17","ranks":[1],"support":[{"rank":1,"phase":"compute","supporting_steps":[6,7,8],"metric":"npu_clock_hertz","wait_excluded":true,"extra_ms":30,"healthy_median":1500000000,"incident_value":900000000}],"status":"review","reasons":[],"members":[{"rank":1,"node_uid":"uid-n-17","node":"n-17","pod_uid":"pod-n-17","physical_npu":"n-17-1","evidence":"late_arrival","confidence":"corroborated"}]},{"node_uid":"uid-n-32","node":"n-32","ranks":[2],"support":[{"rank":2,"phase":"compute","supporting_steps":[6,7,8],"metric":"npu_clock_hertz","wait_excluded":true,"extra_ms":30,"healthy_median":1500000000,"incident_value":900000000}],"status":"review","reasons":[],"members":[{"rank":2,"node_uid":"uid-n-32","node":"n-32","pod_uid":"pod-n-32","physical_npu":"n-32-2","evidence":"phase_regression","confidence":"corroborated"}]}],"checks":{"current":true,"production":true,"complete":true,"snapshot":true,"fresh":true,"identity":true,"version":true,"bindings":true,"impact":true,"checkpoint":true,"capacity":true,"placement":true,"approval":true,"rollback":true},"recovery_baseline":{"config":"v1","tokens":100,"expected_ms":100,"first_slow_step":"6","first_slow_at":"2026-01-01T00:00:14+00:00","healthy_samples":5,"valid_tokens_per_s":1000.0,"alert_at":1767225616.0}},{"kind":"receipt","recorded_at":1767225620.0,"operation_id":"OP-123","operator":"sre2","outcome":"executed","actual_node_uids":["uid-n-17","uid-n-32"],"receipt_ref":"scheduler-321"}],"server_time":1767225687,"valid_until":1767225646.0,"can_confirm":false,"eviction_authorized":false},"single":{"task_id":"8399788fccf829ddb0bde67bfa0af8f0","revision":1,"check_attempt":1,"identity":{"cluster_id":"a3-east","namespace":"training","run_id":"xing41","attempt_id":"try-01","step_id":"8"},"checked_at":1767225616,"version":"f5199ef900d208d437fc50db2882ba924d0f8ccbfa4f2c9284851a8cecffaae2","rolling":{"validity":"expired","deadline_at":1767225676.0,"checks":1,"next_check_at":null,"stop_reason":null,"eviction_authorized":false,"last_observation":{"revision":1,"attempt":1,"step_id":"8","event_time":"2026-01-01T00:00:16+00:00","checked_at":1767225616,"status":"review","incident_review_node_uids":["uid-n-17","uid-n-32"],"incident_truncated":false,"review_node_uids":["uid-n-17","uid-n-32"],"review_count":2,"truncated":false,"added":["uid-n-17","uid-n-32"],"removed":[]},"incident_review_node_uids":[],"current_review_node_uids":[]},"source":"customer_observed","state":"anomalous","scope_status":"review","nodes":[{"node_uid":"uid-n-17","node":"n-17","ranks":[1],"support":[{"rank":1,"phase":"compute","supporting_steps":[6,7,8],"metric":"npu_clock_hertz","wait_excluded":true,"extra_ms":30,"healthy_median":1500000000,"incident_value":900000000}],"status":"review","reasons":[],"members":[{"rank":1,"node_uid":"uid-n-17","node":"n-17","pod_uid":"pod-n-17","physical_npu":"n-17-1","evidence":"late_arrival","confidence":"corroborated"}]},{"node_uid":"uid-n-32","node":"n-32","ranks":[2],"support":[{"rank":2,"phase":"compute","supporting_steps":[6,7,8],"metric":"npu_clock_hertz","wait_excluded":true,"extra_ms":30,"healthy_median":1500000000,"incident_value":900000000}],"status":"review","reasons":[],"members":[{"rank":2,"node_uid":"uid-n-32","node":"n-32","pod_uid":"pod-n-32","physical_npu":"n-32-2","evidence":"phase_regression","confidence":"corroborated"}]}],"baseline":{"status":"confirmed","healthy_samples":5,"expected_ms":100,"extra_ms":40,"residual":0.4,"diagnostic_steps":[6,7,8],"pattern":"sustained","first_slow_step":"6"},"coverage":{"screen_status":"not_run","screen_omitted":0,"resource_omitted":0,"telemetry_gaps":[]},"waiting_ranks":[0],"unresolved_ranks":[],"shared_groups":[],"common_shifts":[],"recovery_baseline":{"config":"v1","tokens":100,"expected_ms":100,"first_slow_step":"6","first_slow_at":"2026-01-01T00:00:14+00:00","healthy_samples":5,"valid_tokens_per_s":1000.0,"alert_at":1767225616.0},"recovery":{"required_steps":5,"sla_target_s":null,"new_attempt_id":"try-02","observed_at":1767225687.0,"valid_until":1767225746.3,"remaining_node_uids":[],"active_node_count":3,"checkpoint_step":6,"previous_high_water":8,"through_step":9,"rollback_steps":2,"replayed_updates":2,"healthy_tokens_per_s":1000.0,"min_tokens_per_s":900.0,"max_step_ms":110.00000000000001,"consecutive":1,"recent":[{"step":9,"passed":true}],"last_tokens_per_s":980.0,"last_step_ms":100,"timeline":[1767225614.0,1767225616.0,1767225616.0,1767225618.0,1767225686.1],"status":"observing","reason":"继续观察新进度，连续达标步数尚不足。","stable_verified":false},"checks":{"current":false,"production":true,"complete":false,"snapshot":true,"fresh":false,"identity":true,"version":true,"bindings":false,"impact":true,"checkpoint":true,"capacity":false,"placement":false,"approval":true,"rollback":true},"proof":{"observed_at":"2026-01-01T00:00:16+00:00","checkpoint_id":"ckpt-006","approval_ref":"CHG-008","rollback_ref":"RB-006","spare_node_uids":["uid-n-51","uid-n-52"]},"history":[{"kind":"confirmed","recorded_at":1767225616.0,"operation_id":"OP-123","operator":"sre1","version":"cdf6f391191aa428a6c4cc49327e6fec7198b29246ac96ea38f7dff02045103f","node_uids":["uid-n-17","uid-n-32"],"identity":{"cluster_id":"a3-east","namespace":"training","run_id":"xing41","attempt_id":"try-01","step_id":"8"},"revision":1,"check_attempt":1,"proof":{"observed_at":"2026-01-01T00:00:16+00:00","checkpoint_id":"ckpt-006","approval_ref":"CHG-008","rollback_ref":"RB-006","spare_node_uids":["uid-n-51","uid-n-52"]},"valid_until":1767225646.0,"nodes":[{"node_uid":"uid-n-17","node":"n-17","ranks":[1],"support":[{"rank":1,"phase":"compute","supporting_steps":[6,7,8],"metric":"npu_clock_hertz","wait_excluded":true,"extra_ms":30,"healthy_median":1500000000,"incident_value":900000000}],"status":"review","reasons":[],"members":[{"rank":1,"node_uid":"uid-n-17","node":"n-17","pod_uid":"pod-n-17","physical_npu":"n-17-1","evidence":"late_arrival","confidence":"corroborated"}]},{"node_uid":"uid-n-32","node":"n-32","ranks":[2],"support":[{"rank":2,"phase":"compute","supporting_steps":[6,7,8],"metric":"npu_clock_hertz","wait_excluded":true,"extra_ms":30,"healthy_median":1500000000,"incident_value":900000000}],"status":"review","reasons":[],"members":[{"rank":2,"node_uid":"uid-n-32","node":"n-32","pod_uid":"pod-n-32","physical_npu":"n-32-2","evidence":"phase_regression","confidence":"corroborated"}]}],"checks":{"current":true,"production":true,"complete":true,"snapshot":true,"fresh":true,"identity":true,"version":true,"bindings":true,"impact":true,"checkpoint":true,"capacity":true,"placement":true,"approval":true,"rollback":true},"recovery_baseline":{"config":"v1","tokens":100,"expected_ms":100,"first_slow_step":"6","first_slow_at":"2026-01-01T00:00:14+00:00","healthy_samples":5,"valid_tokens_per_s":1000.0,"alert_at":1767225616.0}},{"kind":"receipt","recorded_at":1767225620.0,"operation_id":"OP-123","operator":"sre2","outcome":"executed","actual_node_uids":["uid-n-17","uid-n-32"],"receipt_ref":"scheduler-321"}],"server_time":1767225687,"valid_until":1767225646.0,"can_confirm":false,"eviction_authorized":false},"stable":{"task_id":"8399788fccf829ddb0bde67bfa0af8f0","revision":1,"check_attempt":1,"identity":{"cluster_id":"a3-east","namespace":"training","run_id":"xing41","attempt_id":"try-01","step_id":"8"},"checked_at":1767225616,"version":"f5199ef900d208d437fc50db2882ba924d0f8ccbfa4f2c9284851a8cecffaae2","rolling":{"validity":"expired","deadline_at":1767225676.0,"checks":1,"next_check_at":null,"stop_reason":null,"eviction_authorized":false,"last_observation":{"revision":1,"attempt":1,"step_id":"8","event_time":"2026-01-01T00:00:16+00:00","checked_at":1767225616,"status":"review","incident_review_node_uids":["uid-n-17","uid-n-32"],"incident_truncated":false,"review_node_uids":["uid-n-17","uid-n-32"],"review_count":2,"truncated":false,"added":["uid-n-17","uid-n-32"],"removed":[]},"incident_review_node_uids":[],"current_review_node_uids":[]},"source":"customer_observed","state":"anomalous","scope_status":"review","nodes":[{"node_uid":"uid-n-17","node":"n-17","ranks":[1],"support":[{"rank":1,"phase":"compute","supporting_steps":[6,7,8],"metric":"npu_clock_hertz","wait_excluded":true,"extra_ms":30,"healthy_median":1500000000,"incident_value":900000000}],"status":"review","reasons":[],"members":[{"rank":1,"node_uid":"uid-n-17","node":"n-17","pod_uid":"pod-n-17","physical_npu":"n-17-1","evidence":"late_arrival","confidence":"corroborated"}]},{"node_uid":"uid-n-32","node":"n-32","ranks":[2],"support":[{"rank":2,"phase":"compute","supporting_steps":[6,7,8],"metric":"npu_clock_hertz","wait_excluded":true,"extra_ms":30,"healthy_median":1500000000,"incident_value":900000000}],"status":"review","reasons":[],"members":[{"rank":2,"node_uid":"uid-n-32","node":"n-32","pod_uid":"pod-n-32","physical_npu":"n-32-2","evidence":"phase_regression","confidence":"corroborated"}]}],"baseline":{"status":"confirmed","healthy_samples":5,"expected_ms":100,"extra_ms":40,"residual":0.4,"diagnostic_steps":[6,7,8],"pattern":"sustained","first_slow_step":"6"},"coverage":{"screen_status":"not_run","screen_omitted":0,"resource_omitted":0,"telemetry_gaps":[]},"waiting_ranks":[0],"unresolved_ranks":[],"shared_groups":[],"common_shifts":[],"recovery_baseline":{"config":"v1","tokens":100,"expected_ms":100,"first_slow_step":"6","first_slow_at":"2026-01-01T00:00:14+00:00","healthy_samples":5,"valid_tokens_per_s":1000.0,"alert_at":1767225616.0},"recovery":{"required_steps":5,"sla_target_s":null,"new_attempt_id":"try-02","observed_at":1767225687.0,"valid_until":1767225746.7,"remaining_node_uids":[],"active_node_count":3,"checkpoint_step":6,"previous_high_water":8,"through_step":13,"rollback_steps":2,"replayed_updates":2,"healthy_tokens_per_s":1000.0,"min_tokens_per_s":900.0,"max_step_ms":110.00000000000001,"consecutive":5,"recent":[{"step":9,"passed":true},{"step":10,"passed":true},{"step":11,"passed":true},{"step":12,"passed":true},{"step":13,"passed":true}],"last_tokens_per_s":980.0,"last_step_ms":100,"timeline":[1767225614.0,1767225616.0,1767225616.0,1767225618.0,1767225686.1,1767225686.7],"elapsed_s":72.7,"sla_met":null,"status":"stable","reason":"目标已退出本作业，新增训练进度连续达标。","stable_verified":true},"checks":{"current":false,"production":true,"complete":false,"snapshot":true,"fresh":false,"identity":true,"version":true,"bindings":false,"impact":true,"checkpoint":true,"capacity":false,"placement":false,"approval":true,"rollback":true},"proof":{"observed_at":"2026-01-01T00:00:16+00:00","checkpoint_id":"ckpt-006","approval_ref":"CHG-008","rollback_ref":"RB-006","spare_node_uids":["uid-n-51","uid-n-52"]},"history":[{"kind":"confirmed","recorded_at":1767225616.0,"operation_id":"OP-123","operator":"sre1","version":"cdf6f391191aa428a6c4cc49327e6fec7198b29246ac96ea38f7dff02045103f","node_uids":["uid-n-17","uid-n-32"],"identity":{"cluster_id":"a3-east","namespace":"training","run_id":"xing41","attempt_id":"try-01","step_id":"8"},"revision":1,"check_attempt":1,"proof":{"observed_at":"2026-01-01T00:00:16+00:00","checkpoint_id":"ckpt-006","approval_ref":"CHG-008","rollback_ref":"RB-006","spare_node_uids":["uid-n-51","uid-n-52"]},"valid_until":1767225646.0,"nodes":[{"node_uid":"uid-n-17","node":"n-17","ranks":[1],"support":[{"rank":1,"phase":"compute","supporting_steps":[6,7,8],"metric":"npu_clock_hertz","wait_excluded":true,"extra_ms":30,"healthy_median":1500000000,"incident_value":900000000}],"status":"review","reasons":[],"members":[{"rank":1,"node_uid":"uid-n-17","node":"n-17","pod_uid":"pod-n-17","physical_npu":"n-17-1","evidence":"late_arrival","confidence":"corroborated"}]},{"node_uid":"uid-n-32","node":"n-32","ranks":[2],"support":[{"rank":2,"phase":"compute","supporting_steps":[6,7,8],"metric":"npu_clock_hertz","wait_excluded":true,"extra_ms":30,"healthy_median":1500000000,"incident_value":900000000}],"status":"review","reasons":[],"members":[{"rank":2,"node_uid":"uid-n-32","node":"n-32","pod_uid":"pod-n-32","physical_npu":"n-32-2","evidence":"phase_regression","confidence":"corroborated"}]}],"checks":{"current":true,"production":true,"complete":true,"snapshot":true,"fresh":true,"identity":true,"version":true,"bindings":true,"impact":true,"checkpoint":true,"capacity":true,"placement":true,"approval":true,"rollback":true},"recovery_baseline":{"config":"v1","tokens":100,"expected_ms":100,"first_slow_step":"6","first_slow_at":"2026-01-01T00:00:14+00:00","healthy_samples":5,"valid_tokens_per_s":1000.0,"alert_at":1767225616.0}},{"kind":"receipt","recorded_at":1767225620.0,"operation_id":"OP-123","operator":"sre2","outcome":"executed","actual_node_uids":["uid-n-17","uid-n-32"],"receipt_ref":"scheduler-321"}],"server_time":1767225687,"valid_until":1767225646.0,"can_confirm":false,"eviction_authorized":false},"relapse":{"task_id":"8399788fccf829ddb0bde67bfa0af8f0","revision":1,"check_attempt":1,"identity":{"cluster_id":"a3-east","namespace":"training","run_id":"xing41","attempt_id":"try-01","step_id":"8"},"checked_at":1767225616,"version":"f5199ef900d208d437fc50db2882ba924d0f8ccbfa4f2c9284851a8cecffaae2","rolling":{"validity":"expired","deadline_at":1767225676.0,"checks":1,"next_check_at":null,"stop_reason":null,"eviction_authorized":false,"last_observation":{"revision":1,"attempt":1,"step_id":"8","event_time":"2026-01-01T00:00:16+00:00","checked_at":1767225616,"status":"review","incident_review_node_uids":["uid-n-17","uid-n-32"],"incident_truncated":false,"review_node_uids":["uid-n-17","uid-n-32"],"review_count":2,"truncated":false,"added":["uid-n-17","uid-n-32"],"removed":[]},"incident_review_node_uids":[],"current_review_node_uids":[]},"source":"customer_observed","state":"anomalous","scope_status":"review","nodes":[{"node_uid":"uid-n-17","node":"n-17","ranks":[1],"support":[{"rank":1,"phase":"compute","supporting_steps":[6,7,8],"metric":"npu_clock_hertz","wait_excluded":true,"extra_ms":30,"healthy_median":1500000000,"incident_value":900000000}],"status":"review","reasons":[],"members":[{"rank":1,"node_uid":"uid-n-17","node":"n-17","pod_uid":"pod-n-17","physical_npu":"n-17-1","evidence":"late_arrival","confidence":"corroborated"}]},{"node_uid":"uid-n-32","node":"n-32","ranks":[2],"support":[{"rank":2,"phase":"compute","supporting_steps":[6,7,8],"metric":"npu_clock_hertz","wait_excluded":true,"extra_ms":30,"healthy_median":1500000000,"incident_value":900000000}],"status":"review","reasons":[],"members":[{"rank":2,"node_uid":"uid-n-32","node":"n-32","pod_uid":"pod-n-32","physical_npu":"n-32-2","evidence":"phase_regression","confidence":"corroborated"}]}],"baseline":{"status":"confirmed","healthy_samples":5,"expected_ms":100,"extra_ms":40,"residual":0.4,"diagnostic_steps":[6,7,8],"pattern":"sustained","first_slow_step":"6"},"coverage":{"screen_status":"not_run","screen_omitted":0,"resource_omitted":0,"telemetry_gaps":[]},"waiting_ranks":[0],"unresolved_ranks":[],"shared_groups":[],"common_shifts":[],"recovery_baseline":{"config":"v1","tokens":100,"expected_ms":100,"first_slow_step":"6","first_slow_at":"2026-01-01T00:00:14+00:00","healthy_samples":5,"valid_tokens_per_s":1000.0,"alert_at":1767225616.0},"recovery":{"required_steps":5,"sla_target_s":null,"new_attempt_id":"try-02","observed_at":1767225687.0,"valid_until":1767225746.8,"remaining_node_uids":[],"active_node_count":3,"checkpoint_step":6,"previous_high_water":8,"through_step":14,"rollback_steps":2,"replayed_updates":2,"healthy_tokens_per_s":1000.0,"min_tokens_per_s":900.0,"max_step_ms":110.00000000000001,"consecutive":0,"recent":[{"step":9,"passed":true},{"step":10,"passed":true},{"step":11,"passed":true},{"step":12,"passed":true},{"step":13,"passed":true},{"step":14,"passed":false}],"last_tokens_per_s":700.0,"last_step_ms":100,"relapse_step":14,"status":"relapsed","reason":"达到稳定窗口后第 14 步耗时或有效吞吐再次退化。","stable_verified":false},"checks":{"current":false,"production":true,"complete":false,"snapshot":true,"fresh":false,"identity":true,"version":true,"bindings":false,"impact":true,"checkpoint":true,"capacity":false,"placement":false,"approval":true,"rollback":true},"proof":{"observed_at":"2026-01-01T00:00:16+00:00","checkpoint_id":"ckpt-006","approval_ref":"CHG-008","rollback_ref":"RB-006","spare_node_uids":["uid-n-51","uid-n-52"]},"history":[{"kind":"confirmed","recorded_at":1767225616.0,"operation_id":"OP-123","operator":"sre1","version":"cdf6f391191aa428a6c4cc49327e6fec7198b29246ac96ea38f7dff02045103f","node_uids":["uid-n-17","uid-n-32"],"identity":{"cluster_id":"a3-east","namespace":"training","run_id":"xing41","attempt_id":"try-01","step_id":"8"},"revision":1,"check_attempt":1,"proof":{"observed_at":"2026-01-01T00:00:16+00:00","checkpoint_id":"ckpt-006","approval_ref":"CHG-008","rollback_ref":"RB-006","spare_node_uids":["uid-n-51","uid-n-52"]},"valid_until":1767225646.0,"nodes":[{"node_uid":"uid-n-17","node":"n-17","ranks":[1],"support":[{"rank":1,"phase":"compute","supporting_steps":[6,7,8],"metric":"npu_clock_hertz","wait_excluded":true,"extra_ms":30,"healthy_median":1500000000,"incident_value":900000000}],"status":"review","reasons":[],"members":[{"rank":1,"node_uid":"uid-n-17","node":"n-17","pod_uid":"pod-n-17","physical_npu":"n-17-1","evidence":"late_arrival","confidence":"corroborated"}]},{"node_uid":"uid-n-32","node":"n-32","ranks":[2],"support":[{"rank":2,"phase":"compute","supporting_steps":[6,7,8],"metric":"npu_clock_hertz","wait_excluded":true,"extra_ms":30,"healthy_median":1500000000,"incident_value":900000000}],"status":"review","reasons":[],"members":[{"rank":2,"node_uid":"uid-n-32","node":"n-32","pod_uid":"pod-n-32","physical_npu":"n-32-2","evidence":"phase_regression","confidence":"corroborated"}]}],"checks":{"current":true,"production":true,"complete":true,"snapshot":true,"fresh":true,"identity":true,"version":true,"bindings":true,"impact":true,"checkpoint":true,"capacity":true,"placement":true,"approval":true,"rollback":true},"recovery_baseline":{"config":"v1","tokens":100,"expected_ms":100,"first_slow_step":"6","first_slow_at":"2026-01-01T00:00:14+00:00","healthy_samples":5,"valid_tokens_per_s":1000.0,"alert_at":1767225616.0}},{"kind":"receipt","recorded_at":1767225620.0,"operation_id":"OP-123","operator":"sre2","outcome":"executed","actual_node_uids":["uid-n-17","uid-n-32"],"receipt_ref":"scheduler-321"}],"server_time":1767225687,"valid_until":1767225646.0,"can_confirm":false,"eviction_authorized":false},"throughput":{"task_id":"8399788fccf829ddb0bde67bfa0af8f0","revision":1,"check_attempt":1,"identity":{"cluster_id":"a3-east","namespace":"training","run_id":"xing41","attempt_id":"try-01","step_id":"8"},"checked_at":1767225616,"version":"f5199ef900d208d437fc50db2882ba924d0f8ccbfa4f2c9284851a8cecffaae2","rolling":{"validity":"expired","deadline_at":1767225676.0,"checks":1,"next_check_at":null,"stop_reason":null,"eviction_authorized":false,"last_observation":{"revision":1,"attempt":1,"step_id":"8","event_time":"2026-01-01T00:00:16+00:00","checked_at":1767225616,"status":"review","incident_review_node_uids":["uid-n-17","uid-n-32"],"incident_truncated":false,"review_node_uids":["uid-n-17","uid-n-32"],"review_count":2,"truncated":false,"added":["uid-n-17","uid-n-32"],"removed":[]},"incident_review_node_uids":[],"current_review_node_uids":[]},"source":"customer_observed","state":"anomalous","scope_status":"review","nodes":[{"node_uid":"uid-n-17","node":"n-17","ranks":[1],"support":[{"rank":1,"phase":"compute","supporting_steps":[6,7,8],"metric":"npu_clock_hertz","wait_excluded":true,"extra_ms":30,"healthy_median":1500000000,"incident_value":900000000}],"status":"review","reasons":[],"members":[{"rank":1,"node_uid":"uid-n-17","node":"n-17","pod_uid":"pod-n-17","physical_npu":"n-17-1","evidence":"late_arrival","confidence":"corroborated"}]},{"node_uid":"uid-n-32","node":"n-32","ranks":[2],"support":[{"rank":2,"phase":"compute","supporting_steps":[6,7,8],"metric":"npu_clock_hertz","wait_excluded":true,"extra_ms":30,"healthy_median":1500000000,"incident_value":900000000}],"status":"review","reasons":[],"members":[{"rank":2,"node_uid":"uid-n-32","node":"n-32","pod_uid":"pod-n-32","physical_npu":"n-32-2","evidence":"phase_regression","confidence":"corroborated"}]}],"baseline":{"status":"confirmed","healthy_samples":5,"expected_ms":100,"extra_ms":40,"residual":0.4,"diagnostic_steps":[6,7,8],"pattern":"sustained","first_slow_step":"6"},"coverage":{"screen_status":"not_run","screen_omitted":0,"resource_omitted":0,"telemetry_gaps":[]},"waiting_ranks":[0],"unresolved_ranks":[],"shared_groups":[],"common_shifts":[],"recovery_baseline":{"config":"v1","tokens":100,"expected_ms":100,"first_slow_step":"6","first_slow_at":"2026-01-01T00:00:14+00:00","healthy_samples":5,"valid_tokens_per_s":1000.0,"alert_at":1767225616.0},"recovery":{"required_steps":5,"sla_target_s":null,"new_attempt_id":"try-02","observed_at":1767225687.0,"valid_until":1767225746.7,"remaining_node_uids":[],"active_node_count":3,"checkpoint_step":6,"previous_high_water":8,"through_step":13,"rollback_steps":2,"replayed_updates":2,"healthy_tokens_per_s":1000.0,"min_tokens_per_s":900.0,"max_step_ms":110.00000000000001,"consecutive":0,"recent":[{"step":9,"passed":true},{"step":10,"passed":true},{"step":11,"passed":true},{"step":12,"passed":true},{"step":13,"passed":false}],"last_tokens_per_s":700.0,"last_step_ms":100,"timeline":[1767225614.0,1767225616.0,1767225616.0,1767225618.0,1767225686.1],"status":"degraded","reason":"本步耗时或有效吞吐未达标，连续计数清零。","stable_verified":false},"checks":{"current":false,"production":true,"complete":false,"snapshot":true,"fresh":false,"identity":true,"version":true,"bindings":false,"impact":true,"checkpoint":true,"capacity":false,"placement":false,"approval":true,"rollback":true},"proof":{"observed_at":"2026-01-01T00:00:16+00:00","checkpoint_id":"ckpt-006","approval_ref":"CHG-008","rollback_ref":"RB-006","spare_node_uids":["uid-n-51","uid-n-52"]},"history":[{"kind":"confirmed","recorded_at":1767225616.0,"operation_id":"OP-123","operator":"sre1","version":"cdf6f391191aa428a6c4cc49327e6fec7198b29246ac96ea38f7dff02045103f","node_uids":["uid-n-17","uid-n-32"],"identity":{"cluster_id":"a3-east","namespace":"training","run_id":"xing41","attempt_id":"try-01","step_id":"8"},"revision":1,"check_attempt":1,"proof":{"observed_at":"2026-01-01T00:00:16+00:00","checkpoint_id":"ckpt-006","approval_ref":"CHG-008","rollback_ref":"RB-006","spare_node_uids":["uid-n-51","uid-n-52"]},"valid_until":1767225646.0,"nodes":[{"node_uid":"uid-n-17","node":"n-17","ranks":[1],"support":[{"rank":1,"phase":"compute","supporting_steps":[6,7,8],"metric":"npu_clock_hertz","wait_excluded":true,"extra_ms":30,"healthy_median":1500000000,"incident_value":900000000}],"status":"review","reasons":[],"members":[{"rank":1,"node_uid":"uid-n-17","node":"n-17","pod_uid":"pod-n-17","physical_npu":"n-17-1","evidence":"late_arrival","confidence":"corroborated"}]},{"node_uid":"uid-n-32","node":"n-32","ranks":[2],"support":[{"rank":2,"phase":"compute","supporting_steps":[6,7,8],"metric":"npu_clock_hertz","wait_excluded":true,"extra_ms":30,"healthy_median":1500000000,"incident_value":900000000}],"status":"review","reasons":[],"members":[{"rank":2,"node_uid":"uid-n-32","node":"n-32","pod_uid":"pod-n-32","physical_npu":"n-32-2","evidence":"phase_regression","confidence":"corroborated"}]}],"checks":{"current":true,"production":true,"complete":true,"snapshot":true,"fresh":true,"identity":true,"version":true,"bindings":true,"impact":true,"checkpoint":true,"capacity":true,"placement":true,"approval":true,"rollback":true},"recovery_baseline":{"config":"v1","tokens":100,"expected_ms":100,"first_slow_step":"6","first_slow_at":"2026-01-01T00:00:14+00:00","healthy_samples":5,"valid_tokens_per_s":1000.0,"alert_at":1767225616.0}},{"kind":"receipt","recorded_at":1767225620.0,"operation_id":"OP-123","operator":"sre2","outcome":"executed","actual_node_uids":["uid-n-17","uid-n-32"],"receipt_ref":"scheduler-321"}],"server_time":1767225687,"valid_until":1767225646.0,"can_confirm":false,"eviction_authorized":false}}</script><script>"use strict";
+(() => {
+  const el = id => document.getElementById(id);
+  const offline = document.body.hasAttribute("data-preview");
+  const labels = {
+    current:"调查仍有效", resolved:"告警已解除", expired:"调查已过期", failed:"查询失败",
+    blocked:"队列饱和", exhausted:"查询已达上限", unverified:"尚无有效结果", truncated:"清单已截断",
+    review:"人工复核", partial:"部分范围", shared_domain:"共享域", undetermined:"未定界",
+    pending:"慢步待确认", normal:"当步正常", evidence_gap:"证据缺口", excluded_stage:"排除阶段",
+    compute:"计算", host:"主机调度", data:"取数", executed:"全部执行", failedReceipt:"失败或部分执行",
+    cancelled:"已取消", conflicting_evidence:"旁证冲突", possible_propagation:"可能为传播延迟",
+    common_shift:"组内共同偏移", unverified_collective:"通信证据不全", binding_conflict:"绑定冲突",
+    compute_off_critical_path:"计算退化未延长目标步关键路径",
+    missing_repeated_corroborated_phase:"缺少重复阶段退化或同资源旁证",
+    timing_only:"仅有时序", corroborated:"旁证支持", late_arrival:"通信迟到",
+    phase_regression:"本地阶段退化", pre_sync_regression:"同步前进度偏慢",
+  };
+  const gates = {
+    current:"当前调查已完成且有效", production:offline?"观测接口字段（合成）":"客户观测来源", complete:"节点范围已闭合",
+    snapshot:"平台核验快照", fresh:"快照时效", identity:"作业、运行尝试与更新号",
+    version:"调查 ID、版本与查询次数", bindings:"目标节点、Pod 与物理卡绑定",
+    impact:"负载、传播及业务影响已核实", checkpoint:"有效检查点",
+    capacity:"足量独立备机", placement:"调度放置兼容", approval:"审批已通过", rollback:"回退预案",
+  };
+  const label = s => labels[s] || s || "未知";
+  const part = (tag,text,cls="") => {
+    const node = document.createElement(tag);
+    node.textContent = text;
+    node.className = cls;
+    return node;
+  };
+  const list = xs => xs?.length ? xs.join("、") : "无";
+  const utc = stamp => new Date(stamp*1000).toISOString().replace("T"," ").slice(0,19)+" UTC";
+  function fields(id,rows) {
+    const node = el(id);
+    node.replaceChildren();
+    for(const [term,value] of rows) node.append(part("dt",term),part("dd",value ?? "未提供"));
+  }
+  let view=null, deadline=0, alertDeadline=0, serial=0, busy=false, reading=false;
+  const text = (id,value) => {el(id).textContent=value;};
+  function notice(message, error=false) {
+    text("notice",message);
+    el("notice").classList.toggle("error",error);
+  }
+  async function api(action, body) {
+    const response=await fetch("api/handoff-"+action,{method:"POST",headers:{
+      "Content-Type":"application/json"
+    },body:JSON.stringify(body),signal:AbortSignal.timeout(8000)});
+    const data=await response.json();
+    if (!response.ok) throw Error(data.error || "服务暂不可用");
+    return data;
+  }
+  function renderNodes(live) {
+    el("nodes").replaceChildren();
+    const last=view.rolling.last_observation;
+    const changed=last && last.added && last.removed ? "新增 "+list(last.added)+"　退出 "+list(last.removed) : "无可比快照";
+    text("changes",live ? changed : "以下仅为历史或待核实线索，不得沿用旧清单。");
+    const active=live ? view.rolling.current_review_node_uids : [];
+    for(const n of view.nodes) {
+      const review=active.includes(n.node_uid);
+      const card=part("article","",review?"review":"");
+      const top=part("div","","row split");
+      top.append(part("h3",n.node || n.node_uid),part("span",review?"人工复核":live?"仅调查":"非当前","badge "+(review?"ok":"")));
+      card.append(top,part("p",n.node_uid,"muted"));
+      for(const m of n.members) {
+        card.append(part("p","R"+m.rank+"　"+(m.physical_npu || "设备未知")+" · "+(m.pod_uid || "Pod 未知")+" · "+label(m.evidence)+" · "+label(m.confidence)));
+      }
+      for(const s of n.support) {
+        const amount = s.extra_ms==null?"退化":"增加 "+Number(s.extra_ms.toFixed(2))+" ms";
+        const values = s.healthy_median==null || s.incident_value==null?"":"　"+s.healthy_median+" → "+s.incident_value;
+        card.append(part("p","R"+s.rank+"　"+label(s.phase)+amount+" · Step "+list(s.supporting_steps)),
+          part("p",s.metric+values,"muted"));
+      }
+      if(n.reasons.length) card.append(part("p",list(n.reasons.map(label)),"muted"));
+      el("nodes").append(card);
+    }
+    if (!view.nodes.length) el("nodes").append(part("p","本版没有可展示的节点证据。"));
+  }
+  function drawHistory(changed) {
+    const [confirmed, receipt] = view.history;
+    el("history").replaceChildren();
+    if(!confirmed) el("history").append(part("p","尚未登记人工交接。","muted"));
+    for(const item of view.history) {
+      const a=part("article","");
+      a.append(part("strong",item.operation_id+" · "+(item.kind==="confirmed"?"交接已记录":label(item.outcome==="failed"?"failedReceipt":item.outcome))),
+        part("p",item.operator+" · "+utc(item.recorded_at),"muted"));
+      a.append(part("p",item.kind==="confirmed"?"版本 "+item.revision+" · 计划节点 "+list(item.node_uids)+" · "+item.proof.approval_ref:
+        "回执 "+item.receipt_ref+" · 实际节点 "+list(item.actual_node_uids)));
+      el("history").append(a);
+    }
+    el("entry").hidden=!!receipt || offline;
+    if(!changed) return;
+    el("ack").checked=false;
+    el("op").readOnly=!!confirmed;
+    el("op").value=confirmed?.operation_id || "";
+    el("receipt-fields").hidden=!confirmed;
+    el("outcome").value=el("ref").value="";
+    text("entry-title",confirmed?"登记外部执行回执":"人工确认");
+    text("action-note",confirmed?"按原交接单记录调度系统的实际结果。部分执行请选择失败或部分执行。":"确认将完整清单转交现有调度流程。提交时会重新核对最新证据。");
+    text("ack-text",confirmed?"已核对原操作单和实际执行结果":"已核对本次调查、节点和审批材料");
+    text("commit",confirmed?"登记执行回执":"确认交接并记录");
+    el("actual").replaceChildren();
+    for(const uid of confirmed?.node_uids || []) {
+      const box=document.createElement("input");
+      box.type="checkbox";box.value=uid;
+      const option=part("label","");
+      option.append(box,document.createTextNode(uid));
+      el("actual").append(option);
+    }
+  }
+  let recoveryDeadline=0;
+  function drawRecovery(r) {
+    const states={pending:"待回执",incomplete:"处置未完成",target_present:"目标仍在作业中",
+      observing:"观察中",replaying:"重算中",stable:"稳定恢复",degraded:"未达标",relapsed:"复发"};
+    el("recovery").hidden=!view.history.length;
+    text("recovery-status",states[r.status] || "证据缺口");
+    el("recovery-status").className="badge "+(r.stable_verified?"ok":"warn");
+    text("recovery-reason",r.reason);
+    const strip=el("progress-strip"), line=el("timeline"), rows=[];
+    strip.replaceChildren();line.replaceChildren();
+    for(const item of r.recent || []) {
+      strip.append(part("span","#"+item.step+(item.passed?" ✓":" ×"),"badge "+(item.passed?"ok":"warn")));
+    }
+    if(r.new_attempt_id) rows.push(["运行尝试",view.history[0].identity.attempt_id+" → "+r.new_attempt_id+"　·　快照 "+utc(r.observed_at)]);
+    if(r.remaining_node_uids) rows.push(["目标仍在作业中",list(r.remaining_node_uids)+"　·　新运行共 "+r.active_node_count+" 台"]);
+    if(r.through_step!=null) {
+      rows.push(["恢复进度","检查点 #"+r.checkpoint_step+"　旧进度 #"+r.previous_high_water+"　当前 #"+r.through_step+
+        "　已重算 "+r.replayed_updates+" / "+r.rollback_steps+" 步"]);
+    }
+    if(r.consecutive!=null) rows.push(["连续达标",r.consecutive+" / "+r.required_steps+" 步"]);
+    const fmt=n=>Number(n.toFixed(2));
+    if(r.last_step_ms!=null) rows.push(["最近一步",fmt(r.last_step_ms)+" ms（上限 "+fmt(r.max_step_ms)+"）　"+
+      fmt(r.last_tokens_per_s)+" 有效 tokens/s（基线 "+fmt(r.healthy_tokens_per_s)+"，下限 "+fmt(r.min_tokens_per_s)+"）"]);
+    if(r.elapsed_s!=null) rows.push(["首慢步至稳定",r.elapsed_s+" 秒　·　"+
+      (r.sla_met==null?"未配置 SLA":(r.sla_met?"达标":"超时")+"（目标 "+r.sla_target_s+" 秒）")]);
+    fields("recovery-info",rows);
+    if(r.timeline) {
+      const stages=["首慢步完成","告警入队","人工交接","开始处置","首次成功更新","稳定恢复"];
+      stages.forEach((stage,i)=>{
+        const cell=part("div",stage);
+        const time=r.timeline[i];
+        cell.append(part("strong",time==null?"待核验":"+"+Number((time-r.timeline[0]).toFixed(3))+" s"));
+        if(time!=null) cell.title=utc(time);
+        line.append(cell);
+      });
+    }
+  }
+  function tick() {
+    if (!view) return;
+    const now=performance.now(),left=Math.ceil((deadline-now)/1000);
+    if(!offline && now>=recoveryDeadline && view.recovery.valid_until!=null) {
+      drawRecovery({status:"evidence_gap",reason:"恢复快照或训练进度已过期，等待重新核验。"});
+      recoveryDeadline=Infinity;
+    }
+    const active=offline || now<alertDeadline;
+    const validity=active ? view.rolling.validity : "expired";
+    const current=validity==="current";
+    const ready=view.can_confirm && current && (offline || left>0);
+    const receipt=view.history.length===1;
+    text("count",current?view.rolling.current_review_node_uids.length:"—");
+    text("valid",label(validity));
+    el("valid").className="badge "+(current?"ok":"warn");
+    if(!current && el("nodes").querySelector(".review")) renderNodes(false);
+    el("decision").className="message "+(ready?"ok":"warn");
+    text("decision",view.history.length?"已有交接记录，请按原单核对回执。禁止重复交接。":
+      !current?"当前清单不可用。请核实调查状态，不能根据旧结果处置。":
+      ready?"核验通过，可转交 SRE 人工处理。"+(offline?"当前是离线样例。":"本次核验最多剩余 "+left+" 秒。"):
+      "暂缓交接。请核实下方未通过的条件，保留已定位范围。");
+    if(!offline && left<=0 && view.checks.fresh) {
+      view.checks.fresh=false;
+      el("ack").checked=false;
+      drawChecks();
+    }
+    if(!active && view.checks.current){view.checks.current=false;drawChecks();}
+    el("commit").disabled=offline || busy || !el("ack").checked || !(ready || receipt);
+  }
+  function drawChecks() {
+    el("checks").replaceChildren();
+    const count=Object.keys(gates).filter(k=>view.checks[k]).length;
+    text("score",count+" / "+Object.keys(gates).length+" 通过");
+    for(const [key,title] of Object.entries(gates)) {
+      const line=part("li",title);
+      line.append(part("b",view.checks[key]?"通过":"未通过",view.checks[key]?"ok":"warn"));
+      el("checks").append(line);
+    }
+  }
+  function show(data, start) {
+    const changed=data.version!==view?.version || view?.history.length!==data.history.length ||
+                  data.rolling.validity!==view?.rolling.validity;
+    view=data;
+    deadline=start+(view.valid_until-view.server_time)*1000;
+    alertDeadline=start+(view.rolling.deadline_at-view.server_time)*1000;
+    const i=data.identity, b=data.baseline, p=data.proof, c=data.coverage;
+    text("job",i.run_id+"　/　"+i.attempt_id);
+    text("context",[i.cluster_id,i.namespace,"版本 "+data.revision,"查询 "+(data.check_attempt??"待执行"),
+      offline?"合成回放":data.source==="customer_observed"?"客户观测":"模拟或待核实"].join("　·　"));
+    text("step","#"+i.step_id);
+    text("extra",b.extra_ms==null?"—":(b.extra_ms>=0?"+":"")+Number(b.extra_ms.toFixed(2))+" ms");
+    text("wait",data.waiting_ranks.length);
+    text("scope",label(data.scope_status || data.state));
+    renderNodes(data.rolling.validity==="current");
+    const gaps=(c.incomplete_groups || []).map(g=>
+      g.role+" / "+g.group_id+"（可比 "+g.comparable_ranks+" / "+g.expected_ranks+"）");
+    if(c.incomplete_group_count>gaps.length) gaps.push("另有 "+(c.incomplete_group_count-gaps.length)+" 组");
+    fields("impact",[
+      ["等待成员",list(data.waiting_ranks.map(r=>"R"+r))],["共享通信组",list(data.shared_groups)],
+      ["共同偏移",list(data.common_shifts.map(g=>g.role+" / "+g.group_id))],
+      ["绑定未决",list(data.unresolved_ranks.map(r=>"R"+r))],
+      ["可比成员",c.expected_ranks==null?"未进行全员初筛":c.comparable_ranks+" / "+c.expected_ranks],
+      ...(gaps.length?[["覆盖不足的组",list(gaps)]]:[]),
+      ["查询缺口",data.scope_status?"初筛未展开 "+c.screen_omitted+"　资源未查 "+c.resource_omitted+"　异常数据源 "+list(c.telemetry_gaps):"尚无覆盖结论"]
+    ]);
+    drawChecks();
+    text("age",p.observed_at?"平台快照 "+p.observed_at:"未取得可用的平台快照");
+    fields("proof",[["检查点",p.checkpoint_id],["备机",list(p.spare_node_uids)],["审批",p.approval_ref],["回退",p.rollback_ref]]);
+    fields("ids",[["调查 ID",data.task_id],["查询状态",data.state],["调查截止",utc(data.rolling.deadline_at)],["停止原因",data.rolling.stop_reason||"无"]]);
+    drawHistory(changed);
+    recoveryDeadline=start+(data.recovery.valid_until-data.server_time)*1000;
+    drawRecovery(data.recovery);
+    el("board").hidden=false;
+    tick();
+  }
+  function invalidate() {
+    ++serial;
+    view=null;reading=false;
+    el("board").hidden=true;
+    el("ack").checked=false;
+    el("commit").disabled=true;
+  }
+  async function refresh(quiet=false) {
+    if(busy || !el("tasks").value || (quiet && reading)) return;
+    if(!quiet) invalidate();
+    const ticket=++serial, start=performance.now();
+    reading=true;
+    try {
+      const data=await api("detail",{task_id:el("tasks").value});
+      if(ticket!==serial) return;
+      show(data,start);
+      if(!quiet) notice("每 5 秒刷新当前调查。修改操作单前请核对目标版本。");
+    } catch(e) {
+      if(ticket===serial) {invalidate();notice(e.message+"，请重新刷新。",true);}
+    } finally {if(ticket===serial)reading=false;}
+  }
+  async function load() {
+    invalidate();
+    const ticket=serial;
+    el("tasks").replaceChildren();
+    el("tasks").disabled=el("refresh").disabled=true;
+    try {
+      const {tasks}=await api("list",{});
+      if(ticket!==serial)return;
+      for(const t of tasks) el("tasks").add(new Option([t.identity.run_id,t.identity.attempt_id,"#"+t.identity.step_id,t.task_id.slice(0,8)].join(" · "),t.task_id));
+      const focus=new URLSearchParams(location.search).get("task_id");
+      if(/^[a-f0-9]{32}$/.test(focus)){
+        if(!tasks.some(t=>t.task_id===focus)) el("tasks").add(new Option("指定调查 "+focus,focus));
+        el("tasks").value=focus;
+      }
+      if(!el("tasks").value){notice("当前没有观测告警。");return;}
+      el("tasks").disabled=el("refresh").disabled=false;
+      await refresh();
+    } catch(e) {if(ticket===serial) notice(e.message,true);}
+  }
+  async function commit() {
+    if(!view || busy || el("commit").disabled) return;
+    const receipt=!!view.history.length;
+    const body={task_id:view.task_id,operator:el("operator").value.trim(),operation_id:el("op").value.trim()};
+    if(receipt) Object.assign(body,{receipt_ref:el("ref").value.trim(),outcome:el("outcome").value,
+      actual_node_uids:Array.from(el("actual").querySelectorAll("input:checked"),x=>x.value)});
+    else Object.assign(body,{acknowledged:el("ack").checked,version:view.version});
+    ++serial;reading=false;busy=true;
+    for(const id of ["load","tasks","refresh","commit"])el(id).disabled=true;
+    try {
+      const reply=await api(receipt?"receipt":"confirm",body);
+      notice(reply.status==="already_recorded"?"该操作已经登记。":"已写入台账，未发出任何调度命令。");
+    } catch(e) {notice(e.message,true);}
+    finally {
+      busy=false;
+      for(const id of ["load","tasks","refresh"])el(id).disabled=false;
+      el("ack").checked=false;
+      await refresh(true);
+    }
+  }
+  if(offline) {
+    const examples=JSON.parse(el("examples").textContent);
+    const run=()=>show(examples[el("case").value],performance.now());
+    el("case").addEventListener("change",run);run();
+    return;
+  }
+  el("tasks").addEventListener("change",()=>refresh());
+  el("load").addEventListener("click",load);
+  el("refresh").addEventListener("click",()=>refresh());
+  el("ack").addEventListener("change",tick);
+  el("commit").addEventListener("click",commit);
+  setInterval(tick,500);
+  setInterval(()=>{if(view && !document.hidden)refresh(true);},5000);
+  document.addEventListener("visibilitychange",()=>{if(!document.hidden && view){tick();refresh(true);}});
+})();
+</script></body>
+</html>

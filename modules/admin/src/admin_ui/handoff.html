@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>慢 Step 处置交接 · SREAgent</title>
+<link rel="stylesheet" href="handoff.css">
+<script defer src="handoff.js"></script>
+</head>
+<body>
+<header><div class="wrap bar"><div class="brand"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 17h6l4-12 5 22 4-10h5" fill="none" stroke="#69e2c8" stroke-width="3" stroke-linejoin="round"/></svg>SREAgent <span>训练运维</span></div><a href="./" id="home">返回管理后台 ↗</a></div></header>
+<main class="wrap">
+<div class="heading"><div><small>故障调查　/　SRE 交接</small><h1>慢 Step 处置交接</h1></div><span class="badge">仅记录交接，不执行驱逐</span></div>
+<section id="auth" class="panel row">
+<button id="load">加载调查</button>
+<label class="grow">近期告警<select id="tasks" disabled><option>请先加载调查</option></select></label>
+<button id="refresh" class="light" disabled>刷新</button>
+</section>
+<!-- offline-controls -->
+<p id="notice" role="status">加载本命名空间的观测告警。支持通过链接中的任务 ID 定位历史调查。</p>
+<div id="board" hidden>
+<section class="panel summary">
+<div class="row split"><h2 id="job"></h2><b class="badge" id="valid"></b></div>
+<p id="context" class="muted"></p>
+<div class="metrics"><div>目标更新<strong id="step"></strong></div><div>超额耗时<strong id="extra"></strong></div><div>当前复核节点<strong id="count"></strong></div><div>可能等待的 Rank<strong id="wait"></strong></div></div>
+<div id="decision" class="message"></div>
+</section>
+<section id="recovery" class="panel" hidden>
+<div class="row split"><h2>训练恢复核验</h2><b id="recovery-status" class="badge"></b></div>
+<p id="recovery-reason" class="muted"></p>
+<div id="progress-strip" class="row" aria-label="最近新增更新"></div>
+<dl id="recovery-info"></dl>
+<div id="timeline"></div>
+</section>
+<div class="cols">
+<div>
+<section class="panel"><div class="row split"><h2>节点与证据</h2><span id="scope" class="badge"></span></div>
+<p class="muted" id="changes"></p>
+<div id="nodes"></div>
+<h3>影响与未决范围</h3><dl id="impact"></dl>
+</section>
+<section class="panel"><h2>操作台账</h2><div id="history"></div></section>
+</div>
+<div>
+<section class="panel"><div class="row split"><h2>交接前核验</h2><b id="score"></b></div>
+<p class="muted" id="age"></p>
+<ul id="checks"></ul>
+<dl id="proof"></dl>
+</section>
+<section class="panel" id="entry">
+<h2 id="entry-title">人工确认</h2>
+<p class="muted" id="action-note">确认将完整清单转交现有调度流程。提交时会重新核对最新证据。</p>
+<label>经办人工号<input id="operator" maxlength="128" autocomplete="off"></label>
+<label>外部操作单号<input id="op" maxlength="128" placeholder="例如 OP-123" autocomplete="off"></label>
+<div id="receipt-fields" hidden>
+<label>外部执行结果<select id="outcome"><option value="">请选择</option><option value="executed">全部执行</option><option value="failed">失败或部分执行</option><option value="cancelled">已取消</option></select></label>
+<label>执行回执编号<input id="ref" maxlength="128"></label>
+<fieldset><legend>实际执行节点</legend><div id="actual"></div></fieldset>
+</div>
+<label class="ack"><input type="checkbox" id="ack"><span id="ack-text">已核对本次调查、节点和审批材料</span></label>
+<button id="commit" disabled>确认交接并记录</button>
+<p class="note">交接后由 SRE 在原调度系统操作。登记回执不代表训练已恢复。</p>
+</section>
+</div>
+</div>
+<details><summary>查看核验标识</summary><dl id="ids"></dl></details>
+</div>
+<!-- offline-guide -->
+</main>
+</body>
+</html>

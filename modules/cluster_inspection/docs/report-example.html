@@ -1,0 +1,72 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>夜莺 9.4 · 训练集群巡检报告</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1500px;padding:3vw;background:#f1f5fa;color:#193348;font:16px/1.6 system-ui;overflow-wrap:anywhere}
+header{padding:26px;background:#11324b;color:white;border-radius:15px}header p,.line{color:#bfe5ee;margin-bottom:0}.line,.cards{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1{font-size:clamp(23px,3vw,35px);line-height:1.35}h2{font-size:19px}.cards{margin:15px 0}
+article,section{padding:16px;background:white;border:1px solid #dfe6ed;border-radius:13px}article{flex:1 1 175px;font-size:14px}strong{display:block;font-size:24px;color:#005e64}
+.warn{color:#853900;background:#fff1d8;padding:7px 12px}p{margin:.45em 0}summary,button{cursor:pointer}
+.bar{background:#f1f5fa;position:sticky;top:0;padding:10px 0;z-index:1}button,input{font:inherit;border:1px solid #bdd0dc;border-radius:7px;background:white;padding:6px 10px;margin:3px;max-width:95%}input{width:310px}
+nav a{color:#075e77;margin:3px 12px 3px 0;display:inline-block}main section{margin-bottom:14px;scroll-margin-top:155px}section div{overflow:auto}
+table{width:100%;font-size:14px;border-collapse:collapse}td,th{text-align:left;padding:9px;border-bottom:1px solid #dfe6ed;min-width:86px;vertical-align:top}th{background:#e8f1f8}tr:nth-child(even){background:#f8fafc}td button{font-size:13px;color:#075e77;padding:2px 5px}
+@media(max-width:680px){.bar{position:static}main section{scroll-margin-top:0}}
+@media print{.bar,button.control{display:none}section div{overflow:visible}table{font-size:10px}td,th{min-width:0;padding:3px}tr{break-inside:avoid}header{color:#193348;background:white}.line,header p{color:#193348}}
+</style>
+<header><div class="line"><span>集群巡检　/　合成回放</span><span>lab-a3</span></div>
+<h1>窗口内有 2 台主机出现设备信号，涉及 1 个有双端旁证的接入交换机，另列 1 台基线偏移候选</h1><div>2026-01-01T00:00:00.000Z　至　2026-01-01T00:05:00.000Z</div>
+<p>计划　a3-handoff-001　任务　本地记录</p></header>
+<div class="cards"><article>信号主机<strong>2</strong></article><article>共享域事件<strong>1</strong></article><article>仅共同接入<strong>0</strong></article><article>偏移候选主机<strong>1</strong></article><article>有值 / 计划目标指标对<strong>36 / 37</strong></article></div>
+<section class="notes"><p><b>策略版本 builtin-v2 · 阈值候选 0 项 · 共享存储同窗线索 0 组。候选不计为已确认故障。</b></p><p><b>设备信号主机　node-a、node-b</b></p><p><b>基线偏移候选　node-0000</b></p><p><b>共享网络域　sw-1</b></p><p><b>首个缺口　prom-000005 · node_pressure_cpu_waiting_seconds_total · 失败 · node_uid=node-c</b></p><b>查询与采样覆盖 · 部分</b>
+<p>失败 1 · 有值 36。日志原始组 1，同源重复 0，报告引用 0。</p>
+<p class="warn">有未覆盖的设备、指标或日志。先核对未决列表，不得据此排除其他异常。</p>
+<p>主机按 UID 去重。基线候选与设备信号可能重叠，不相加。共享域和日志关联不能证明根因。历史信号不代表当前仍有故障，未见信号也不保证健康。</p>
+<details><summary>值班复核顺序</summary>先看设备事件和未决范围，再核对同域端口和日志时间。健康值 0 表示采样当时异常，最后有效读数可能早于窗口结束。计数增量只定位在两个采样点之间。需核实告警码时同时查看设备型号和字典版本。报告不执行任何处置。</details></section>
+<div class="bar"><input type="search" id="filter" placeholder="查节点、端口、指标或引用" aria-label="筛选证据"><button id="reset">全部证据</button><span id="count"></span><nav id="sections"></nav></div>
+<main id="tables"></main><noscript>要查看本地明细表格，请使用允许 JavaScript 的浏览器打开此文件。</noscript>
+<script type="application/json" id="data">[["signals","设备异常信号",["节点 UID","Die","指标","末次信号 UTC","窗口内事实","最后有效读数","同 Die 关联","批次"],[["node-a","0","npu_chip_info_health_status","2026-01-01T00:00:10.000Z","健康值 0","1 @ 2026-01-01T00:00:20.000Z","both_health_zero","prom-000001"],["node-a","0","npu_chip_info_network_status","2026-01-01T00:00:10.000Z","健康值 0","1 @ 2026-01-01T00:00:20.000Z","—","prom-000001"],["node-a","1","npu_chip_info_health_status","2026-01-01T00:00:10.000Z","健康值 0","1 @ 2026-01-01T00:00:20.000Z","—","prom-000002"],["node-b","0","npu_chip_info_network_status","2026-01-01T00:00:10.000Z","健康值 0","1 @ 2026-01-01T00:00:20.000Z","—","prom-000001"]]],["domains","共享网络域",["引用","交换机 UID","UTC","结论","节点 UID","端口","丢弃增量","支持该域","节点事件","端口批次","日志"],[["domain-000001","sw-1","2026-01-01T00:00:10.000Z","共享域证据","node-a","p1",2.0,"是","event-000001","prom-000003","—"],["domain-000001","sw-1","2026-01-01T00:00:10.000Z","共享域证据","node-b","p3",4.0,"是","event-000002","prom-000003","—"]]],["baseline","需复核的基线比较",["引用","节点 UID","对象明细","指标","结果","方向或缺口","历史窗","同类对象","批次"],[["baseline-000001","node-0000","0","npu_chip_info_aicore_current_freq","双侧偏移","偏低",20,5,"prom-000004"],["baseline-000002","node-0000","0","npu_chip_info_power","双侧偏移","偏低",20,5,"prom-000004"],["baseline-000003","node-0000","0","npu_chip_info_temperature","双侧偏移","偏高",20,5,"prom-000004"],["baseline-000004","node-0000","0","npu_chip_info_utilization","双侧偏移","偏低",20,5,"prom-000004"]]],["gap","未决范围与查询缺口",["批次","对象","状态","原因","相关目标"],[["prom-000005","node_pressure_cpu_waiting_seconds_total","失败","transport_error","node_uid=node-c"],["prom-000003","sre_a3_switch_interface_rx_discards_total","判据未决","stale_sample","switch_uid=sw-1 / port=p1"],["prom-000003","sre_a3_switch_interface_rx_discards_total","判据未决","stale_sample","switch_uid=sw-1 / port=p2"],["prom-000003","sre_a3_switch_interface_rx_discards_total","判据未决","stale_sample","switch_uid=sw-1 / port=p3"],["prom-000003","sre_a3_switch_interface_rx_discards_total","判据未决","stale_sample","switch_uid=sw-1 / port=p4"],["prom-000005","node_pressure_cpu_waiting_seconds_total","判据未决","unverified_query","node_uid=node-c"]]],["events","节点事件",["引用","节点 UID","UTC","Die 数","已绑定卡数","信号批次","日志"],[["event-000001","node-a","2026-01-01T00:00:10.000Z",2,2,"prom-000001、prom-000002","context-event-000001"],["event-000002","node-b","2026-01-01T00:00:10.000Z",1,1,"prom-000001","—"]]],["context","时间关联",["引用","UID","观测 UTC","原始组","时间关系"],[["context-event-000001","node-a","2026-01-01T00:00:10.000Z","log-000001","same_timestamp"]]],["logs","日志来源与引用",["记录组","UID","原始时间","编码体系","代码","动作","冲突","批次","报告引用"],[["log-000001","node-a","2026-01-01T00:00:10Z","未分类","—","—","—","es-000001","—"]]],["queries","查询覆盖",["批次","数据源","指标或日志","查询状态","样本覆盖","原因"],[["es-000001","ES","设备日志","complete","1 条可回查",""],["es-000002","ES","设备日志","complete","0 条可回查",""],["prom-000001","Prometheus","npu_chip_info_health_status","complete","有值 2",""],["prom-000001","Prometheus","npu_chip_info_network_status","complete","有值 2",""],["prom-000002","Prometheus","npu_chip_info_health_status","complete","有值 2",""],["prom-000002","Prometheus","npu_chip_info_network_status","complete","有值 2",""],["prom-000003","Prometheus","sre_a3_switch_interface_rx_discards_total","complete","有值 4",""],["prom-000004","Prometheus","npu_chip_info_aicore_current_freq","complete","有值 6",""],["prom-000004","Prometheus","npu_chip_info_temperature","complete","有值 6",""],["prom-000004","Prometheus","npu_chip_info_power","complete","有值 6",""],["prom-000004","Prometheus","npu_chip_info_utilization","complete","有值 6",""],["prom-000005","Prometheus","node_pressure_cpu_waiting_seconds_total","failed","失败 1","transport_error"]]]]</script>
+<script>
+const $=id=>document.getElementById(id),data=JSON.parse($('data').textContent);
+function put(parent,tag,value,cls){
+  const el=document.createElement(tag); if(value!==undefined)el.textContent=value;
+  if(cls)el.className=cls; parent.appendChild(el);return el
+}
+function filterBy(text){$('filter').value=text;draw();$('tables').scrollIntoView()}
+function draw(print=false){
+  $('sections').replaceChildren();$('tables').replaceChildren();
+  const q=$('filter').value.trim().toLowerCase();let total=0;
+  for(const [key,title,cols,records] of data){
+    const rows=q?records.filter(r=>r.some(x=>String(x).toLowerCase().includes(q))):records;
+    if(!rows.length)continue;
+    total+=rows.length;
+    put($('sections'),'a',title+' '+rows.length).href='#'+key;
+    const area=put($('tables'),'section');area.id=key;
+    put(area,'h2',title+' · '+rows.length+' 条');
+    let page=0;
+    const box=put(area,'div'),controls=put(area,'footer');
+    function show(){
+      box.replaceChildren();controls.replaceChildren();
+      const table=put(box,'table'),head=put(table,'tr');
+      for(const col of cols)put(head,'th',col);
+      for(const row of (print?rows:rows.slice(page*40,page*40+40))){
+        const tr=put(table,'tr');
+        for(const value of row){
+          const td=put(tr,'td'),text=String(value??'—');
+          if(/^(?:(?:prom|es|baseline|code|log|event|domain|context-event|context-domain)-\d+)(?:、(?:prom|es|log)-\d+)*$/.test(text)){
+            for(const ref of text.split('、'))put(td,'button',ref).onclick=()=>filterBy(ref)
+          }else td.textContent=text
+        }
+      }
+      if(!print&&rows.length>40){
+        const prev=put(controls,'button','上一页','control');prev.disabled=!page;prev.onclick=()=>{page--;show()};
+        put(controls,'span',' '+(page+1)+' / '+Math.ceil(rows.length/40)+' ');
+        const next=put(controls,'button','下一页','control');next.disabled=(page+1)*40>=rows.length;next.onclick=()=>{page++;show()}
+      }
+    }
+    show()
+  }
+  $('count').textContent=total+' 条明细 · 点击引用联查';
+}
+$('filter').oninput=()=>draw();$('reset').onclick=()=>filterBy('');
+window.onbeforeprint=()=>draw(true);window.onafterprint=()=>draw();draw();
+</script></html>

@@ -1,0 +1,88 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Xing4.1｜A3 客户现场数据确认与补采</title>
+<style>
+body{max-width:1100px;margin:auto;padding:3vw;background:#eff4f7;color:#19354b;font:16px/1.7 system-ui}section,header{background:white;border-radius:15px;padding:3%;margin-bottom:20px}header{background:#103550;color:white}header small{color:#83e7ce}h1,h2,h3{line-height:1.35}a,b{color:#036c64}aside{background:#e1f6ef;padding:16px;border-left:5px solid #118273}article{border-top:1px solid #ccdce3;padding:12px 0}p{margin:8px 0}input,select,button{font:inherit;border:1px solid #98adb8;padding:6px;border-radius:6px;max-width:100%;box-sizing:border-box}input{width:65%}button{background:#116e66;color:white;cursor:pointer}pre{overflow:auto;padding:14px;background:#12364e;color:white}table{border-collapse:collapse;width:100%}td,th{text-align:left;vertical-align:top;padding:9px;border-bottom:1px solid #cedee3}th{background:#edf5f9}code{overflow-wrap:anywhere}@media print{article,tr{break-inside:avoid}button{display:none}header,pre{color:black;background:white}pre{white-space:pre-wrap}}
+</style>
+<header><small>客户现场工作表　/　MindSpore · 昇腾 A3　/　Xing4.1</small><aside style="padding:14px;background:#fff0ce;color:#563815">历史版本，仅供追溯。<a href="../../../modules/step_trace/docs/index.html">查看当前灰色故障方案</a></aside><h1>从一次慢 Step 核对到一台候选主机</h1>先请客户展示一个真实慢窗口。每项先看原始样本，再记录缺口、责任人和补采安排。所有字段名均为建议映射，客户可沿用现有格式。</header>
+<section><p><a href="Xing4.1-A3-%E5%AE%A2%E6%88%B7%E9%87%87%E9%9B%86%E5%85%A8%E6%99%AF%E5%9B%BE.html">先看一张图　｜　每个阶段需要哪些数据、用什么采</a></p><h2>开场可以直接这样问</h2>
+<aside>请选一次有明显降速的训练，给我们看同一轮运行中正常和异常两段的原始日志、当时的并行组与机器分配、对应时间的设备和网络监控。再挑一个受影响通信组，看看每个成员在同一步、同一微批、同一操作上留下了哪些时间记录。暂时不用开任何新开关。</aside>
+<p>请训练研发、调度平台、NPU 运维和网络存储同事一起核对。建议先取异常前后各 5 分钟，再取同配置同阶段健康对照，窗口不足以覆盖完整日志周期或采样轮次时扩大范围。历史缺失只能标缺，新增点只能验证后续样本。</p>
+<p>可交付脱敏日志片段、CSV 或 JSONL、拓扑快照和带时间范围的查询结果。保留一致的匿名关联 ID、时区、单位和原始字段说明，无需训练文本、模型权重、密钥或完整环境变量。</p>
+<label>作业与时间窗口 <input id="job" placeholder="作业代号 / 启动轮次 / 时区 / 正常与异常区间"></label></section>
+<section><h2>第一轮　只读现有数据</h2>
+<article><h3>01　训练研发｜日志中的一个 Step 到底覆盖什么？</h3>
+<p><b>请出示</b>　镜像版本、MindSpore、CANN、驱动、实际训练框架及版本，图模式或 PyNative、是否下沉、sink_size、微批与累积次数、重算和通信重叠配置。确认是否真用 MindFormers、HyperParallel、TaskD、msMonitor，记录各自开关。</p>
+<p><b>没有就补</b>　从已生效的启动参数和回调配置摘录白名单字段。请研发用相邻两条日志对照优化器成功更新计数，说明跳步、恢复和计数重置。下次启动仅由主进程异步输出一次配置摘要，配置变化另记。口径未明时只比较相同日志窗口。</p></article>
+<article><h3>02　训练研发｜同样工作量下真的变慢了吗？</h3>
+<p><b>请出示</b>　作业 ID、启动轮次、日志 Rank、窗口起止、累计成功更新数、耗时、有效 tokens、训练阶段、溢出和保存标记。问清只打印 Rank 0 还是各进程都有。</p>
+<p><b>没有就补</b>　先查原始 stdout 或日志平台。若只有 loss，利用现有训练回调按原打印周期记录主机单调时钟差及已有计数，每作业每窗口一条。不要为了取值回读设备张量。无成功更新数时仅报迭代区间。无进度时查最后心跳、退出与恢复记录。</p>
+<p><b>现场验算</b>　两条日志之间 12 秒，成功更新从 100 到 110，区间均值为 1.2 秒。不能把它赋给第 110 步或每个 Rank。</p></article>
+<article><h3>03　并行框架负责人｜哪些 Rank 真在做同一段工作？</h3>
+<p><b>请出示</b>　实际启用的 DP、TP、PP、EP 等并行维度，组 ID 和完整成员表，流水段、微批、桶或分块、专家及更新分工。选一次集合通信，指出成员和操作顺序。</p>
+<p><b>没有就补</b>　从已有分组初始化配置或框架创建组的位置导出组名、成员、角色及版本，每次建组或重建时一次，按组去重。复用已知成员列表，不额外做集合通信。仅有全局 Rank 表不能推断业务子组，缺组时停止组内排名。</p></article>
+<article><h3>04　调度平台｜异常当时这个 Rank 在哪台机器哪张卡？</h3>
+<p><b>请出示</b>　job、attempt、global/local rank、Pod UID、进程、节点、容器逻辑设备号、物理 NPU 标识、有效起止时间和重调度事件。</p>
+<p><b>没有就补</b>　平台导出调度事件、Pod 分配和设备插件映射，训练侧启动日志补进程与逻辑卡绑定。按启动与变更各存一次，每 Rank 一行。抽查一个迁移过的 Rank。不能按 local rank 猜物理卡，缺历史映射只报 Rank。</p></article>
+<article><h3>05　模型研发｜迟到成员是否多干了活？</h3>
+<p><b>请出示</b>　每 Rank 的有效序列长度、tokens、微批数。若启用专家路由、稀疏分块或分片更新，再看对应路由量、分块数、Owner 工作量和重算差异。</p>
+<p><b>没有就补</b>　复用数据装箱器和框架已有统计，按同一采样键附已有主机端计数或摘要，每命中 Rank 一条。仅有全局 tokens 时不能证明各 Rank 等量。动态计数只在设备端且需额外同步时保留未知，禁止逐专家导出或据此判坏机。</p></article>
+<article><h3>06　基础设施运维｜是否有独立证据指向本机或共享路径？</h3>
+<p><b>请出示</b>　相同窗口内目标卡、同机其他卡、异机同角色对照的健康事件、频率、温度、功率、错误增量、CPU 限流、存储读延迟和队列。网络侧提供 NPU 到 HCCS 或 RoCE 端口、对端与交换路径，双端错误、重试、拥塞和切路事件。</p>
+<p><b>没有就补</b>　从现有 NPU Exporter、主机与容器监控、存储平台和网管导出原周期序列，注明计数器重置。缺连线时由平台按资产和端口邻居关系建表，变更时更新。每设备或端口一份，避免按 Rank 重复抓取。缺独立证据只列候选，缺路径不点名端口。</p></article>
+<article><h3>07　平台与训练研发｜时间能对齐吗，样本有没有缺？</h3>
+<p><b>请出示</b>　时间戳单位、时钟域、主机校时偏差、设备时间关联方法及误差、采样周期、预计与实到成员、丢样和文件轮转记录。</p>
+<p><b>没有就补</b>　读取已有校时监控，采集端每窗口按组统计覆盖率及丢样。主机已校时也不能直接相减两张卡的 Event 时间。缺可信映射时只看各卡本地时长相对自身基线的偏离。差值落入合并误差范围时不排先后。</p></article></section>
+<section><h2>第二轮　区分本地先慢和被动等待</h2>
+<article><h3>08　训练平台｜有哪些逐 Rank 阶段记录？</h3>
+<p><b>先查文件</b>　请平台确认 TaskD Worker 是否已初始化、输出卷和滚动策略。以 MindCluster 7.2 RC1 对应版本为例，在训练容器内只读查看目录。自定义挂载以现场为准。</p>
+<pre>base=/user/cluster-info/profiling
+if [ -n "${MINDX_TASK_ID:-}" ]; then base="$base/$MINDX_TASK_ID"; fi
+ls -ld "$base"
+ls -1 "$base" | head -20</pre>
+<p>选同组每个成员同一更新的原始记录，核实 Step、DataLoader、SaveCheckpoint 以及已存在的通信记录是否真的出现。已有 msMonitor、msPTI 数据也先看活动名、起止、单位、组和序号。Host API、设备执行和等待要分别标明。通信区间长无法证明本地先慢。</p>
+<p><b>没有就补</b>　若 Worker、配置挂载和输出卷齐全，可在同版本隔离测试作业评估 data-trace ConfigMap 的 profilingSwitch。基础项按版本联动，CommunicationOperator 保持 off。核实实际文件、滚动量和开销后再决定是否使用。未接入可能要改启动入口并重启。客户禁止轻量 profiling 时跳过。MindSpore 上不能凭 FP 开关推定前反向都有记录。</p></article>
+<article><h3>09　框架研发｜通信输入在设备上什么时候真正写完？</h3>
+<p><b>请现场指认</b>　选固定微批的一个梯度桶，例如一组要共同归约的梯度。找到最后一次写入该桶的生产流和真实依赖。多个写入流时要有既有汇合点。Python 发起通信的时间不能替代写完时间。</p>
+<p><b>没有就补</b>　先查可复用的框架事件。无可用记录时在同版本测试作业用 MindSpore runtime.Event 的计时能力，在实际设备流标记可比起点 E0、最后写完 E1。事件完成后用本卡 elapsed_time 得到 E0→E1 的进度耗时，包含前序依赖。对照自身健康基线和同角色偏差，只能先筛查迟到候选。</p></article>
+<article><h3>10　框架研发｜下游真正被挡住多久，之前又在等谁？</h3>
+<p><b>没有就补</b>　在消费者流已有等待之前标 E2，依赖释放之后、首个消费操作之前标 E3。E2→E3 只有在中间无其他工作时才近似暴露等待。保留生产者、消费者、stream、前序操作 ID 和原有等待关系。取数阻塞可在已有取数据调用前后用主机单调时间记录，预取后台耗时单列。</p>
+<p>优先框架已有钩子，其次训练侧封装，仅在确认使用 HyperParallel 且钩子不可用时评估最小源码改动。图下沉后若只能看到整个图的提交，保留 Host 区间。无法验证真实流、等待边或上游工作时，只报受影响组或迟到成员。</p>
+<aside>例　R3 在 AR1 等 R1，R1 又在 RS0 等 R0。要追到 R0，须在同一更新取得两组成员记录及 R1 的依赖边。只拿到 AR1 时，最多说 R1 晚到。不同步的样本不能拼成一次传播。</aside></article>
+<h3>新增点的试点约定</h3>
+<p>默认关闭。先在同类测试作业约定吞吐和尾延迟预算。可从每 20 个逻辑更新共同选 1 次开始，固定组、微批、桶及偏移，每命中 Rank 最多 4 个新设备事件。利用本地相同计数决定是否命中，不增加广播。只在框架允许的上下文延迟 query，完成后再算时差。事件池和输出队列有界，满则丢样计数。禁止强制同步、阻塞写盘、逐步回读张量及全量跟踪。</p>
+<p>同镜像同负载交替开关，比较有效吞吐、整体与命中步 P50/P99、CPU、HBM、输出量、队列和丢样。未验证或超预算就退回第一轮。短暂慢步可能完全漏采。全组 64 人、每分钟 60 次更新时约 192 条记录/分钟，按 256 字节一条估算为 48 KiB/分钟，未含传输索引。明细进短期缓存，监控系统只收窗口聚合。</p></section>
+<section><h2>离场前　用一个真实样本验收</h2>
+<p>将同一操作的全部成员排在一起。下面是便于客户导出的示例，两行仅示意字段。时间为本卡相对耗时，不能直接推断跨卡到达差。</p>
+<pre>job,attempt,update,micro,group,op_seq,bucket,rank,node,npu,work_tokens,progress_ms,exposed_wait_ms,predecessor
+A,2,804,3,DP7,18,B0,0,H0,D0,4096,98,1,backward_17
+A,2,804,3,DP7,18,B0,1,H1,D0,4096,60,35,backward_17</pre>
+<p>附表说明组成员、物理绑定有效期、边界定义、时间误差和采样丢失。缺失用 null 加原因。示例没有历史基线和独立设备证据，不能据此驱逐 H0。</p>
+<table><tr><th>拿到的证据</th><th>现场可交付的结论</th></tr>
+<tr><td>日志 + 更新口径</td><td>哪个窗口慢、是否停步。只看到 Rank 0 日志不能判断 Rank 0 慢。</td></tr>
+<tr><td>再有完整组、同段进度和负载</td><td>按本地基线筛查异常成员。时间对齐可信时才比较到达顺序。</td></tr>
+<tr><td>再有消费者等待、上游依赖及多步对照</td><td>区分本地偏离和等待传播。缺哪条边就停在哪个组。</td></tr>
+<tr><td>再有当时的绑定、独立设备异常及对照</td><td>排除共享路径和负载差异后交人工复核。任何单个等待值或告警都不自动触发驱逐。</td></tr></table>
+<h3>现场记录</h3><p>逐项选择状态，填写样本位置、缺口、责任人和计划日期。记录仅保存在当前页面，关闭前导出。导出的 HTML 可离线重开继续编辑。</p>
+<button id="save">导出填写后的 HTML</button> <button onclick="window.print()">打印</button> <span id="count"></span>
+<p>相关资料　<a href="Xing4.1-%E8%AF%8A%E6%96%AD%E4%BD%93%E7%B3%BB%E5%85%A8%E6%99%AF%E4%B8%8E%E9%AA%8C%E8%AF%81.html">模拟全景与验收</a> · <a href="Xing4.1-A3-Step-Trace%E5%85%A8%E6%99%AF%E5%9B%BE.html">阶段图</a> · <a href="https://www.hiascend.com/document/detail/zh/mindcluster/72rc1/clustersched/dlug/dl_resume_112.html">MindCluster 7.2 RC1 TaskD</a> · <a href="https://www.mindspore.cn/docs/en/r2.5.0/api_python/runtime/mindspore.runtime.Event.html">MindSpore 2.5 Event</a>。正式接入按客户安装版本复核。</p></section>
+<script>
+const items=[...document.querySelectorAll('article')];
+for(const item of items){
+ if(item.querySelector('select')) continue;
+ const title=item.querySelector('h3').textContent;
+ const s=document.createElement('select');
+ s.setAttribute('aria-label',title+' 状态');
+ for(const v of ['待确认','样本已核验','部分具备','需补采','不适用'])s.add(new Option(v,v));
+ const note=document.createElement('input');
+ note.placeholder='样本位置、缺口、负责人、时间';note.setAttribute('aria-label',title+' 备注');
+ item.append(s,' ',note);
+}
+function count(){document.getElementById('count').textContent='已记录 '+items.filter(i=>i.querySelector('select').selectedIndex>0).length+' / '+items.length}
+document.addEventListener('change',count);count();
+document.getElementById('save').onclick=()=>{
+ for(const field of document.querySelectorAll('input'))field.setAttribute('value',field.value);
+ for(const s of document.querySelectorAll('select'))for(const o of s.options)o.toggleAttribute('selected',o.selected);
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['<!doctype html>',document.documentElement.outerHTML],{type:'text/html;charset=utf-8'}));
+ a.download='Xing4.1-A3-现场核对记录.html';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+};
+</script></html>

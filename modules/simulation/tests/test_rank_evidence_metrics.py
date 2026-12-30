@@ -9,6 +9,9 @@ def test_saved_rank_values_and_coverage_are_exposed_without_recomputing():
     report = {"rank_screening": {"status": "candidates", "expected_ranks": 2,
                                  "comparable_ranks": 1, "candidate_count": 1, "shortlist": []}}
     output = list(points(plot, report))
+    conclusion = next(labels for name, labels, _ in output if name == "conclusion")
+    assert "整体范围未闭合" in conclusion["conclusion"]
+    assert conclusion["candidates"] == 1
     heat = {(labels["scope"], labels["row"], labels["step"]): value
             for metric, labels, value in output if metric == "heat"}
     coverage = {(labels["scope"], labels["row"], labels["step"]): value

@@ -1,0 +1,33 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AllGather 源码取点与收益边界</title>
+<style>body{margin:auto;max-width:1040px;padding:2%;font:16px/1.75 system-ui;background:#f0f5f7;color:#18364c}header,section{background:white;padding:18px 3%;margin:14px 0;border-radius:12px}header{background:#153850;color:white}header a{color:#adf4db}a{color:#086758}h1,h2{line-height:1.32}h2{font-size:21px}figure{overflow:auto;margin:10px 0}table,svg{width:100%;min-width:740px}td,th{padding:9px;text-align:left;vertical-align:top;border-bottom:1px solid #dce6eb}th{background:#e2f0f1}table{font-size:14px;border-collapse:collapse}td:first-child{font-weight:bold;width:21%}code{overflow-wrap:anywhere}aside{padding:12px;background:#fff1d9;border-left:4px solid #bf701d}li+li{margin-top:8px}@media print{table,svg{min-width:0}figure{overflow:visible}tr,figure{break-inside:avoid}}</style>
+<header><a href="runtime-events.html">通信事件计时核查</a>　<a href="../../../modules/step_trace/docs/xing.html">Xing4.1 诊断目录</a>　／　A3 · 源码复核
+<h1>AllGather 能复用什么？哪些时间仍需观测？</h1>
+可以复用通信身份、缓冲区分支和既有等待位置。当前源码证据不足以证明存在可直接读取的全套设备计时点。以下只读审查不改变训练或在线交接。</header>
+<section><h2>01　从参数分片到消费者</h2>
+<figure><svg viewBox="0 0 930 213" role="img" aria-label="三种输入路径汇入同一 AllGather，已有句柄等待之后还需拆分复制和参数切换">
+<g fill="#dcefe8"><rect x="4" y="8" width="206" height="46" rx="8"/><rect x="4" y="73" width="206" height="46" rx="8"/><rect x="4" y="138" width="206" height="46" rx="8"/></g>
+<g stroke="#4a7a8a" fill="none" stroke-width="2"><path d="M210 31H242V161H210M210 96H275M450 96H482M648 96H686"/></g>
+<g fill="#dceaf4"><rect x="275" y="58" width="175" height="76" rx="9"/><rect x="482" y="58" width="166" height="76" rx="9"/><rect x="686" y="58" width="235" height="76" rx="9"/></g>
+<g font-size="16" fill="#17354a" text-anchor="middle"><text x="107" y="37">直接复用连续缓冲区</text><text x="107" y="102">转换后写入临时缓冲区</text><text x="107" y="167">逐参数打包到输入区</text><text x="363" y="87">AllGather 调用</text><text x="363" y="113">保存结果与句柄</text><text x="565" y="87">存在句柄时</text><text x="565" y="113">执行既有 wait</text><text x="803" y="87">拆分复制输出</text><text x="803" y="113">物化并切换参数视图</text><text x="361" y="159">设备开始需另证</text><text x="565" y="159">流上核验 N、L</text><text x="802" y="159">首个实际使用处需另查</text><text x="465" y="205">调用顺序图　／　连线表示程序关系，不表示设备耗时</text></g></svg></figure>
+<p>主证据来自 <a href="https://repo.mindspore.cn/mindspore/hyper-parallel/version/202607/20260703/r1.0.0_20260703000008_14380de6b82098d1455f1ea1229e946337a0351c_newest/coverage/htmlcov/z_193f6319e181a474_param_group_py.html">HyperParallel r1.0.0 的 MindSpore HSDP 参数组源码</a>，2026-07-03 快照，版本前缀 14380de6。行号指该快照。该实现是候选路径，不能证明客户使用相同的代码或展开方式。</p>
+<figure><table><tr><th>源码位置</th><th>可复用事实</th><th>取点与降级</th></tr>
+<tr><td>426–446</td><td>wait_for_unshard 在分片组宽为 1 时走本地复制。正常多成员分支会调用结果拆分。</td><td>先查实际组宽。不能由函数名推断发生了跨卡通信。</td></tr>
+<tr><td>163–171、481–507</td><td>连续缓冲区可直接复用，也可能先发生转换复制。普通路径将多份输入依次复制到通信缓冲区。</td><td>R、A 必须对应最终输入的最后写入完成。仅在确认计算直接写入且无后续搬运时才可复用 K。Python 返回时刻不能替代设备完成。</td></tr>
+<tr><td>508–509</td><td>调用 mint.distributed 的 all_gather_into_tensor，传入输出、输入、分片组和异步选项，结果中保存句柄。</td><td>核对组、桶、输入大小、发起次序及是否异步。句柄存在不代表可取 S、D、E 的时间戳。</td></tr>
+<tr><td>512–534、443–446</td><td>有句柄时先 wait，再安排拆分复制，之后物化参数并切换视图。</td><td>若确认为消费流等待，可在既有依赖两侧验证 N、L。L 至首个使用之间仍可能有复制和调度，不并入通信时间。</td></tr></table></figure>
+<p><a href="https://repo.mindspore.cn/mindspore/hyper-parallel/version/202607/20260724/master_20260724010007_1fca9c7e7c4ac1378c25b774b9bdb40f85db2ae6_newest/coverage/htmlcov/z_899d5f4d12a2aaf3_platform_py.html">另一份 MindSpore 后端源码</a>（2026-07-24 master 1fca9c7e，175–194、241–252 行）说明异步 AllToAll 包装器在首次使用时向当前流插入等待，视图操作也可触发。该例说明 Python wait 耗时不能代替设备等待。它不能证明上面的 AllGather 使用完全相同的底层实现。</p>
+<aside>原 R138 案例假设 K 延迟会等量推迟 R 和 S。若预取已完成、缓冲区直接复用或生产流发生切换，必须先证明本次计算写入的正是该桶数据。缺少生产者关系时应停止从 R10 向 R138 归因。</aside></section>
+<section><h2>02　设备侧还缺哪些证据</h2>
+<ul><li><a href="https://www.hiascend.com/doc_center/source/en/CANNCommunityEdition/850/API/hcclapiref/hcclcpp_07_0023.html">CANN 8.5 HcclAllGather</a> 接口接收通信域、输入输出、元素类型与流，返回状态。不能从接口返回直接获得设备起止，也不能保证内部各任务都在调用流执行。</li>
+<li><a href="https://www.hiascend.com/doc_center/source/en/CANNCommunityEdition/850/devaids/profiling/msptipyapi_0020.html">HcclData</a> 是只读历史通信记录的候选来源。先核对组序号、单位、时间戳有效性和完成边界。若无法事先限制采集范围，不在生产训练中启用。</li>
+<li><a href="https://www.mindspore.cn/docs/en/r2.5.0/api_python/runtime/mindspore.runtime.Event.html">Event</a> 提供事件与时间差接口。同步用的事件未必启用计时。不能从“有等待”推出“能读取时间”。本次未核实客户的 MindSpore 及 HCCL 底层实现，未验证图模式、AICPU 分支和异步读数开销。</li></ul>
+<p>最小试验先只读启动配置、已有组表、操作序号、桶和流映射，区分打包、转换和直接复用。再用已有脱敏制品验证一次等待与第一次参数使用的配对。若缺证，只有在同类非生产作业验证预算时才试一个固定桶，按组统一选步，先试 N/L 两个本地标记。仅在已有完成点后读取，固定事件池和输出队列，满则丢样。禁止新增强制同步、集合通信、逐步张量回读及阻塞写盘。<a href="../../../modules/step_trace/docs/lightweight.html">开销与降级验收</a></p></section>
+<section><h2>03　减少并行分支观测量的条件</h2>
+<p>在固定依赖链上，每次汇合都要等参与者全部完成。若候选分支原到达时刻为 a，其他分支最晚到达为 b，把候选提前 d，汇合能提前的时间为 max(a,b)−max(a−d,b)，即 min(d,max(0,a−b))。下一段固定耗时不改变这个提前量。</p>
+<p>因此在<a href="../../../modules/step_trace/docs/observation-points.html">原算例</a>的串联汇合假设下，四处分别取 S−D、E−N、T−Q、F−P 的非负部分，再和计算增量取最小值。每处只需保留竞争分支的最大值及覆盖依据。汇总在诊断端完成，不能靠额外集合通信获取。</p>
+<figure><table><tr><th>已有证据</th><th>能证明什么</th><th>示例</th></tr>
+<tr><td>完整最大值</td><td>可计算名义收益。独占、并列和掩盖仍需分别解释。</td><td>独占 20 ms，另两种均为 0 ms。</td></tr>
+<tr><td>只见部分竞争者</td><td>可得上界。若已有一人不早于候选，单独提前该候选无法加速这一汇合。</td><td>候选 120 ms，已知对手 115 ms，其他未知，收益范围 0–5 ms。</td></tr>
+<tr><td>缺最终竞争分支 P</td><td>仅当已确认 U=max(F,P) 且无后续工作，F&lt;U 可推出 P=U。若 F=U 仍可能并列。</td><td>F=120、U=130 时收益为零。F=U=130 时，本例只能给出 0–20 ms。</td></tr></table></figure>
+<aside>前提包括同一时间域、已验证依赖、竞争分支不受修复影响、排队和后续时长固定。若另一分支也依赖同一张卡、存在动态路由、缺失前驱关系或误差足以改变顺序，不使用该简化结果决定处置。这里计算的是标称值，不是现场时钟误差区间。收益为零不能排除并列故障。</aside>
+<p>离线复现　<code>python3 -m modules.step_trace.lab.branch_bounds</code>。测试 <code>python3 -m pytest -q modules/step_trace/tests/test_branch_bounds.py</code> 对照六个既有场景、3125 组四级汇合排程和缺证反例。没有接入在线交接。</p></section></html>

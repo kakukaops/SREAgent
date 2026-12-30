@@ -1,0 +1,42 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>巡检工具能支持哪些判断？ · 夜莺 9.4</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1100px;padding:4vw;background:#f4f7fa;color:#17334a;font:16px/1.7 system-ui,sans-serif;overflow-wrap:anywhere}a{color:#005b83}section,aside{background:white;border:1px solid #d6e1e9;padding:clamp(14px,3vw,30px);border-radius:12px;margin:20px 0}aside{background:#14344e;color:white}h1,h2{line-height:1.35}h1{font-size:clamp(26px,4vw,42px)}h2{font-size:23px}small{color:#506777}table{border-collapse:collapse;width:100%}th,td{text-align:left;vertical-align:top;padding:11px;border-bottom:1px solid #d3e1ea}thead{background:#eaf2f5}tbody th{width:22%}code{font-size:.92em}.flow{display:flex;flex-wrap:wrap;gap:12px}.flow div{flex:1 1 175px;padding:13px;border-top:4px solid #168779;background:#eef7f6}.flow b{display:block}li{margin:.45em 0}@media(max-width:700px){thead{display:none}tr,td,tbody th{display:block;width:100%}tbody th{background:#eaf2f5}td:last-child:before{content:"判断边界　";font-weight:bold}}
+</style>
+<nav><a href="research-status.html">巡检进展</a>　/　<a href="design.html#manual">技术方案</a>　/　<a href="tools.html">工具说明</a></nav>
+<h1>巡检工具能支持哪些判断？</h1>
+<small>夜莺 9.4.0 · 模块一 · 2026 年 12 月 29 日</small>
+<aside>训练变慢时，运维负责人需要知道哪些对象有直接异常、哪些仅需复核、哪些范围仍然看不清。工具负责确定范围、核实归属、计算判据和保留证据。模型负责组织结论，判断是否值得继续取证。证据不足时允许未决。</aside>
+<section><h2>一、从任务记录到决策</h2><p><a href="domain-refactor.html">八领域重构后的状态和预算</a>。新任务用 domain_states 区分已执行、部分覆盖、未接入、失败、不适用和未登记，设备归属未核实另列。</p>
+<div class="flow"><div><b>1　确定事故窗口</b>原任务的作业尝试、数据源、库存与映射版本</div><div><b>2　核对覆盖</b>对账分母、缺测、告警和日志源，保留未查范围</div><div><b>3　按对象列证据</b>指标、日志、告警、共享资源与当时的作业关系</div><div><b>4　得出有限结论</b>事实、候选、影响、缺口与下一步核实动作</div></div>
+<p>此前卡片把两份工具结果合并后裁剪。即使引擎已保存完整证据，只看主机示例也会漏掉仅有告警的对象、共享设备和未决范围。新卡片和历史任务共用 <code>get_inspection_brief(task_id)</code>，从已授权的任务记录生成，不发起新巡检。原始判据、任务和 HTML 报告保持不变。</p></section>
+<section><h2>二、按运维决策验收</h2>
+<table><thead><tr><th>运维问题</th><th>工具必须提供什么</th><th>能作出什么判断</th></tr></thead><tbody>
+<tr><th>查的是哪次作业？</th><td>集群、数据来源、起止毫秒、计划和已登记的作业尝试、库存及映射版本。</td><td>作业名相同仍要核对尝试与时段。未登记作业时只报告集群事实。</td></tr>
+<tr><th>全查了吗？</th><td>独立库存或计划分母，预期、观测、判定数量，辅助项、无规则、缺参、缺测、失败与截断。</td><td>计划覆盖不等于库存覆盖。已处理批数不证明所有规则都能判断。缺口按原始位置复核。</td></tr>
+<tr><th>没有告警能否排除异常？</th><td>告警源是否接入、是否完整、活动或恢复状态、规则匹配结果，以及独立的指标与日志扫描结果。</td><td>未接入、查询失败和已查无匹配是三种状态。没有匹配告警的异常也要展示。</td></tr>
+<tr><th>哪些对象要先复核？</th><td>按实体类型、标识和作业关系分组。保留节点、交换机、存储、作业等对象，直接信号和活动告警优先。详细页提供时间、来源、阈值或比较依据及原始引用。</td><td>候选、直接信号和告警分开。多次引用不对应多个故障。同一节点的多种关系按实体去重。</td></tr>
+<tr><th>问题在单机还是共享资源？</th><td>共享网络事件、共同接入、端口旁证、未映射链路、共享存储窗口与后端样例。</td><td>两台主机上联同一设备不足以判为交换机异常。共享资源有信号时也不能直接判定下游各主机异常。</td></tr>
+<tr><th>日志没异常还是没收到？</th><td>已查目标与规则组合总数、未决数、恢复、频次偏移和来源缺口。点查可获取来源、检查原因、历史和同类比较。</td><td>相同检查可能同时缺少历史且无法判定，按检查项去重。日志零命中与未投递分开报告。</td></tr>
+<tr><th>是否影响本次训练？</th><td>作业主机绑定、Rank 样例、设备与尝试关系、分段缺口、作业影响状态。</td><td>同机仅为旁证。分配设备没有信号不能否定主机绑定。缺乏耗时和依赖证据时，影响保持未确认。</td></tr>
+<tr><th>何时补查或停止？</th><td>分页位置、原始指标和日志位置、联合证据引用、报告路径和已有补查停止原因。</td><td>只补查会改变定界的证据。训练中断走专项流程；持续慢且信号不足可交接灰障分支。禁止自动驱逐。</td></tr>
+</tbody></table></section>
+<section><h2>三、补查路径和信息上限</h2>
+<ul><li>摘要上限 3,800 字节。若 <code>next_position</code> 存在，说明尚有对象组合未展示。调用同一工具并带 <code>position</code> 查询详细页，从 0 开始可复核第一项。详细页与首屏均为样例，依据各类 total 判断是否有省略。</li>
+<li>使用 <code>get_inspection_evidence</code> 按位置查原始记录。指标、日志、告警和联合证据分别对应 <code>metric-checks</code>、<code>log-checks</code>、<code>alerts</code> 和 <code>joint</code>。证据位置只在当前任务内有效。</li>
+<li>来源缺口按 <code>log-sources</code>、<code>alert-sources</code> 查。日志按缺口数降序排列，详情中 positions 指向 log-checks。未决不计为正常。若详细记录未登记或历史已经丢失，重新措辞无法补齐。</li>
+<li>超出预算时会标记省略并指向原报告。非节点实体、其他作业、共享设备及覆盖缺口不可根据单个节点的健康值推断。原有专项工具负责 Kubernetes、MindCluster 与失败 Pod 核实，摘要不会代替这些查询。</li></ul></section>
+<section><h2>四、哪些已验证？</h2>
+<p><a href="../tests/test_brief.py">10 项接口测试</a>从模拟查询进入实际巡检服务，再核对工具输出。覆盖计划内无异常、后端完整性未验证、共享交换机与共同接入对照、共享存储、无告警但基线偏移、已恢复告警与其他作业、告警服务超时、仅日志命中、单个日志源失败，以及 128 台异常主机的分页和账号隔离。</p>
+<p>本机 8 份已完成模拟任务只读回放，含 6 份无异常命中对照和 <a href="card-trials.html">2 份注入记录</a>。本组每份 1,960 项日志检查中有 160 项历史不足，分布在 kernel 128 项，data-read-retry、hccl-retry、network-retry、storage-read-retry 各 8 项。未配置告警扫描。即便没有直接异常，也只能说明已判定范围内未发现信号。</p>
+<p>按 o200k_base 计，领域重构前该轮 Skill 为 1,737 tokens。8 份摘要首屏为 1,587–3,411 字节、455–991 tokens。假设固定上下文 2,000、一次载入 Skill、一次读取首屏和 400 tokens 答复，三轮累计约 10,629–11,165 tokens，单轮峰值 4,712–5,248。实际工具补查、历史会话及模型计费另计。</p>
+<h3>三次真实模型解读，使用本机保存的合成任务</h3>
+<p>同一问题请模型只解读已存任务，列出异常、证据和未决。任务总数保持 9。下表的调用次数来自工具审计，包含初次读取，不含模型自己的 Skill 加载。会话链接仅供本机夜莺登录用户查看。</p>
+<table><thead><tr><th>历史任务</th><th>复测结论</th><th>审计结果</th></tr></thead><tbody>
+<tr><th><a href="http://127.0.0.1:17086/nightingale-ai/chat/f0324a0e-2bf1-4c34-97a3-f9b39f950ced">无异常命中</a></th><td>区分已判断范围、历史不足和未配置告警。未将普通设备码样例判断为异常。</td><td>1 次统一摘要、1 次传统摘要、2 次点查。</td></tr>
+<tr><th><a href="http://127.0.0.1:17086/nightingale-ai/chat/b04c39c0-365f-4fb7-b2b0-a7441e6edfd2">磁盘与内存</a></th><td>识别主机 01 磁盘时延升高及块设备错误，主机 02 内存不足及 OOM。区分主机旁证和训练影响。</td><td>2 次摘要含翻页，单项点查从 16 次降至 2 次。</td></tr>
+<tr><th><a href="http://127.0.0.1:17086/nightingale-ai/chat/3995c019-9f3f-486c-bdba-def4f2e1184f">设备 ECC</a></th><td>识别主机 01 的设备健康变化、双比特 ECC 增量和复位记录，未断言造成训练变慢。</td><td>2 次摘要含翻页，单项点查从 15 次降至 2 次。</td></tr>
+</tbody></table>
+<p>次数对照来自本次优化中的两轮解读。对象详细页增加了直接信号、判定依据和原始位置，Skill 建议首屏后最多追加 3 次只读补查。三次复测均遵守该指引，服务端没有强制此次数，其他模型和新任务可能不同。首屏估算不含这些补查。</p>
+<p>测试只证明相应输入下的接口行为。没有验证所有故障组合或客户现场数据质量。未在该时段采集到的信息、现场规则语义与未知拓扑仍需要独立核实。</p>
+</section></html>

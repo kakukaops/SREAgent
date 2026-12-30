@@ -1,0 +1,22 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Xing4.1 · 设备时间读取条件</title><link rel="stylesheet" href="../../../modules/step_trace/docs/style.css"><main>
+<a href="../../../modules/step_trace/docs/research-status.html">调研进展表</a> · <a href="cross-stream.html">跨流完成证明</a>
+<h1>哪一对事件可以读耗时？</h1>
+<p class="lead">2026-12-25 · T06　按 CANN 9.2 公开接口约定，优先复用记录流本身已有的成功同步。仅有跨流完成证明时保留执行进度，不调用计时接口。目标镜像版本、真实覆盖率与开销尚未实测，生产开关关闭。</p>
+<pre>独立通信流 P   A ── AllGather ── B ── 原有事件 E
+                                       │
+消费流 Q                     C ── 等待 E ── D ── 原有裁剪回读同步成功
+                              └── C/D 同流直接覆盖 ──┘
+ P 上 A/B 仅间接完成 → 进度证据              Q 上 C/D → 候选耗时</pre>
+<table><tr><th>实际观测</th><th>交给算法的证据</th></tr>
+<tr><td>P 与 Q 相同，原有同步前两对均已成功提交</td><td>两对分别满足同流条件。必须核对实例和实际等待，不能把同流排队解释成跨流等待。</td></tr>
+<tr><td>P 与 Q 不同，仅 Q 有原有同步</td><td>若 D 在同步前已提交，可尝试测 C/D。按原有依赖证明 B 的进度，A/B 耗时留空。仅需进度时，使用原有 E 及实际等待关联，不必专为进度添加 A/B。现有跨流模拟仍使用 A/B。</td></tr>
+<tr><td>P 后续有自己的原有同步</td><td>仅在时限内、同上下文同代流、A/B 均已提交、原始 ACL_SUCCESS 时列为可读候选。迟到不重置 SLA。</td></tr>
+<tr><td>只有 Query 完成、回调返回、超时、溢出或事件代次不明</td><td>不读、不补同步、不填零。保留可验证的阶段进度和未决范围。</td></tr></table>
+<h2>接口约定与实现分开核对</h2>
+<ol><li><a href="https://www.hiascend.com/en-sg/document/detail/en/CANNCommunityEdition/920/API/runtimeapi/docs/en/api_ref/07_event_management.md">CANN 9.2 Event 管理</a>给出同流记录、同步指定流、计算耗时的顺序。<a href="https://www.hiascend.com/en-sg/document/detail/en/CANNCommunityEdition/920/API/runtimeapi/docs/en/api_ref/06_stream_management.md">流管理</a>将 WithTimeout 定义为带超时的增强版。MindSpore 已有的这类调用成功时可证明指定流完成。未找到允许只同步另一条流的公开说明。</li>
+<li>另查 hicann/runtime 固定提交 378828d3，未假设其与客户安装包一致。<a href="https://github.com/hicann/runtime/blob/378828d389fc40ef563efaa56cebc328a47d365d/docs/zh/api_ref/07_event_management.md#L961">ElapsedTime</a> 和 <a href="https://github.com/hicann/runtime/blob/378828d389fc40ef563efaa56cebc328a47d365d/docs/zh/api_ref/07_event_management.md#L1290">GetTimestamp</a> 均列出同步步骤。改为读取两个绝对时间戳不能解决这个问题。<a href="https://github.com/hicann/runtime/blob/378828d389fc40ef563efaa56cebc328a47d365d/docs/zh/dev_guide/03-05_event_management.md#L121-L132">开发指南</a>将 Query 描述为非阻塞查询，未授权用它替代计时前同步。</li>
+<li><a href="https://github.com/hicann/runtime/blob/378828d389fc40ef563efaa56cebc328a47d365d/src/runtime/core/src/event/event.cc#L372-L391">提交记录</a>时可已有记录标志，但时间戳先置为无效值，完成更新还要匹配流、任务及完成队列信息。<a href="https://github.com/hicann/runtime/blob/378828d389fc40ef563efaa56cebc328a47d365d/src/runtime/core/src/event/event.cc#L1427-L1483">ElapsedTime</a> 检查记录和时间戳，遇到无效值可返回错误。所查函数体没有显式等待设备完成的循环。<a href="https://github.com/hicann/runtime/blob/378828d389fc40ef563efaa56cebc328a47d365d/src/runtime/core/src/event/event.cc#L1053-L1089">部分分支</a>涉及互斥锁和任务查找，不能推出调用延迟有上限。<a href="https://github.com/hicann/runtime/blob/378828d389fc40ef563efaa56cebc328a47d365d/src/runtime/core/src/event/event.cc#L962-L1005">查询路径</a>也可能涉及任务回收。</li></ol>
+<h2>实验预算和验收</h2>
+<p>probe/direct_timing.h 仅 CPU 模拟，用已有的提交快照和直接覆盖位筛选事件。每 Rank 每个选中位置在三个预选步内最多六个独立计时事件，每次自然下发机会至多读一对，每对只尝试一次。无额外 Query、重试、同步或设备侧通信。原来的延迟查询实验已改名 mock_delayed_read，仅作反例。probe/test_slot.c 验证独立流间接覆盖即使事件就绪也不读，直接覆盖只读已提交对，拒绝旧代次、错误上下文、读取失败和非有限结果。零时长保守标缺，不把低于分辨率的等待当作正常基线。</p>
+<p><a href="timing-loss.html">按组流同步及缺字段对照</a>未发现保证每步同步 P 的普通路径。若没有，优先验证仅用既有 E 和等待建立进度关联、仅在 Q 上测 C/D 的方案。单凭 C/D 无法区分通信变慢和上游迟到，须结合组内同次进度、工作量、拓扑及其他独立证据。隔离 A3 需比较关闭与启用后的下发线程尾延迟、Step 分位数、缺测、结果时延和事件资源。</p></main></html>

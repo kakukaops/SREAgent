@@ -1,0 +1,16 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>慢 Step 定界项目复盘</title>
+<style>body{margin:3em auto;padding:0 5%;max-width:900px;font:16px/1.8 system-ui;color:#16364d}aside{background:#e4f4ee;padding:1em}a{color:#05675d}td,th{padding:10px;text-align:left;vertical-align:top;border-bottom:1px solid #cee0e5}td:first-child{width:22%}table{border-collapse:collapse}h1,h2{line-height:1.4}</style>
+<a href="../../../modules/step_trace/docs/xing.html">诊断目录</a><aside style="padding:14px;background:#fff0ce;color:#563815">历史版本，仅供追溯。<a href="../../../modules/step_trace/docs/index.html">查看当前灰色故障方案</a></aside><h1>慢 Step 定界能否赶上恢复窗口？</h1>
+<aside>目标是让 SRE 在约定时限内拿到足以支持隔离复核的节点集合，尽快恢复有效训练。硬件根因可以离线追查。目前已有规则和合成验证，现场时限与恢复效果尚未验收。</aside>
+<h2>从告警到恢复</h2>
+<table><tr><th>环节</th><th>已有能力</th><th>尚缺的证明</th></tr>
+<tr><td>确认训练变慢</td><td>同配置、同 tokens 健康基线与连续慢步判定。</td><td>客户日志是否对应成功更新，日志到达与三步确认耗时。</td></tr>
+<tr><td>宏观缩小范围</td><td>候选拓扑、组内进度筛查和目标步通信判定。组间对照有离线实现。</td><td>实际成员、事故绑定与跨组传播。在线每个 Rank 只属于一个初筛比较组。</td></tr>
+<tr><td>微观核实节点</td><td>复用计算、主机、取数摘要及资源旁证，按 UID 合并，分列等待者和共享组。</td><td>负载可比性依赖上游。局部耗时增加是否真正拖慢更新，仍需核实阻塞依赖。</td></tr>
+<tr><td>处置和恢复</td><td>滚动复判、人工交接检查、外部回执、扣除重算后的恢复验证。</td><td>缺证时能否及时补齐，实际调度耗时与跨重启有效吞吐恢复。</td></tr></table>
+<h2>优先核验两个反例</h2>
+<p>故障组证据明确，其他组缺测时，系统保留复核节点但暂停整单交接。反过来，本地计算退化且有降频旁证，缺少前驱记录时，线上仍可能列出复核节点。前者影响时效，后者要求人工核实业务影响。不能只靠放宽覆盖门槛解决。</p>
+<h2>下一次验收</h2>
+<p>用已有脱敏事故与调度记录，分别回放单机拖尾、跨组等待、多台独立异常和共享链路退化。按当时实际可见的数据逐步回放，记录首次慢步、告警、首次可复核名单、可交接名单、外部处置和有效训练恢复时间。核对误列、遗漏及阻塞原因。现场时间预算待确认。只使用已有记录，禁止要求全量跟踪。</p>
+<p>八个 Rank 是单轮阶段查询上限。仅当未读明细确实妨碍在时限内定界，才优先处理翻页。现有测试不能证明这是现场主要瓶颈。</p>
+<a href="../../../modules/step_trace/docs/requirements.html">原始验收要求</a> · <a href="../../../modules/step_trace/docs/scope-audit.html">35 项场景</a> · <a href="../../../modules/step_trace/docs/handoff.html">交接与恢复</a></html>

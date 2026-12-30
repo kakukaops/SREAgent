@@ -13,11 +13,11 @@ from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
 from modules.common.training_identity import IDENTITY, profile_identity
-from modules.fault_isolation.src.fault_isolation import analyze_window, baseline
-from modules.fault_isolation.src.observed_window import (
+from modules.step_trace.src.isolation.fault_isolation import analyze_window, baseline
+from modules.step_trace.src.evidence.observed_window import (
     build_window, fetch_device_events, fetch_durations, fetch_events, fetch_rank_details, fetch_series, scope_labels,
 )
-from modules.fault_isolation.src.rank_screening import screen_ranks
+from modules.step_trace.src.screening.rank_screening import screen_ranks
 from modules.profiling.src.import_mounted_profile import read_batch
 from modules.topology.src.fabric_links import evidence_link
 from modules.topology.src.training_topology import read_topology, timestamp
@@ -354,7 +354,7 @@ def verify(config):
         pending("diagnosis", "Step join unavailable")
 
     required = {"prometheus", "elasticsearch", "step_join", "topology", "diagnosis"}
-    if config.get("require_profile", True):
+    if config.get("require_profile", False):
         required.add("profile")
     required.update(f"resource/{key}" for key in probes)
     if check_rank_progress:

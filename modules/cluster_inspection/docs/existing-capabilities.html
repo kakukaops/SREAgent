@@ -1,0 +1,28 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>集群巡检 · 复用清单</title><style>body{font:17px/1.7 system-ui;max-width:1050px;margin:auto;padding:4vw;background:#f6f9fc;color:#18344a}h1,h2{line-height:1.35}h1{font-size:clamp(25px,4vw,42px)}a{color:#005e84;text-decoration-thickness:1px;text-underline-offset:.18em}nav a{margin-right:16px}aside,pre{background:#13374e;color:white;padding:20px;border-radius:12px;overflow:auto}section{margin:1em 0;background:white;border:1px solid #d2e0eb;border-radius:10px;padding:1em;overflow:auto}li{margin-bottom:.42em}small{color:#4f6978}code{overflow-wrap:anywhere}th,td{text-align:left;vertical-align:top;padding:10px;border-bottom:1px solid #d2e0eb}th{background:#e1eef2}table{border-collapse:collapse;width:100%}p,li,td{overflow-wrap:anywhere}</style>
+<nav><a href="index.html">模块首页</a><a href="../../../docs/system/modules.html">双模块导航</a></nav><h1>哪些巡检能力可以直接复用？</h1>
+<aside>2026-12-26　基于本仓库实现和本地模拟。优先复用数据源和工具。新增范围仅为单个指标在给定时间窗与预期设备清单之间的覆盖核对。</aside>
+<h2>一、沿调用路径核查</h2>
+<section><table><tr><th>已有能力与仓库位置</th><th>能复用的部分</th><th>尚不能据此证明</th></tr>
+<tr><td>夜莺和 Skill<br>assistant/src/tools.py、nightingale/sre_tool_source.go、cluster_inspection/skills</td><td>工具注册和模块开关，training-inspection 指导调用夜莺原生指标、日志查询。</td><td>Skill 未提供确定性全量遍历、分页完成证明或查询预算。离线核对函数尚未注册成在线工具。</td></tr>
+<tr><td>作业与专项调查<br>cluster_inspection/src</td><td>diagnostics.py、mindcluster.py、clusterops.py 已支持 Job、Pod、事件、RankTable 候选及异步专项任务。本地模拟服务测试通过。</td><td>不能用当前 RankTable 代替事故绑定。现有 FaultDiag 桥要求已核实失败 Pod，运行中的慢任务不能强行提交。</td></tr>
+<tr><td>库存和绑定<br>topology/src</td><td>training_topology.py 读取事故绑定，fabric_links.py 校验链路有效期和连接。a3_fabric_dashboard.py 已区分端口状态与 CRC 采样。</td><td>作业内 Rank 清单不等于全集群库存。当前端口展示也不能代替全设备逐项核对。</td></tr>
+<tr><td>指标和日志<br>observability/src</td><td>npu_metric_catalog.py 有 45 条映射，a3_metric_catalog.py 定义 12 个模拟端口计数器。a3_native_logs.py 归一化 CANN、HCCL、VRP。a3_switch_telemetry.py 按型号及固件映射入向丢弃和光功率。</td><td>模拟基线不能作为生产阈值。两份目录口径不同，不能相加当作现场可采指标数。日志解析器不负责日志拉取。</td></tr>
+<tr><td>接入检查<br>deploy/check_a3_integration.py</td><td>可参照既有 Rank 绑定、资源标签、样本时效和有限数值检查。只借鉴接口，不在巡检代码导入灰障实现。</td><td>配置的探测项命中无法证明所有设备所有适用指标均有覆盖。</td></tr></table></section>
+<h2>二、覆盖核对的输入和结果</h2>
+<p>调用 modules/cluster_inspection/src/coverage_check.py 的 check_coverage。传入独立于遥测结果的有效库存、指标名、唯一身份标签、起止毫秒和查询状态。样本沿用 metric、labels、timestamp_ms、value。NPU 可按 cluster_id、node_uid、vdie_id，交换端口可按 cluster_id、switch_uid、port 标识。逐通道指标还要加 lane。不能从返回样本反推预期库存。</p>
+<pre>明确适用的库存 × 单指标 × 时间窗
+  ├─ 有有效样本                     observed
+  ├─ 完整查询无有效样本             missing
+  ├─ 截断或无法确认完整             truncated / unknown
+  └─ 后端失败或未发起               failed / not_queried</pre>
+<p>每个实体保留最新有效样本时间，零值有效，重复样本不增加设备数。拒绝空库存和重复身份。错指标、窗外样本、非有限值和清单外实体分别计数。complete 仅描述本批样本覆盖，不能用于判断健康、计数器增长、日志异常或整个集群是否查完。</p>
+<h2>三、用已有 A3 导出验证覆盖差异</h2>
+<p>复用 simulation/src/a3_fabric_telemetry.py 的 generate。读取 a3-live-ports.json 和 a3-fabric-trends.json，在 healthy 场景下对动态 CRC 的 incident 值赋同一模拟时刻。只为验证差异，本次以全部交换端口为对照，未假设每个端口都必须上报 CRC。</p>
+<section><table><tr><th>合成输入</th><th>结果</th></tr>
+<tr><td>交换端口库存</td><td>55,424 个端口</td></tr>
+<tr><td>动态 CRC 样本</td><td>20 条，其中 16 条匹配，4 条不在交换端口库存中</td></tr>
+<tr><td>库存中没有匹配值</td><td>55,408 个端口。模拟器选择性生成趋势，不能据此判为采集故障。</td></tr></table></section>
+<p>后续<a href="inspection-catalog.html">矩阵与计划对照</a>已将 55,408 个计划外端口分开，16 个计划内端口均有样本。只有应采却无样本，才需要追查缺测。真实查询若没有明确完整性信息，传入 unknown。</p>
+<h2>复现</h2><pre>python3 -m pytest -q modules/cluster_inspection/tests/test_coverage_check.py modules/simulation/tests/test_inspection_coverage.py</pre>
+<p>证据等级为源码和合成数据。本轮没有连接生产集群，没有新增采集、告警或调度。</p></html>

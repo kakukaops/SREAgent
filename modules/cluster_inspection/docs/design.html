@@ -1,0 +1,98 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>从告警到巡检报告</title><style>body{font:17px/1.7 system-ui;max-width:1050px;margin:auto;padding:4vw;background:#f6f9fc;color:#18344a}h1,h2{line-height:1.35}h1{font-size:clamp(25px,4vw,42px)}a{color:#005e84;text-decoration-thickness:1px;text-underline-offset:.18em}nav a{margin-right:16px}aside,pre{background:#13374e;color:white;padding:20px;border-radius:12px;overflow:auto}section{margin:1em 0;background:white;border:1px solid #d2e0eb;border-radius:10px;padding:1em;overflow:auto}li{margin-bottom:.42em}small{color:#4f6978}code{overflow-wrap:anywhere}th,td{text-align:left;vertical-align:top;padding:10px;border-bottom:1px solid #d2e0eb}th{background:#e1eef2}table{border-collapse:collapse;width:100%}p,li,td{overflow-wrap:anywhere}</style>
+<nav><a href="#nightingale-tools">夜莺 AI 调用链</a><a href="tools.html#use">9 个巡检工具</a><a href="../../../docs/system/inspection-rule-sources.html">巡检判据与来源</a><a href="datasource-plan.html">夜莺统一数据源接入计划</a><a href="index.html">模块首页</a><a href="../../../docs/system/modules.html">双模块导航</a></nav><h1>从告警到巡检报告</h1><p><a href="domain-refactor.html">八领域编排和降级执行</a> · <a href="domain-matrix.html">指标及日志依赖矩阵</a>。未接入保留分母，缺测不判健康；独立证据继续展示，跨域关联须满足全部输入和时间条件。</p><section id="nightingale-tools">
+<small>夜莺开源版 v9.4.0　·　2026-12-30 源码核对</small>
+<h2>Nightingale AI 怎样调用巡检引擎？</h2>
+<p>运维负责人在夜莺新建会话中点击巡检卡。卡片发送预设消息，模型返回工具名和业务参数。夜莺原生 Agent 执行工具调用，由 Go 工具桥提交给 Python 服务。巡检引擎负责冻结时间窗、批量取证、规则判定和跨领域关联。<a href="../skills/training-inspection/SKILL.md">training-inspection Skill</a> 说明如何选择工具、核实证据和报告未决项，本身不执行查询。</p>
+<h3>工具怎样注册到夜莺</h3>
+<ol>
+<li><b>构建与启动。</b> <a href="../../assistant/src/nightingale/install_overlay.py">install_overlay.py</a> 将工具源和巡检 Skill 装入 v9.4.0 源码，并在路由初始化前注册下方钩子。夜莺运行时通过它为当前登录用户取得工具源。</li>
+<li><b>工具发现。</b> <a href="../../assistant/src/nightingale/sre_tool_source.go">SREToolSources 与 DiscoverTools</a> 检查服务地址、凭据、账号范围和模块开关，向 Agent 提供可用工具的名称、说明和参数定义。模型据此提出函数调用。当前接入使用夜莺原生 ToolSource 与内部 HTTP，不依赖 MCP Server。</li>
+<li><b>调用与分派。</b> 夜莺把调用交给 <code>CallTool</code>。Go 桥的 <code>requestTool</code> 把业务参数编码为 JSON，服务间凭据及登录用户由桥接层添加。Python 工具服务再校验当前用户和计划范围。详见<a href="tools.html#ops">部署和权限边界</a>。</li>
+</ol>
+<pre>centerRouter.AgentToolSourcesHook = centerrt.SREToolSources</pre>
+<h3>一次手动巡检的调用顺序</h3>
+<figure style="margin:0">
+<pre aria-label="夜莺 AI 手动巡检调用顺序">运维负责人点击「10 分钟巡检」
+  ↓ 原生欢迎卡发送预设消息
+夜莺 Agent ⇄ 模型（工具定义、Skill、函数调用）
+  ↓ start_cluster_inspection
+Go 工具桥 ── POST /tools/start_cluster_inspection ──→ Python 工具服务
+  │                 ←── task_id ──                     │
+  │                                                    ├─ 锁定计划、库存与事故窗口
+  │                                                    ├─ 八领域巡检与联合判定
+  │                                                    │    ↓ 经夜莺数据源代理读取
+  │                                                    │    Prometheus / Elasticsearch
+  │                                                    └─ 保存任务、证据与报告
+  ├─ get_inspection_status(task_id) → 夜莺 CurStep 显示进度
+  └─ 任务完成 → get_inspection_brief(task_id) → 返回有界摘要
+                 ↓
+夜莺 Agent ⇄ 模型按需点查原任务证据 → 会话答复与报告路径</pre>
+<figcaption>两条 HTTP 路径方向不同。夜莺向工具服务发出巡检请求，巡检引擎使用登记的数据源 ID 回到夜莺代理取数。后台查询和进度跟踪并行，模型不参与每次轮询。</figcaption>
+</figure>
+<h3>10 分钟卡片的请求示例</h3>
+<p>下方是 <a href="../../../deploy/demo/compose.yaml">Compose 演示环境</a>中 Go 桥发出的请求，省略服务认证头。模型只提供工具名和请求体。<code>tools</code> 是容器网络服务名。</p>
+<pre>POST http://tools:8086/tools/start_cluster_inspection
+Content-Type: application/json
+
+{"plan_id":"a3-inspection","last_minutes":10}</pre>
+<p><a href="../../assistant/src/tools.py">Handler.do_POST → Tools.call</a> 将调用分派至 <a href="../src/service.py">Inspections.call → _call → _submit → _run</a>。服务端核对计划、合成数据来源和 <code>synthetic-a3-1024</code> 身份，按自身时钟计算绝对起止时间。15 分钟卡使用同一工具，传入 15。客户作业使用已登记的现场计划和时间范围。</p>
+<p>在夜莺代理模式下，<a href="../src/nightingale.py">nightingale.reader</a> 通过 <code>http://nightingale:17086/api/n9e/proxy/{数据源ID}/…</code> 查询已登记的指标、日志源。<a href="../src/fleet.py">fleet.inspect_fleet</a> 执行批次，<a href="../src/log_scan.py">log_scan.collect</a> 检查日志规则，<a href="../src/joint.py">joint</a> 关联证据。已配置的告警检索独立核对。模型无需接收数据库凭据或全量原始数据。</p>
+<h3>真实模型和离线演示的区别</h3>
+<p>真实模型根据对话和可用工具选择调用，按需要加载 Skill、补查及解释结果。交付包默认使用 <a href="../../../deploy/demo/offline_model.py">offline_model.py</a>，对两张预设卡依次请求 <code>load_skill</code> 和 <code>start_cluster_inspection</code>，再按返回的实际结果排版。离线脚本不具备通用推理能力。两种模式都经过同一工具桥和巡检服务。</p>
+<p><a href="#manual">卡片跟踪、停止与补查边界</a>　·　<a href="tools.html#use">9 个巡检工具及参数</a>　·　<a href="../../../deploy/docs/a3-demo-deploy.html#ai">切换真实模型</a>　·　<a href="datasource-plan.html#release">实测调用顺序与报告</a></p>
+</section><p>2026-12-28　新计划经夜莺原生代理读取 Prometheus 与 Elasticsearch 原始响应。内置 AI 工具的输出裁剪限制仅适用于交互路径。批量查询仍由巡检程序按库存对账。无 nightingale 字段的旧计划继续直连。详见<a href="datasource-plan.html">接入和验证记录</a>。</p><p><a href="requirements.html">需求基线</a> · <a href="workflow.html">运行指南</a> · <a href="joint.html">综合验收</a></p><h2>已实现的运行流程</h2><p>手动请求复用已登记的巡检计划与执行层。</p><pre>用户手动请求
+  ↓ 核实身份与授权范围
+  ↓ 冻结库存与现场映射版本，转换查询条件
+  ├─ 指标与日志　按设备、故障域和时间窗核对
+  ├─ Kubernetes / MindCluster　核对 Job、Pod 和设备
+  └─ 专项诊断　核实失败 Pod 后按需提交
+  ↓
+回包标准化与语义校验 → 覆盖对账与关联
+  ↓
+节点证据、共享域、未查范围、后续调查线索</pre><p><a href="site-adaptation.html">客户现场指标与日志适配</a>纳入 P0。指标和日志在查询前后使用同一版本，客户字段差异集中在接入层处理。首批注册计划已支持标准键与现场字段双向转换、健康码转换和缺口记录。详见<a href="site-adaptation.html#runtime">现场映射配置与限制</a>。</p>
+<section id="manual"><h2>2026-12-29　夜莺 9.4 智能体手动巡检</h2>
+<aside>生产入口仅保留 Nightingale AI。告警页沿用 AI 分析，不增设巡检按钮。采集、日志投递、告警评估和报告查询继续运行。模拟后台的手动下载仅用于测试。</aside>
+<h3>卡片进度跟踪与停止条件</h3>
+<p>在已校验的 9.4.0 前端包中，<a href="../../assistant/src/nightingale/patch_alert_frontend.py">卡片补丁</a>向欢迎卡列表及语言资源补充两项巡检预设。沿用原生消息发送、会话和输入框，删除旧自定义输入区及专用 actions 路由。升级仍需复核卡片列表和语言资源匹配。两张卡需要模型支持工具调用，由工具桥负责等待，模型不参与中间轮询。历史任务与 HTML 报告接口保留。</p>
+<p><a href="../../assistant/src/nightingale/sre_inspection_progress.go">进度跟踪代码</a>通过 9.4 路由的 ParentCtx 绑定当前会话的 streamChan。携带 last_minutes 的卡片调用在同一轮只提交一次。工具桥串行查询原任务，使用 StreamTypeToolCall 更新当前步骤，不向模型追加进度消息。完成后调用一次 <a href="../src/brief.py">get_inspection_brief</a>。卡片和历史任务读取同一份最多 3,800 字节的 JSON。Go 桥校验任务和完成状态后原样转发，避免二次裁剪。模型按需要补查。</p>
+<p>轮询间隔由夜莺进程的 SRE_INSPECTION_POLL_SECONDS 控制。每轮从上一请求结束计时，不并发查询。最长跟踪 270 秒，若会话剩余时间有限则为模型预留 30 秒。停止对话可中止本轮跟踪，已提交的服务端巡检独立运行。升级时需核对 ParentCtx 注入点、流事件和前端步骤显示。</p>
+<h3>已完成任务的证据与判断边界</h3>
+<p>验收以<a href="agent-evidence.html">运维负责人要回答的问题</a>为准。先从任务记录提取范围、指标最终判定台账、日志覆盖、告警状态、共享资源和缺口。再从联合证据按实体类型、实体 ID 和作业关系分组，保留仅有告警、非节点对象、其他作业及归属未决的证据。distinct_entities 是各实体类型去重后的数量。object_relations 表示对象与关系组合数，同一对象可以出现多次。只有计划分母时明确标为 plan。</p>
+<p>首屏优先展示直接信号、活动告警和多来源线索。超过预算的对象通过 next_position 继续读取。查询 position=0 可取首组详细证据，包含时间、阈值或窗内参考界限、日志来源、判定依据和原始引用。样例可能省略，保留总数及部分额外位置。核实时间绑定后才提供 verified_job_host，最多列出 8 个 Rank 和实际数量。设备信号数不代表作业成员总数。日志缺口按来源、检查项去重，来源和单项都能按原始位置回查。</p>
+<p>旧接口 get_inspection_summary、get_inspection_diagnosis 和 ref=node-findings 继续可用。历史固定计划没有联合索引时，按保存的原始台账恢复对象线索，不查当前集群。旧版数据没有相应台账时标明不可用。模型的三次补查预算是 Skill 指引，不是服务端强制限额。</p>
+<p>卡片不接受自定义窗口或替代集群。工具服务校验预设，使用自身时钟，再走既有计划、库存与作业绑定核验。自然语言调查保留现有接口。结果存储使用 SQLite WAL，汇总前取得写锁。详见<a href="workflow.html">运行指南</a>。</p></section>
+<section id="dashboard"><h2>巡检结果与夜莺大盘　2026-12-29</h2><p><a href="../../topology/docs/inspection-dashboard.html">原生大盘与结果投影</a>。模拟后台收到手动请求后调用巡检服务，在同一任务关闭前提取审计、日志和联合证据，原子保存最近六次的摘要及 HTML。Prometheus 只读导出已完成结果，查询与原始模拟指标分开，避免在抓取路径里递归触发巡检。故障注入标签不参与判定。仅本地模拟环境启用。</p></section><section id="field"><h2>现场接入准备　2026-12-29</h2>
+<pre>夜莺只读元数据或离线导出 → 162 项名称与标签对照 → 人工核实语义
+独立 CMDB、K8s、作业观测 → 对象清单与有效期 → 分阶段候选计划
+脱敏日志 → 字段转换与拒绝原因 → 上游核实事件、心跳与分母
+候选计划 → 预算预检 → 单节点探针 → 原发布流程</pre>
+<p><a href="../src/site_assist.py">准备工具</a>在 tools 容器运行，不增加常驻服务。<a href="../src/site_mapping.py">映射校验</a>核对别名的完整性、唯一性和有效期，<a href="../src/batch.py">查询层</a>使用现场主机名或 IP，返回时还原为 UID。标准事件与主动日志继续使用 UID。未纳入的对象按原库存对账。<a href="../../../deploy/docs/site-integration.html#assist">命令与样例</a></p></section>
+<section id="comparison-design"><h2>2026-12-29　从单项巡检到同类比较</h2>
+<p>在同一任务内补足全窗已慢、已有硬件事件未登记、同一对象出现多种异常的场景。<a href="datasource-plan.html#comparison-plan">开发计划与验证记录</a> · <a href="../../../docs/system/inspection-detection.html#gaps">原问题和取舍</a></p>
+<pre>夜莺 → 当前库存分批取数 → 状态、增量、阈值及现有专项检查
+                       ↓ 保存当前末段三个可比值
+已核实的历史时段 → 余量内取数 → 分段、对齐、排除维护与已知异常
+                       ↓ 同对象历史与同组其他对象分别比较
+ES 精确事件和频率检查 → 单项证据 → 同对象同窗组合提示 → 报告</pre>
+<p><b>已实现并复用。</b> baseline.py 已支持 11 个 NPU 指标、显式健康历史、同类主机去重和 MAD。history.py 处理作业分配历史。log_scan.py 已支持短语、模板、版本化故障码、频率及去重。rules.py 已关联健康位与 ECC，vendor_rules.py 已实现活跃低频及三项离线网络核验。joint.py 已有告警匹配、作业归属及共享域证据。</p>
+<p><b>新增比较。</b> 保留旧登记，按计划明确选择指标、比较方向、最小业务差、对象完整标签及同组条件。时延和重传按相邻增量之比，吞吐按相邻增量除以秒，状态和确定性事件沿用原规则。当前与历史用同一映射和单位。每个参考窗口独立，至少 20 窗、同组排除本机至少 5 个独立代表。末三点均严格越过两侧对应边界才形成双基线候选。横向或纵向单侧偏离保留为线索。</p>
+<p><b>历史读取。</b> 仅在有效绑定及明确可比的历史区间内自动生成不重叠窗口。排除已知维护和异常区间。无告警不能证明健康。当前请求先执行，历史请求沿用夜莺、当前映射、截止时间及剩余预算。单批限制历史跨度和返回量。缺证记录原因，保留直接信号和已独立成立的检查。</p>
+<p><b>规则及关联。</b> 将现有可信码义转成按版本和来源限定的可选事件匹配。对有可比分母和历史的重试日志复用频率引擎。同对象、有效时间交集和方向是组合提示的前提。保留原始证据及引用，组合提示不增加故障数。未确认对端、共享路径或物理映射时不推断根因。未知模板系统、额外 Agent 和复杂因果推理暂缓。</p></section>
+<h3>交叉复核如何影响报告</h3>
+<p>当前版本支持 13 组提示。按同一卡的频率与温度、重传与 CNP 或 ECN，同一交换口的 CRC 与不可纠正 FEC，同一磁盘的读时延与在途请求，同机的 CPU 等待与限流、内存不足与 OOM 计数或日志、读时延与重试或超时，同一 Pod 的重启与退避或探针异常，同次训练的取数等待与吞吐下降核对。日志聚合只采信可确认的首末事件时刻。跨组不转移故障归属。详见<a href="../src/related_checks.py">规则定义</a>及<a href="../../../deploy/docs/site-integration.html#reference-groups">启用条件</a>。</p>
+<section id="business"><h2>巡检业务流程</h2><p>已实现可选的<a href="alerts.html">夜莺同窗告警巡检</a> · <a href="../../../archive/2026-12-26/inspection-examples/alerts-example.html">模拟告警报告</a>。三类入口均可并行读取已授权来源的活跃及历史事件。第二阶段已接入<a href="metric-checks.html">第二阶段判据、告警匹配和逐项对账</a> · <a href="metric-incident.html">五类未告警异常模拟报告</a>。注册任务在告警和批量取证结束后按完整实体与指标合并基础规则、阈值和基线，在服务端保存分块明细。第三阶段已接入<a href="log-scan.html">第三阶段日志巡检与验收</a> · <a href="log-incident.html">无告警日志异常报告</a>。按登记范围在 ES 端聚合，当前与历史分窗核对。原始正文不进入模型。第四阶段已在注册任务完成前归并当前证据，持久化有界点查索引，报告重建时复核引用。<a href="joint.html">归并规则与验收边界</a>。</p>
+<pre>手动发起 → 授权范围、独立库存、作业成员、事故窗口
+                          ↓
+    ┌─────────────────────┼─────────────────────┐
+主动查询同窗告警        逐项指标判断         日志源与规则核查
+发生、持续、恢复        状态、增量、基线      模式、频次、同类
+    └─────────────────────┼─────────────────────┘
+                          ↓
+          时间与实体对齐 → 同源去重 → 告警匹配
+                          ↓
+      已告警事实、未匹配异常、无法判定项与补查建议</pre>
+<p>程序先按授权来源和适用项建立清单，独立汇总告警检索、指标读取、有效判定和日志源覆盖。区分任务完成、已登记数据读取完整与业务检查完成。任一路不可用时其余路线继续，保留失败原因。智能体仅接收有界摘要和引用。现场标签、枚举、单位、版本、时间精度与规则适用性沿用已有配置管理。</p></section>
+<section><h2>现有实现</h2><p>training-inspection 指导夜莺调用内置查询工具。diagnostics.py 负责取证与任务分发，mindcluster.py 处理作业及 RankTable，clusterops.py 负责异步诊断。training-interruption 保留独立的中断处理流程。<a href="inspection-catalog.html">指标矩阵</a>已定义各字段的适用范围和判据。coverage_check.py 已实现单项指标的离线覆盖核对，见<a href="existing-capabilities.html">复用清单和样例</a>。</p></section>
+<section><h2>当前能力边界</h2><p>已有设备目录、链路和端口样例。批次调度、独立请求预算和跨批汇总已实现。已接入同 Die 关联、节点事件和同接入交换机证据。现场绑定与实际采样计划仍待核实。已有的慢步 patrol 只针对指定窗口，不能当作全集群巡检引擎。</p></section>
+<p>证据不足且仍推进时，可按作业身份、事件时间与证据引用转入灰障分析。独立运行时直接报告缺口。</p></html>

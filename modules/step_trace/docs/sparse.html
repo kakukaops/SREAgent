@@ -1,0 +1,31 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Xing4.1 · 稀疏回放</title><link rel="stylesheet" href="style.css"><nav><a href="capability.html">客户定界全景图</a>　<a href="requirements.html">需求</a><a href="../../../archive/step_trace/versions/design.html">技术方案</a><a href="../../../archive/step_trace/versions/plan.html">开发计划</a><a href="../../../archive/step_trace/versions/index.html">回放验收</a><a href="sparse.html">第二轮 · 稀疏回放</a><a href="hybrid.html">第三轮 · 混合并行</a>　<a href="budget.html">第四轮 · 采样预算</a></nav><h1>第 2 轮　抽到晚到的 Rank，能认定它在这一段变慢吗？</h1>
+<p class="lead">同一个慢 Step，观察第 2 个微批，Rank 4097 的反向计算多用了 40 ms。观察第 3 个微批，它仍晚到 40 ms，但本段计算与健康基线相同。后者只能说明延迟已传到这里。</p>
+<p>离线模拟 · 8192 Rank，32 个逻辑域，每域 256 个成员。一次更新串行累积三个微批，参数保持驻留，仅末次执行梯度归约。每个完整 Step 共 131,392 个活动。这是可复现实验假设，客户实际策略待确认。</p>
+<h2>在同一条时间轴上看三个微批</h2>
+<div style="overflow:auto"><svg viewBox="0 0 1060 275" style="min-width:780px;width:100%;font-size:16px" role="img" aria-label="4097 的第二个微批多用40毫秒，第三个微批整体后移40毫秒">
+<rect width="1060" height="275" fill="#e3eef4" rx="12"/>
+<g fill="#143850"><text x="15" y="32">时间 / ms</text><text x="123" y="32">0</text><text x="375" y="32">85</text><text x="551" y="32">145</text><text x="626" y="32">170</text><text x="746" y="32">210</text><text x="883" y="32">255</text><text x="1010" y="32">300</text>
+<text x="15" y="82">健康对照</text><text x="15" y="145">Rank 4097</text><text x="15" y="208">Rank 0</text></g>
+<g stroke-width="36" fill="none">
+<path d="M130 76h255 M130 139h255 M130 202h255" stroke="#366c87"/>
+<path d="M385 76h255 M385 139h180 M685 139h75 M385 202h255" stroke="#0f7468"/>
+<path d="M565 139h120" stroke="#b24129"/>
+<path d="M640 76h255 M760 139h255 M640 202h255" stroke="#394d86"/>
+<path d="M895 202h105" stroke="#ffca72"/>
+<path d="M895 76h15 M1015 139h15 M1000 202h15" stroke="#193a46"/></g>
+<g fill="white"><text x="208" y="82">第 1 微批</text><text x="455" y="82">第 2 微批</text><text x="715" y="82">第 3 微批</text><text x="578" y="145">反向 +40 ms</text><text x="800" y="145">工作时长仍为 85 ms</text></g>
+<g fill="#143850"><text x="904" y="208">等待 35 ms</text><text x="130" y="254">每个微批含取数、前向、损失、反向和尾算。最右侧深色窄条是 5 ms 更新。横轴省略并行通信轨道。</text></g>
+</svg></div>
+<p>完整图对比健康步和第 20、40 步，整步由 260 增至 300 ms。4097 的第二个微批从 85 ms 开始，反向在 185 ms 结束，尾算在 210 ms 结束。最后一轮梯度在 270 ms 就绪，域内 RS 和跨域 AR 各用 10 ms，Rank 0 从 255 等到 290 ms。4097 自己的尾算到 295 ms 才结束，随后完成更新。</p>
+<h2>把完整图撤掉，只交给引擎一个组的观测</h2>
+<p>下表为六次独立回放。每次只用健康步及第 40 步的作业耗时、D16 成员表和一个微批的局部记录。每行的采样位置不同，不把它们拼成一次生产采样。</p>
+<table><tr><th>观察条件</th><th>同卡本段偏慢</th><th>组内最后就绪</th><th>诊断上限</th></tr><tr><td>第 1 微批</td><td>未见</td><td>无法判定</td><td>先后不明</td></tr><tr><td>第 2 微批 · ±1 ms</td><td>4097</td><td>4097</td><td>本段计算候选</td></tr><tr><td>第 3 微批 · ±1 ms</td><td>未见</td><td>4097</td><td>仅观察到晚到</td></tr><tr><td>第 2 微批 · ±20 ms</td><td>4097</td><td>无法判定</td><td>先后不明</td></tr><tr><td>第 2 微批 · 缺 4097</td><td>未评估</td><td>无法判定</td><td>组内缺样</td></tr><tr><td>第 2 微批 · 无时钟界</td><td>4097</td><td>无法判定</td><td>时钟未知</td></tr></table>
+<p>当各卡误差界为 ±1 ms，最保守的领先差为 40 − 1 − 1 = 38 ms。误差各为 ±20 ms 时两个区间相接，不能判断先后。同卡本地耗时单独保留。缺样不能解释为健康。</p>
+<h2>如何复现</h2>
+<pre>python3 -m modules.step_trace.lab.experiment
+python3 -m modules.step_trace.lab.experiment --pair .sre-demo/step-trace/sparse/after.json
+python3 -m unittest modules.step_trace.tests.test_trace modules.step_trace.tests.test_sparse modules.simulation.tests.test_xing_replay</pre>
+<p>第一条命令在 .sre-demo/step-trace/sparse 下写入六个配对文件及 results.json。文件含 base 和 sample，每个窗口携带 scope、step、group、mb（从 0 起）、members、step_ms 和 rows。每条成员记录保留身份、work 工作量、local 本段耗时、ready 共同时间轴上的就绪偏移及 error 误差上界，时间均为毫秒。</p>
+<h2>对现场采集的影响</h2>
+<p>首选已有训练日志和建组快照。若缺本段时长，在同类测试任务验证生产流上的计算起止事件，就绪时刻需额外确认时钟映射。前两个微批未发起 RS，图中就绪指本段反向完成。观察到的区间若包含排队或其他依赖，只能报告区间偏慢。</p>
+<p>新增点默认关闭，沿用每 20 次更新同组选一次、固定一个微批、每命中 Rank 最多四个事件的试点上限。异步读取、满则丢样，先验收吞吐、P99、内存及输出量。只读分析离线数据不会证明采集开销达标。无上游边时禁止升级到节点复核。此次未改变夜莺第一轮看板。</p></html>

@@ -1,0 +1,35 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>T06 · 分片计划与 AllGather 编号</title><link rel="stylesheet" href="../../../modules/step_trace/docs/style.css">
+<nav><a href="../../../modules/step_trace/docs/research-status.html">调研进展表</a><a href="bucket-link.html">异步实例关联</a><a href="../../../modules/step_trace/docs/trace-feasibility.html#bucket">依赖回放</a></nav>
+<h1>同形参数、预取跳过与重算如何避免串桶</h1><p><a href="parameter-path.html">2026-12-25 逐参数路径修正</a>　公开 285B 样例关闭通信融合。默认按单参数实例关联，融合桶打包及其写入上界仅用于匹配的分支。</p><p><a href="dispatch-route.html">前端入队、异步标识传递与绕行核查</a></p><p><a href="../../../modules/step_trace/docs/trace-implementation.html">Trace 实现手段与改动范围</a></p>
+<aside>公开样例能指出哪些模块可能参与分片与预取。仅靠权重目录和配置无法还原每次实际提交。需要同组一致的有序参数清单、计划调用位置和实际组内顺序证据。已用合成记录验证匹配规则，尚未取得生产端这三项的联合输出。</aside>
+<h2>一、哪些现有编号可以复用</h2>
+<table><tr><th>来源</th><th>核查结果</th><th>在算法中的用途</th></tr>
+<tr><td><a href="https://huggingface.co/XingChen-AGI/Xing4.1-Preview-MindSpore/blob/6a8161cef3d1a998a3cbefebe87cff8960b6bd4f/metadata.json">权重元数据</a></td><td>912 项按数据类型和全局形状分成 22 类。21 类有重复，涉及 911 项。主干专家 weight1 有 42 项同为 BF16 [256,4096,4096]。</td><td>参数全名可作候选。形状不能唯一识别参数，这些统计不代表运行时融合桶数。</td></tr>
+<tr><td><a href="https://github.com/mindspore-ai/mindformers/blob/a4bca260424a9d848abf191cd7758f83be80bc00/mindformers/base_models/gpt/parallelize.py#L1555-L1610">分片包装</a>与<a href="https://github.com/mindspore-ai/mindformers/blob/a4bca260424a9d848abf191cd7758f83be80bc00/mindformers/base_models/gpt/parallelize.py#L2133-L2157">执行顺序</a></td><td>激活重算配置先应用。专家、Indexer、外层和根模块可能分别包装。忽略参数、复制参数与实际切片影响成员。</td><td>取实际分片完成后的有序参数全名与分组。不能假设一层等于一个桶。共享别名或分段切片无法唯一标识时停止。</td></tr>
+<tr><td><a href="https://github.com/mindspore-ai/mindformers/blob/a4bca260424a9d848abf191cd7758f83be80bc00/mindformers/base_models/gpt/parallelize.py#L272-L351">预取目标</a>与<a href="https://github.com/mindspore-ai/mindformers/blob/a4bca260424a9d848abf191cd7758f83be80bc00/mindformers/base_models/gpt/parallelize.py#L573-L590">Indexer 重算</a></td><td>反向可跳过已提前处理的 Indexer，复用 embedding 会改变目标。重算包装器可能直接返回缓存。</td><td>区分计划位置与实际提交。仅有 hook 触发、重算配置或微批号不能证明发生一次通信。</td></tr>
+<tr><td><a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/ccsrc/backend/common/exec_order/execute_order_tracker.cc#L78-L120">MindSpore ExecuteOrderTracker</a>、<a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/ccsrc/backend/common/exec_order/execute_order_tracker.cc#L361-L422">导出与重置</a></td><td>该快照的导出受模拟环境变量控制。index 在 AddOrderInfo 中自增，清理后回到 1，未按通信组单独编号。</td><td>仅可离线参考已有模拟制品。不能把该 index 当作真实训练中的组内序号，不开启全量导出。</td></tr>
+<tr><td><a href="https://github.com/hicann/hcomm/blob/b48c53a54862575d13a7156b712db3ac7a4c2843/src/legacy/ascend910/framework/op_base/src/op_base.cc#L2455-L2510">HCCL AllGather 入口</a>和<a href="https://github.com/hicann/hcomm/blob/b48c53a54862575d13a7156b712db3ac7a4c2843/src/legacy/ascend910/framework/communicator/hccl_comm.cc#L408-L426">错误计数</a></td><td>公开 legacy/ascend910 的该分支按 AllGather 和通信域复用 tag。此处 PrintSubmittedOpCnt 在调用出错后触发。</td><td>同组多桶会共享 tag。错误计数不能覆盖正常慢步。不外推到 V2、其他运行时或客户镜像。</td></tr></table>
+<h2>二、一次跳过为什么会造成误配</h2>
+<pre>计划位置                 ① Indexer     ② 专家     ③ 外层
+完整目标列表             Indexer        专家       外层
+跳过 Indexer 的目标列表   —              专家       外层
+若按列表第 1 项匹配       Indexer  ← 错配 → 专家
+若按计划位置匹配          ① 留空         ② 专家     ③ 外层</pre>
+<p>用公开 parallelize.py 的三个辅助函数和模拟模块执行，设置提前反向标记。embedding_reused 从假切为真时，前向目标从三项变成两项。反向在两组实验中都跳过 Indexer。演示比较的是不同配置生成的列表，不代表真实同组 Rank 允许少参与一次集合通信。若只有部分成员提交，整条关联未决。</p>
+<h2>三、从计划到回查</h2>
+<pre>同组各成员的计划清单 → 核对融合参数顺序、阶段、调用位置、计划内出现次数
+                              ↓
+   计划版本及内容摘要 + 桶号          逻辑操作号 op_seq
+                              ↓
+ 实际提交状态一致？组内派发序号 group_seq 可核实且一致？
+      否 → 停止关联          是 → 关联同一任务轮次、组世代、步、微批
+                              ↓
+          提交 → 原生下发 → 消费流等待 → producer_ref → 依赖回查</pre>
+<p><code>bucket_plan.py</code> 使用每组每轮冻结的清单。允许清单的枚举次序不同，桶内部打包顺序必须一致。逻辑操作号由计划位置确定，不能充当真实派发序号。同一桶的原始前向、反向、重算与重复调用必须可区分。全员明确跳过时不产生实例，缺报不能视为跳过。若计划不同，编号即使同为 1，计划摘要也不同。</p>
+<p>离线测试构造分片组 10 与 Rank 10、138，使用计划生成的编号，倒序传递异步标记，经 JSON、窗口投影与依赖回查，两个模拟慢步均从 10 指向 138 的计算候选。组内顺序、时间和工作量为构造输入。测试同时覆盖参数顺序变化、成员缺失、计划漂移、局部跳过、同桶重算、派发序号缺失与错位。未确认真实异常节点。</p>
+<h2>四、生产可得性与下一步</h2>
+<p>建议每次计划或组世代变化时离线核对一次已有清单。每选定实例每成员只复用提交标记及短编号，计划摘要与参数名不逐步传输。当前校验器仅处理离线数据，没有新增设备事件、通信或训练写盘。真实组内序号若无法复用，停止此路径，保留组与阶段范围，不将局部计数强行对齐。</p>
+<p>已发现 HCOM 绕过 PyBoost，普通 AllGather 将在适配器层评估按组计数。需验证异步多线程、跨流重排、组重建、序号重置及采样漏报。只有所有真实提交都经过该边界，计数才有可比性。不开启全通信跟踪。验证前不启用，预算应覆盖每次提交的 CPU 开销及端到端时限。</p>
+<pre>python3 -m modules.step_trace.lab.bucket_plan /path/to/metadata.json
+python3 -m pytest -q modules/step_trace/tests/test_bucket_plan.py modules/step_trace/tests/test_bucket_link.py</pre></html>

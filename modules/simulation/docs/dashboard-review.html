@@ -1,0 +1,16 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>夜莺大盘与新增模拟数据核对</title><style>body{margin:auto;padding:4vw;max-width:1020px;background:#f5f8f9;color:#173748;font:16px/1.75 system-ui}header{background:#113847;color:white;padding:1.5em;border-radius:12px}a{color:#006b70}table{background:white;border-collapse:collapse;width:100%}td,th{padding:.75em;border:1px solid #ccdcdd;text-align:left;vertical-align:top;overflow-wrap:anywhere}th{background:#dcefeb}code{overflow-wrap:anywhere}section{overflow:auto}aside{padding:1em;background:#fff1d9}h1{line-height:1.3}</style>
+<header>本机演示环境　/　2026-12-29　15:31 上海时间<h1>夜莺需要补一张智能巡检大盘</h1>原 A3 拓扑与六节点巡检各自使用独立的资产和场景状态。建议分开展示，两张总览互相导航。</header>
+<p><a href="inspection-live.html">巡检模拟与报告</a>　<a href="http://127.0.0.1:18090/">管理后台</a></p>
+<aside>实施进展　此页记录开发前的评审。后续已新增<a href="http://127.0.0.1:17086/dashboards/11">夜莺大盘 #11</a>。详见<a href="../../cluster_inspection/docs/datasource-plan.html#dashboard">两阶段跟踪计划</a>。</aside><h2>现场核对</h2><p>只读检查本机夜莺数据库的 9 张大盘、102 个面板定义和 156 条目标表达式。使用夜莺原生代理抽查实际数据，未修改大盘、切换场景或逐面板验证所有变量组合。</p>
+<section><table><tr><th>数据源</th><th>实测</th><th>为何要分开</th></tr>
+<tr><td>5 · sre-topology-replay</td><td>原 A3 全景当前返回 192 台服务器。</td><td>按 run_id、node、superpod、device 等定位。原生数据源变量应明确选择此源。</td></tr>
+<tr><td>2 · sre-demo-prometheus</td><td>新增组 6 台主机、162 个指标名、942 条序列。</td><td>按 cluster_id、node_uid、vdie_id、switch_uid 等筛选。同一端口 Link 指标有 6 条，增加旧大盘的非空 superpod 条件后为零。</td></tr>
+<tr><td>4 · sre-demo-elasticsearch</td><td>最近 5 分钟有 5,760 条心跳、1,800 条请求，未见异常日志。投递状态指标为 1。</td><td>仅查 sre-sim-a3-inspection-v1。心跳和请求用于核验投递与分母，需与异常事件分栏。</td></tr></table></section>
+<p>原 A3 和新巡检组之间有 28 个同名指标。现有查询未引用新集群 ID 和新日志索引。没有发现现有默认路径把两个群组直接相加。选错数据源可能显示空白。</p>
+<h2>逐张判断</h2><section><table><tr><th>编号与大盘</th><th>面板</th><th>表达式</th><th>建议</th></tr><tr><td>1 · SREAgent 服务器 NPU 详情</td><td>2</td><td>4</td><td>旧拓扑按 node 和卡片下钻。保留。</td></tr><tr><td>2 · SREAgent 服务器故障全景</td><td>11</td><td>14</td><td>保留 192 台服务器的原统计，标题注明拓扑回放，增加巡检入口。</td></tr><tr><td>4 · SREAgent A3 灵衢 L1 设备端口详情</td><td>14</td><td>25</td><td>按 superpod、device 和端口查询，保留。</td></tr><tr><td>5 · SREAgent A3 灵衢 L2 设备端口详情</td><td>13</td><td>24</td><td>保留原 L2 链路详情。</td></tr><tr><td>6 · SREAgent A3 RoCE 设备端口详情</td><td>15</td><td>29</td><td>保留原 RoCE 查询，六节点组用 switch_uid 和 port 另查。</td></tr><tr><td>7 · SREAgent 单卡 NPU 详情</td><td>33</td><td>46</td><td>保留按卡片查询和快照回退。稀疏故障码空值应注明无有效样本。</td></tr><tr><td>8 · SREAgent A3 拖尾筛查证据</td><td>8</td><td>8</td><td>调查结果绑定数据源 5，保留。</td></tr><tr><td>9 · Xing4.1 · 跨组等待模拟</td><td>2</td><td>2</td><td>数据源 2，使用独立的 sre_xing_lab 指标，保留。</td></tr><tr><td>10 · Xing4.1 · Step DAG 回放</td><td>4</td><td>4</td><td>数据源 2，使用独立的 sre_step_dag_demo 指标，保留。</td></tr></table></section>
+<h2>推荐的新大盘阅读顺序</h2>
+<ol><li>先看当前场景、训练步时、吞吐和数据完整性。场景状态需从模拟器另行导出，不能让注入标签代替诊断。</li>
+<li>横向比较六台主机的负载、内存、PSI、容器限流、磁盘读写时延、网卡及 NPU 表现。读时延按累计读秒增速除以读完成次数增速，分母为零时显示未决。</li>
+<li>按节点、Pod 或端口核查状态、重启和日志。恢复单列，告警和主动日志命中分开。跳转完整巡检报告核对事件、规则和候选依据。</li>
+<li>以双节点样例验收。01 号读写延迟约 50 ms，02 号有 OOM。恢复后检查新增量，不要求累计计数归零。原 192 台拓扑统计应保持独立。</li></ol>
+<aside>当前抓取数据可支持观测图表。巡检报告中的异常节点、规则未决数和交叉复核结果没有直接对应的实时结果序列。若要原样显示，需要补充巡检摘要输出，第一版可先链接报告。不能直接统计日志条数替代诊断结果。</aside></html>

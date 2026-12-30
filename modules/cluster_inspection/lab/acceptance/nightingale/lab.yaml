@@ -1,0 +1,34 @@
+# Only for a disposable extraction of the offline release, never a customer installation.
+services:
+  nightingale:
+    ports: !reset []
+    networks: [default, sources]
+  fixture:
+    image: python:3.12.9-slim
+    pull_policy: never
+    command: ["python", "-Bu", "/lab/model.py"]
+    volumes:
+      - ${SRE_LAB:?set SRE_LAB}:/lab:ro
+      - ./input:/input
+      - ./deploy/site-pilot.example.json:/pilot.json:ro
+    networks: [sources]
+  prometheus:
+    image: prom/prometheus:v3.2.1
+    pull_policy: never
+    command: ["--config.file=/etc/prometheus/prometheus.yml"]
+    volumes:
+      - ${SRE_LAB}/prometheus.yaml:/etc/prometheus/prometheus.yml:ro
+    networks: [sources]
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.15.5
+    pull_policy: never
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "false"
+      ES_JAVA_OPTS: -Xms512m -Xmx512m
+    networks: [sources]
+networks:
+  default:
+    internal: true
+  sources:
+    internal: true

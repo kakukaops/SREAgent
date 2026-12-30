@@ -1,0 +1,35 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>T06 · Trace 实现方式与改动范围</title><link rel="stylesheet" href="style.css">
+<nav><a href="research-status.html">进展表</a><a href="trace-feasibility.html">12 项矩阵</a><a href="../../../archive/2026-12-26/step-trace-research/bucket-plan.html">分片计划</a><a href="trace-probe.html">设备事件</a></nav>
+<h1>如何将训练阶段、通信实例和设备时间关联起来</h1>
+<p><a href="collection-plan.html">P4 · 最小采集方案与能力边界</a></p><p><a href="../../../archive/2026-12-26/step-trace-research/unpack-review.html">参数等待间的视图、重排与切分条件</a></p><p><a href="../../../archive/2026-12-26/step-trace-research/module-wait.html">模块级、两段和逐参数等待的节点定界对照</a></p><p><a href="../../../archive/2026-12-26/step-trace-research/parameter-path.html">2026-12-25 逐参数路径修正</a>　公开 285B 样例关闭通信融合。默认按单参数实例关联，融合桶打包及其写入上界仅用于匹配的分支。</p><p><a href="requirements.html#r20">R20 · 适用范围</a>　聚焦仍能推进的慢 Step，含极慢后完成的步。超时保留未决，完全 Hang、进程退出和节点离线由独立路线诊断。</p><p>后续核查见<a href="../../../archive/2026-12-26/step-trace-research/event-window.html">通信模板与事件窗口</a>。Query 后直接计时仅做模拟，ACL 编译入口已关闭。</p><p><a href="../../../archive/2026-12-26/step-trace-research/mspti-link.html">msPTI 关联验证与开销限制</a>　已查版本的通信活动仅用于已有离线制品，生产默认关闭。</p><p><a href="../../../archive/2026-12-26/step-trace-research/dispatch-route.html">前端入队、异步标识传递与绕行核查</a></p>
+<aside>建议先用已有日志和只读制品确认覆盖。完整的跨线程关联预计需要训练框架配合。优先验证 MindFormers 与 HyperParallel 的 Python 扩展点，以及 MindSpore 原生下发路径的小范围改动。msPTI 只作为可选时间来源。首版不修改 HCCL 或 CANN。当前没有生产插件或可直接部署的框架补丁。</aside>
+<h2>每一层负责什么</h2>
+<pre>MindFormers   Step / 微批 / 方向 / 重算 / 更新分支
+       ↓   在提交前固定上下文
+HyperParallel  分片组世代 / 桶 / 计划位置 / 预取实例 → 结果句柄
+       ↓   异步任务持有同一份不可变标识                 ↓
+MindSpore     实际通信下发 → 组内顺序             消费流等待
+       ↓                      ↘                  ↓
+可选设备时间   msPTI 通信起止     独立同流事件测选中区间
+       ↓
+离线或旁路    逐 Rank 匹配 → 同组同次核对 → 关联 Metric 与节点绑定</pre>
+<table><tr><th>采集内容</th><th>实施位置与改动</th><th>无法取得时</th></tr>
+<tr><td>已有步进和工作量</td><td>不改框架。日志采集器读取 LossCallback 与现有平台摘要，沿用原频率。仅在需要额外分支时增加训练回调。</td><td>只有单 Rank 日志时仅筛查作业。</td></tr>
+<tr><td>微批、前反向、取数、更新</td><td>优先在训练入口注册回调或包装实际方法。若回调只有 Step 边界，需在 MindFormers 的微批循环与分支处增加选中记录。主机单调时钟只量主机跨度。</td><td>无法获得微批或重算身份时，不跨分支比较。</td></tr>
+<tr><td>参数桶、梯度桶、预取与消费</td><td>需 HyperParallel 提供有序参数表、实际提交和消费实例。若现有扩展点无法暴露，修改 Python 分片模块，给结果对象配套保存提交编号，区分复用、跳过及不同流。</td><td>布局、句柄地址与调用次序不能代替跨 Rank 桶身份。</td></tr>
+<tr><td>跨线程传递与组内派发</td><td>预计需重新构建 MindSpore 原生扩展。在前端入队前捕获标识，经 OpRunner、CommHandle 与异步任务传递，在实际下发及 WaitDeviceEvent 取出。必须检查该版本对象构造和其他派发路径。禁用按最新全局步号回填。</td><td>若实际提交线程不携带标识，只保留逻辑阶段。Python 回调无法独立补全。</td></tr>
+<tr><td>通信执行开始 S、结束 E</td><td>先只读既有 msPTI 记录。已查版本未证实支持按桶限制底层采集。需验证通信域映射、丢样和关联链。</td><td>没有唯一匹配就不合并。禁用全量采集后过滤。通信流两侧事件只作跨度代理，不能命名为精确 S、E。</td></tr>
+<tr><td>输入就绪 R、消费需要 N、解除依赖 L</td><td>优先复用已有设备边界。若缺少，需在 MindSpore 原生流提交处验证独立计时事件。只选择一个区间核实，事件池预建，延后查询。原同步事件没有可复用的计时值。</td><td>没有完整依赖证明时保留等待疑点。分窗口测得的时间不能拼成同一次操作。</td></tr></table>
+<h2>msPTI 能否替代框架改动</h2>
+<p><a href="https://www.hiascend.com/doc_center/source/en/CANNCommunityEdition/850/devaids/profiling/msptiapi_0029.html">CANN 8.5 msptiActivityHccl</a> 有通信名称、通信域、设备、流和起止时间，缺少逻辑桶和微批字段。<a href="https://www.hiascend.com/document/detail/en/mindstudio/2610/TITools/msPTI/docs/en/api_reference/c_api/context/msptiActivityCommunication.md">MindStudio 26.1 msptiActivityCommunication</a> 另有 correlationId、数据量和类型等。两份文档来自不同版本，现场要查安装头文件和实际回调。起止均为零表示无法取得时刻，绝不能当作零耗时。</p>
+<p><a href="https://www.hiascend.com/doc_center/source/en/mindstudio/830/TITools/Profiling/msptiapi_0010.html">外部关联 ID</a> 作用于调用线程。只在 Python 线程 push/pop，不能假设会传给异步下发线程。隔离实验需验证在实际下发线程标记后，外部记录、API 记录与通信记录能否一一衔接。公开快照已核实外部关联与通信活动可共享本地 ID，尚未验证真实作用域时序，跨 Rank 不比较该 ID。不得用相邻时间或相同流号猜测。</p>
+<h2>HCCL 已有计数器的限制</h2>
+<p>在 hicann/hcomm b48c53a5 的 legacy/ascend910 分支，<a href="https://github.com/hicann/hcomm/blob/b48c53a54862575d13a7156b712db3ac7a4c2843/src/legacy/ascend910/common/debug/profiling/profiler_base.cc#L96-L132">ProfilerBase::AddTag</a> 按设备及通信组维护索引，普通集合、收发和 AIV 使用不同表。<a href="https://github.com/hicann/hcomm/blob/b48c53a54862575d13a7156b712db3ac7a4c2843/src/legacy/ascend910/common/debug/profiling/profiler_base.cc#L385-L411">GetSubmittedOpCnt</a> 读取设备最近索引，不接收目标组或桶。若组甲第 101 次后组乙第 51 次更新了该值，事后读取可能得到 51。不能借此恢复组甲的实例。</p>
+<p><a href="https://github.com/hicann/hcomm/blob/b48c53a54862575d13a7156b712db3ac7a4c2843/src/legacy/ascend910/framework/common/src/opexecounter/opexecounter.cc#L16-L124">OpExeCounter</a> 属于设备级前后计数，更新涉及设备操作，读取有两次同步设备至主机复制。不用于逐步采集。上述结论仅限已查分支，未确认客户版本提供可按实例读取的 API。</p>
+<h2>隔离实验 · 只计数，选中时才输出</h2>
+<p>普通 AllGather 的计数候选移到 MindSpore HcclAdapter 内实际调用成功处。以下位置仅负责传递标识。<a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/ops/kernel/ascend/hccl/pyboost/comm_common.cc#L81-L161">DispatchCommLaunchTask</a> 内实际调用 launch_func 处。只在确认同组全部目标调用经单一串行入口后使用。按进程、通信域代次和操作类别预分配，组建成时统一起点。每次真实提交递增，不为未选中的调用留记录，不从慢步告警时才开始计数。采样时同时核对逻辑桶与组序号。计划位置不等于派发顺序。</p>
+<p><code>modules/step_trace/probe/group_sequence.h</code> 为单写者 C 原型，默认关闭。测试机每计数器 32 字节，输出序号 8 字节，未含映射、标识及队列。两个 Rank 本地流号可以不同，前 100 次无输出，第 101 次一致。另一个组穿插不影响本组。单侧漏计会使后续序号偏移。两侧同时漏计或错序但计数相同不能由计数器发现。</p>
+<p>同组换流、代次不符、已知失败或溢出会停用。多线程并发在调用前即须排除，不能靠原子自增证明派发顺序。重建后只在新代次共同起点重新启用。并发、图捕获、批量提交、其他框架入口与绕行未经核实，均不得使用本原型推断组内顺序。</p>
+<p>实验顺序为先核对目标镜像实际路径，再对照关闭、只计数、选中导出和有界设备计时四组。分别测下发线程 CPU、Step 高分位、吞吐、丢失、峰值内存、输出量、跨 Rank 覆盖和时限。msPTI 若不能限制采集范围，只读已有文件。任何新增机制未通过前保持关闭。</p>
+<pre>python3 -m pytest -q modules/step_trace/tests/test_trace_slot.py</pre></html>

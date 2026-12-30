@@ -1,0 +1,33 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SRE 巡检报告 · 生成与验收</title><style>body{font:17px/1.7 system-ui;max-width:1050px;margin:auto;padding:4vw;background:#f6f9fc;color:#18344a}h1,h2{line-height:1.35}h1{font-size:clamp(25px,4vw,42px)}a{color:#005e84;text-decoration-thickness:1px;text-underline-offset:.18em}nav a{margin-right:16px}aside,pre{background:#13374e;color:white;padding:20px;border-radius:12px;overflow:auto}section{margin:1em 0;background:white;border:1px solid #d2e0eb;border-radius:10px;padding:1em;overflow:auto}li{margin-bottom:.42em}small{color:#4f6978}code{overflow-wrap:anywhere}th,td{text-align:left;vertical-align:top;padding:10px;border-bottom:1px solid #d2e0eb}th{background:#e1eef2}table{border-collapse:collapse;width:100%}p,li,td{overflow-wrap:anywhere}</style>
+<nav><a href="index.html">模块首页</a><a href="../../../docs/system/modules.html">双模块导航</a></nav><h1>如何读取、导出与核验巡检报告</h1>
+<aside>夜莺 v9.4.0　/　2026-12-26　同一份已完成任务既能向智能体提供有界摘要，也能为任务本人生成可离线阅读的 HTML。只使用已有证据，不增加生产查询。</aside>
+<section><h2><a href="report-example.html">打开合成巡检报告</a></h2>
+<p>样例中 node-a 和 node-b 出现设备信号，sw-1 有两个接入端口的丢弃增量。node-0000 是双基线候选。node-c 的 CPU 压力查询失败。37 个计划目标指标对中 36 个有值。不能据此确认作业根因或判断未查节点健康。</p>
+<p>筛选 node-a 可查最后信号和最后有效读数，点击批次引用可联查相关行。筛选 sw-1 核对各端口和支持成员。筛选 node-c 找到查询缺口。搜索与分页均在本地运行，每表每页 40 条。打印展开当前过滤条件匹配的所有页。</p></section>
+<h2>一、报告的四个结论范围</h2>
+<table><tr><th>证据</th><th>可以报告</th><th>必须保留的限制</th></tr>
+<tr><td>设备事实</td><td>健康状态曾为零、窗口内特定错误计数新增、有效样本时间与主机 UID。</td><td>状态恢复不抹去历史。计数器只能证明区间新增，不能确定精确发作时间。</td></tr>
+<tr><td>网络域</td><td>共同接入、符合条件的端口增量与对应主机。</td><td>区分共同接入和共享域证据，均不能直接确认交换机故障。</td></tr>
+<tr><td>基线候选</td><td>同类或历史单侧偏移、双侧持续偏移、无足够对照。</td><td>候选和信号主机可重叠，不相加。未持续偏移的明细可按原任务回查。</td></tr>
+<tr><td>未决</td><td>缺测、查询失败、截断、未查对象、失效判据与未核实引用。</td><td>数据覆盖完整也可能判据未决。所有查询失败也必须显示缺口。</td></tr></table>
+<p><a href="scenario-matrix.html">35 个典型场景矩阵</a>按证据强度分为 8 项局部事实、1 项共享证据、12 项仅线索、6 项未决降级和 8 项尚未覆盖。场景数不能换算为生产诊断成功率。</p>
+<h2>二、两条交付路径</h2>
+<pre>授权计划 → 一次只读巡检
+    ├── 已完成的本地 JSONL ───────┐
+    └── SQLite 任务 → 身份与版本核验 ├─ 同一报告引擎 → HTML 附件
+                └─ 有界摘要和 report_path → 智能体</pre>
+<p>本地导出只接受受信任的多批任务原始 JSONL。先核对来源和文件完整性。缺少首行计划、末行摘要、关键引用，或批次和统计不一致时拒绝生成。结构校验不等同于文件防篡改验证。不要从裁剪后的摘要倒推明细。</p>
+<pre>python3 -m modules.cluster_inspection.src.report report.jsonl inspection.html</pre>
+<p>使用未占用的输出路径，本地权限 0600。HTML 包含设备及日志引用，应与巡检记录同等保护。报告不会嵌入原始日志、服务令牌或外部脚本。</p>
+<p>夜莺路径需重新安装 v9.4.0 overlay 并同时更新工具服务。成功任务调用 get_inspection_summary，使用返回的 report_path，在已登录、具备权限的夜莺 API 客户端发起 GET。采用令牌鉴权的实例需由已登录客户端附带认证，不能保证直接在浏览器地址栏打开即可下载。</p>
+<pre>GET /api/n9e/sre-inspections/{task_id}/report</pre>
+<p>沿用登录用户、工具用户白名单、模块开关、注册版本、任务所属用户与命名空间校验。未完成或明细不一致返回 409，不允许读取其他用户的任务。附件限制 32 MiB，超限返回 413。已保存本地 JSONL 的巡检可另行离线导出。没有直接公开工具服务或数据库。下载后文件不再受线上权限控制。</p>
+<h2>三、验收依据及未验证事项</h2>
+<ul><li>多源回环测试实际运行 Python 工具服务及 HTTP 查询客户端。模拟 Prometheus、ES 和一次 HTTP 503。由登记计划提交，读取进度和摘要，下载报告，沿网络域 → 节点 → 日志上下文 → 原始引用回查。</li>
+<li>在 8,192 个模拟目标、1,024 台有信号主机的压力样例中，模型摘要只显示 14 台，报告仍覆盖 1,024 台与 8,192 条设备信号。报告约 1.38 MB。报告不能恢复源端截断、事件上限或库存漏项。</li>
+<li>模板输出、注入文本转义、本地文件保护、未完成任务、拒绝跨用户下载及明细丢失均有测试。Go 请求转发使用最小接口替身，路由注入对照 v9.4.0 源码。未完成全量上游编译、真实登录、客户数据源或生产 SLA 验收。</li>
+<li>8,192 个目标、两台有信号的四工具模拟用例返回共 761 token。按 Skill 1,488 token 的六轮预算约 22,714，峰值 4,950。附件不经过模型。详见<a href="tools.html#tokens">测算假设</a>。</li></ul>
+<pre>python3 -m modules.cluster_inspection.lab.report_demo
+python3 -m pytest -q modules/cluster_inspection/tests/test_report.py modules/cluster_inspection/tests/test_report_http.py</pre>
+<p><a href="../src/report.py">报告引擎</a> · <a href="../lab/report_demo.py">合成回放</a> · <a href="research-status.html">进展表</a></p></html>

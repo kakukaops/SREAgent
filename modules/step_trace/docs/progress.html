@@ -1,0 +1,30 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Xing4.1 同步前进度与等待传播</title>
+<style>
+body{max-width:980px;margin:auto;padding:4%;font:17px/1.75 system-ui;color:#18354a}a{color:#006866}h2{margin-top:2em}aside,figure,pre{margin:1em 0;background:#eef7f6;padding:1em;border-left:4px solid #07857f;overflow:auto}table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:10px;border-bottom:1px solid #cad9dd;vertical-align:top}th{background:#edf3fa}code{overflow-wrap:anywhere}figure div{display:flex;min-width:530px;margin:.5em 0;color:white;text-align:center}span{background:#285477}b{background:#007968}i{background:#a34612;font-style:normal}
+</style>
+<nav><a href="xing-compute-points.html">Xing4.1 逐层取点</a>　<a href="../../../archive/2026-12-26/step-trace-research/phase-sources.html">三类阶段取点核查</a>　<a href="../../../archive/2026-12-26/step-trace-research/local-phases.html">本地阶段独立定界</a>　<a href="xing.html">诊断目录</a>　<a href="requirements.html#scope">需求 R19</a>　<a href="minimum-evidence.html">最小证据</a>　<a href="../../../archive/2026-12-26/step-trace-research/runtime-events.html">通信事件核查</a></nav>
+<h1>同步前多花了 20 ms，慢在哪里？</h1>
+<aside>选定一个真实的通信输入，测量该 Rank 从本次更新的设备起点到输入最后一次写入完成的本地时间跨度。这个值用于筛查进度落后的 Rank。它可能包含前一次通信造成的等待，单独使用无法识别异常节点。</aside>
+<h2>同一份进度曲线，两种相反的排查方向</h2>
+<figure>健康 · 100 ms<div><span style="width:29.17%">其余 35</span><b style="width:50%">计算 60</b><i style="width:4.17%">5</i></div>
+本地计算延长 · 120 ms<div><span style="width:29.17%">其余 35</span><b style="width:66.66%">计算 80</b><i style="width:4.17%">5</i></div>
+上游等待增加 · 120 ms<div><span style="width:29.17%">其余 35</span><b style="width:50%">计算 60</b><i style="width:20.83%">等待 25</i></div>
+<figcaption>橙色为上游等待。示意仅使用互不重叠的区间。真实多流执行不能直接从进度减去所有等待来反推计算。</figcaption></figure>
+<p>八个可比 Rank 的合成窗口中，R3 连续两步均多用 20 ms。计算增加且等待稳定时查本地计算；等待增加时沿前驱查上游；等待缺测时保留上游待查。三种输入均不能仅凭进度确认异常节点。同期工作量、真实依赖、阶段是否夹带等待和独立旁证仍须核对。</p>
+<h2>在 Xing4.1 哪里取点</h2>
+<p><code>progress_ms = (input_ns − begin_ns) / 1,000,000</code>。起点是同一 Rank 成功更新对应的设备起点，终点是目标输入对通信流可用之前、生产流上最后一次必需写入完成。若存在多个写入流，应先核实既有汇合关系，无法证明时舍弃该样本。异步调用返回、通信结束、Python wait 返回都不符合终点语义。</p>
+<p>以 Shard AllGather → TP 为例，R138 的 AllGather 输入和 R10 的下游 TP 输入是两个观测位置。后者可能已包含等待前者的时间。先比较各自同位置的历史变化，再按同一次操作的已证实依赖回查。不同微批、桶、层、角色、操作序号或组代次禁止混算。跨卡判断谁最后到达还需另取同一时间坐标下的就绪时刻和误差界。</p>
+<h2>从已有数据到系统字段</h2>
+<table><tr><th>已有来源</th><th>能做什么</th><th>缺口与降级</th></tr>
+<tr><td>框架更新日志、平台拓扑</td><td>按任务、重启代次和成功更新绑定成员与工作量。保留原日志频率，拓扑变更时刷新。</td><td>只有主机耗时或多步均值时，保留对应级别的慢步信息。</td></tr>
+<tr><td>已有设备标记或离线摘要</td><td>同一设备时间域的两个边界各一条，按更新、Rank、微批、层、桶、操作序号匹配。只读归一化后校验。</td><td>没有可信起点或最后写入时刻时，进度未知。没有发现可直接从现有同步句柄取得时间戳的路径。</td></tr>
+<tr><td>Prometheus 与已有阶段明细</td><td>observed_window.py 查询带前缀的 rank_progress_seconds。rank_screening.py 按更新对应的毫秒时间戳关联，秒转毫秒。每 Rank 在一个比较窗口只能有一条序列和固定的取点定义。</td><td>调用方须先验证边界和映射。抓取时间不等于更新事件时间。仓库有模拟数据源，尚未验证客户有对应生产数据源。</td></tr>
+<tr><td>已有设备、主机与存储监控</td><td>沿用原有周期，在候选窗口按实际卡或节点核实频率、CPU 压力、读盘时延等。</td><td>时间粒度不足、绑定冲突或纯等待时不确认节点。长等待不证明本机异常。</td></tr></table>
+<h2>当前筛查的覆盖限制</h2>
+<p>现有 screen_ranks 至少需要 5 个健康样本，事件窗口至少两次偏离。每次同角色比较至少 8 人且覆盖率达到 90%。这是初筛条件，不能把两人 Shard 或四人 TP 直接当成足够的比较样本。小组可在有同类组时做组间对照，组内另核对就绪与依赖。设备总数不会改变这些规则。</p>
+<p>用每 20 步一次的抽样无法在连续三个慢步内获得两次偏离。若现有记录不足，短窗口定界仍有缺口。首先核查已有连续摘要。只有隔离实验表明预算可接受时才考虑新增起止标记，默认关闭。试验只选一组一次操作，每成员最多补两个标记，限制事件池、队列和输出，满则丢样。对照同负载更新 P99、吞吐、内存和丢样。禁止新增同步、额外通信和训练线程写盘。</p>
+<h2>离线复现</h2>
+<pre>python3 -m modules.step_trace.lab.progress_check --example wait > /tmp/step-wait.json
+python3 -m modules.step_trace.lab.progress_check --window /tmp/step-wait.json</pre>
+<p>将 wait 替换为 local 或 unknown 生成另外两例。工具读取单个归一化窗口。scope 固定操作身份和 device_step_begin，rows 每成员给出 clock_kind=device、相同的 begin_clock 与 input_clock、整数纳秒端点、boundary=input_last_write、op_seq 和工作量。原有 progress_ms 不参与计算。rejected 列边界错误，excluded 列筛查缺口，leads 只提供方向。现场仍需核实声明与真实设备事件的对应关系。工具不读取训练设备，不改在线告警。</p></html>

@@ -1,0 +1,12 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>灰色故障定界 · 当前设计</title><style>body{font:17px/1.7 system-ui;max-width:1050px;margin:auto;padding:4vw;background:#f6f9fc;color:#18344a}h1,h2{line-height:1.35}h1{font-size:clamp(25px,4vw,42px)}a{color:#005e84;text-decoration-thickness:1px;text-underline-offset:.18em}nav a{margin-right:16px}aside,pre{background:#13374e;color:white;padding:20px;border-radius:12px;overflow:auto}section{margin:1em 0;background:white;border:1px solid #d2e0eb;border-radius:10px;padding:1em;overflow:auto}li{margin-bottom:.42em}small{color:#4f6978}code{overflow-wrap:anywhere}th,td{text-align:left;vertical-align:top;padding:10px;border-bottom:1px solid #d2e0eb}th{background:#e1eef2}table{border-collapse:collapse;width:100%}p,li,td{overflow-wrap:anywhere}</style>
+<nav><a href="index.html">模块首页</a><a href="../../../docs/system/modules.html">双模块导航</a></nav><h1>灰色故障定界 · 当前设计</h1><aside>目标是识别自身退化的物理节点，区分纯等待与混合等待。适用范围为仍能推进的训练。</aside>
+<pre>作业、尝试、目标步和时间窗
+  → detection      健康基线与实际超限步
+  → screening      组间、组内及同角色 Rank 对比
+  → evidence       已有阶段、依赖、负载、绑定与资源旁证
+  → isolation      逐步排除等待，按事故 UID 复核
+  → investigation  版本、分页、重试和有效期</pre>
+<p>连续三步确认持续慢。目标步在内的两次可比超限可发起调查。逐支持步核实工作量、资产与等待排除依据，分别报告当前和事故期间节点。单轮最多八个 Rank 和三个超限步。遇到截断和缺证时明确未决。</p>
+<p>src 为在线实现，lab 为离线实验及报告生成，lab/xing 为模型相关验证，probe 为探针原型。fixtures/xing/config.json 是实验输入，xing1024.json 是候选成员表。两者都无法替代现场清单。</p>
+<p><a href="requirements.html">R19 与 R20</a> · <a href="collection-plan.html">采集取舍</a> · <a href="incident-review.html">算法与验收</a> · <a href="field-evidence.html">生产证据缺口</a></p></html>

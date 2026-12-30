@@ -17,7 +17,7 @@ RULE_NOTE = "训练作业连续 3 个 Step 变慢，确认步耗时超过 120 ms
 
 def provision(db, group, source, endpoint, token):
     url = urlsplit(endpoint)
-    if (url.scheme != "http" or url.hostname not in {"127.0.0.1", "localhost"}
+    if (url.scheme != "http" or (url.hostname not in {"127.0.0.1", "localhost"} and url.netloc != "tools:8086")
             or url.path != "/tools/submit_nightingale_fault_alert" or url.query or url.fragment
             or url.username or not token):
         raise ValueError("configure the authenticated local Nightingale callback")

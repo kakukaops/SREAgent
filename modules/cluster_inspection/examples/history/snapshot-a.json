@@ -1,0 +1,75 @@
+{
+  "source": "synthetic",
+  "identity": {
+    "cluster_id": "lab-a3",
+    "namespace": "training",
+    "run_id": "run-3",
+    "attempt_id": "try-2"
+  },
+  "workload_uid": "job-uid-42",
+  "observed_at": "2026-01-01T00:00:03Z",
+  "inventory_revision": "inventory-01",
+  "expected_ranks": [
+    0
+  ],
+  "nodes": {
+    "items": [
+      {
+        "metadata": {
+          "name": "node-a",
+          "uid": "node-a"
+        }
+      }
+    ]
+  },
+  "pods": {
+    "items": [
+      {
+        "metadata": {
+          "uid": "pod-a",
+          "namespace": "training",
+          "ownerReferences": [
+            {
+              "uid": "job-uid-42"
+            }
+          ],
+          "annotations": {
+            "huawei.com/AscendReal": "npu-0"
+          }
+        },
+        "spec": {
+          "nodeName": "node-a"
+        },
+        "status": {
+          "phase": "Running",
+          "hostIP": "10.0.0.1"
+        }
+      }
+    ]
+  },
+  "inventory": [
+    {
+      "node_uid": "node-a",
+      "device_id": "0",
+      "physical_npu": "node-a-card-0",
+      "exporter_vdie_id": "0",
+      "allocation_token": "npu-0"
+    }
+  ],
+  "rank_table": {
+    "kind": "ConfigMap",
+    "metadata": {
+      "namespace": "training",
+      "uid": "table-42",
+      "resourceVersion": "101",
+      "ownerReferences": [
+        {
+          "uid": "job-uid-42"
+        }
+      ]
+    },
+    "data": {
+      "hccl.json": "{\"status\": \"completed\", \"server_list\": [{\"server_id\": \"10.0.0.1\", \"device\": [{\"device_id\": \"0\", \"rank_id\": \"0\"}]}]}"
+    }
+  }
+}

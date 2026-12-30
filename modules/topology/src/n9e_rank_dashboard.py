@@ -6,7 +6,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from time import time
 
-from modules.simulation.src.rank_evidence_metrics import PREFIX
+from modules.observability.src.metric_names import RANK_EVIDENCE_PREFIX as PREFIX
 from modules.topology.src.n9e_server_dashboard import evidence_table, variable
 
 IDENT = "sreagent-a3-rank-evidence"
@@ -66,7 +66,20 @@ def dashboard(datasource):
         native("rank-coverage", "全作业证据 · 各步覆盖率热力图（%）", "heatmap", metric("coverage", 'scope="${scope}"'), 31, 17,
                {**heat, "scheme": "Greens"}, x=12, width=12),
     ]
-    return {"version": "3.0.0", "var": selectors, "links": [], "panels": panels}
+    by_id={p["id"]:p for p in panels}
+    selectors[1]["label"]="范围 · 仅热力图"
+    selectors[2]["label"]="候选 Rank · 仅两张候选曲线"
+    by_id["rank-conclusion"]["name"]="独立历史回放 · 调查轮次与 Step 窗口（非千卡实时巡检）"
+    for key in ("rank-wait","rank-wait-status"):
+        by_id[key]["name"]="固定首选与等待对照 · 不随 Rank 切换"
+    by_id["rank-wait-status"]["name"]+=" · 证据状态"
+    by_id["rank-decisions"]["name"]="本轮全部候选 · 逐步判定与历史绑定"
+    order=[("rank-conclusion",0,0),("rank-coverage",5,0),("rank-heat",5,12),
+           ("rank-actual",22,0),("rank-threshold",22,12),("rank-decisions",30,0),
+           ("rank-wait-status",37,0),("rank-wait",40,0)]
+    for key,y,x in order:
+        by_id[key]["layout"].update(x=x,y=y)
+    return {"version":"3.0.0","var":selectors,"links":[],"panels":[by_id[key] for key,_,_ in order]}
 
 
 def provision(db, group):

@@ -1,0 +1,26 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Xing4.1 ｜物理设备复核</title>
+<style>body{max-width:870px;margin:4% auto;padding:0 5%;font:17px/1.75 system-ui;color:#183248}h2,b,a{color:#006c67}th,td{padding:10px;border-bottom:1px solid #cadbd8;text-align:left}table{width:100%}pre,aside{padding:16px;overflow:auto;background:#edf6f5}strong{color:#913a15}</style>
+<nav aria-label="诊断文档" style="display:flex;flex-wrap:wrap;gap:6px 20px;margin-bottom:18px;font-size:15px"><a href="xing.html">六阶段诊断目录</a><a href="xing-dependency.html">上一篇 · 追踪阻塞依赖</a><a href="xing-domains.html">下一篇 · 对照物理故障域</a></nav>
+<h1>从 R138 到设备复核</h1>
+<aside>1024 卡候选拓扑 · 局部合成回放<br>优先复查 demo-17 上的 <b>demo-npu138</b>。第 6、7 步各有一个独立时刻的低频样本，和计算阶段变慢同时出现。<strong>不能据此断定设备损坏或执行换机。</strong></aside>
+<h2>同一次慢步只算一次</h2>
+<table><tr><th>观测</th><th>健康 5 步中位数</th><th>第 6 步</th><th>第 7 步</th></tr>
+<tr><td>R10 上游等待</td><td>7 ms</td><td>27 ms</td><td>27 ms</td></tr>
+<tr><td>R138 计算</td><td>60 ms</td><td>80 ms</td><td>80 ms</td></tr>
+<tr><td>R138 对应设备频率</td><td>1000 MHz</td><td>700 MHz</td><td>700 MHz</td></tr></table>
+<p>沿<a href="xing-dependency.html">阻塞依赖</a>和直接分片组筛查都能到达 R138。按操作窗口、Rank、阶段和步号合并，再按指标采样时刻去重。只有一个新鲜样本覆盖两步时，输出 single_sample。采样时刻不同不保证统计独立。</p>
+<h2>从阶段选择复核对象</h2>
+<table><tr><th>阶段或现象</th><th>已有信号与限制</th></tr>
+<tr><td>计算增加</td><td>NPU Exporter 的频率、温度，按主机 UID 和虚拟 Die 标识绑定。重复降频后仍须核对功耗策略、温度及同机异卡和异机同职责对照。</td></tr>
+<tr><td>Host 调度压力</td><td>节点 CPU PSI、容器限流比例只作背景。缺少主机提交延迟和多卡对照，不能定界到 CPU。</td></tr>
+<tr><td>取数阻塞</td><td>按主机与存储设备匹配读耗时和读次数增量。只反映对应设备读延迟。</td></tr>
+<tr><td>通信阶段增加</td><td>检查 RoCE 重传、PFC、ECN、HCCS CRC。交换机丢弃或光功率需核对连续、有效的物理链路和实际端口。静态布线不能证明该次流量经过此链路。</td></tr>
+<tr><td>工作量变化</td><td>专家 Token、重算或 DSA 分桶变化会在宏观入口被排除。检查 skipped，不能将无候选理解为健康。</td></tr></table>
+<h2>输入与判读</h2>
+<p>运行下方命令生成完整输入。config.bindings 按 Rank 保存主机、设备、监控标签、带时区的有效起止时间，截止时刻不含在内。batch 是已有依赖窗口。telemetry 包含相同版本、最大允许采样年龄 max_age_ms 和原生 samples。Step 时间戳和监控时间须为同一时基的 Unix 毫秒。示例 1500 ms 仅用于模拟。</p>
+<pre>python3 -m modules.step_trace.lab.xing.xing_physical --example modules/step_trace/fixtures/xing/config.json > physical.json
+python3 -m modules.step_trace.lab.xing.xing_physical --input physical.json > review.json
+python3 -m unittest discover -s modules/step_trace/tests</pre>
+<p>查看 physical_review。binding_unknown 表示绑定缺失或失效。phase_only 表示缺少同阶段支持。single_sample 表示单次线索。repeated_association 表示同一指标至少两个不同采样时刻支持。conflicting 表示存在相反变化。仅处理单一阶段候选，其他停止原因保留在 paths。</p>
+<p>沿用已有监控周期，每个资产、指标、采样时刻一条记录。按步向前匹配有效期内的新鲜样本，计数器用相邻采样增量，至少三个不同健康监控样本。变化须超过指标最小阈值、基线中位数绝对值的 20% 以及健康最大偏差。阈值来自仓库已有规则，尚未现场标定。</p>
+<p>离线读取局部窗口，未接入在线采集。无新增训练事件、设备同步或集合通信。监控缺失、标签歧义及样本过期时保留时间证据。尚未自动验证同机异机对照、动态路由或硬件故障码。</p></html>

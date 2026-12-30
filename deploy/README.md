@@ -1,14 +1,31 @@
 # SREAgent 单机离线部署
 
+客户演示使用单独的 [A3 千卡 Compose 演示包](docs/a3-demo-deploy.html)，安装入口为压缩包内的 `bash install.sh`，包含模拟生成器与五个离线镜像。下文为客户现场数据对接流程。
+
+**[夜莺与 Agent 现场对接手册](docs/site-integration.html)** 覆盖安装、试点、客户数据源、验收与回退。离线包解包后打开 `deploy/docs/site-integration.html`。巡检由用户手动发起。
+
+9.4.0-sre.9 新增 [现场助手](docs/site-integration.html#assist)，在解包根目录用 `bash deploy/site-assist.sh` 运行。历史比较及日志扩展见现场手册第 7、8 节。上一版核心评审见 `docs/system/a3-inspection-review.html`。指标及日志判定附录在解包目录 `docs/system/ascend-sre-brief.html#appendix`。详细来源见解包目录 `docs/system/inspection-rule-sources.html`。升级前先导出需保留的历史报告，重新核实计划和现场策略。
+
+## 夜莺 9.4.0 授权巡检
+
+由夜莺原生 Agent 调用工具。主模型只配置在 Nightingale AI，tools 保留为巡检执行服务，默认无需配置补证模型。单机离线配置固定本机心跳地址并关闭 Ibex 远程执行调度器，巡检定时任务由 tools 运行。
+
+新部署按手册第 4、6、9、10 节顺序操作。先在定制夜莺配置 Prometheus 和 ES，在计划里直接填写两项数据源 ID。使用夜莺原生代理认证，需要时在 tools 设置夜莺用户令牌 `SRE_INSPECTION_N9E_TOKEN`。使用 `deploy/site-pilot.example.json` 试点，预检后设置 `SRE_INSPECTION_REGISTRY=/input/registry.json`。不含 nightingale 的旧登记仍走直连。夜莺工具入口和 Python 工具服务需使用同一版构建。使用单工具实例，保护服务令牌和内部网络。参考仓库 [授权、状态与调用边界](../modules/cluster_inspection/docs/tools.html)。固定计划不启动定时巡检。登记含 interval_seconds 的有效 workflow 后，工具服务可自动执行周期任务。
+
+## 业务模块选择
+
+默认 `SRE_DIAGNOSIS_MODULES=cluster_inspection,step_trace`。可在部署环境文件中只保留一个值，夜莺工具发现与 Python 工具服务共用该设置。共享拓扑和离线 Profile 工具仍可用。关闭灰障模块时不启动调查队列。选择巡检模块不代表已接通设备库存或全部指标。部署前须使用本版 overlay 重新构建夜莺，历史二进制不含新增 Skill 和工具筛选。详见[双模块说明](../docs/system/modules.html)。
+
+
 ## 构建发行包
 
-按源码仓库 `demos/README.md` 的步骤构建同架构的定制夜莺二进制，使用该次构建对应的上游 etc 目录和同架构 kubectl。构建机需要 Python 3.11+、Docker 和构建所需网络。
+按源码仓库 `demos/README.md` 的步骤构建同架构的定制夜莺二进制，使用该次构建对应的上游 etc 目录和同架构 kubectl。构建时使用 `install_overlay.py --offline` 关闭联网版本检查。构建机需要 Python 3.11+、Docker 和构建所需网络。
 
 ```bash
 ./deploy/package.sh <release> <output-dir> <custom-n9e> <upstream-etc> <kubectl>
 ```
 
-记录发行版本对应的源码提交、夜莺版本和目标架构。出包脚本将三份运行镜像、配置、Compose 和校验值放在输出归档中。
+脚本同时生成 .tar.gz.sha256，先核对可信外层摘要再解包。已预置基础镜像的构建环境可设置 `SRE_PACKAGE_OFFLINE=1` 跳过拉取 Redis。记录发行版本对应的源码提交、夜莺版本和目标架构。出包脚本将三份运行镜像、配置、Compose 和校验值放在输出归档中。
 
 ## 安装与运行
 
@@ -63,11 +80,11 @@ docker compose -f compose.yaml -f topology.compose.yaml up -d
 
 ## 启用 Profile 配置后台
 
-先在部署主机挂载客户采集目录。已有安装可保留 `./input/profiles`，首次安装确认该目录存在。将以下配置添加到部署目录的 `.env`：
+仅使用规则库可直接叠加 admin.compose.yaml，默认使用空目录 input/captures。需要 Profile 时再挂载客户采集目录。已有安装可保留 `./input/profiles`，首次安装确认该目录存在。将以下配置添加到部署目录的 `.env`：
 
 ```ini
 SRE_ADMIN_CAPTURE_DIRECTORY=/mnt/customer
-SRE_ADMIN_TOKEN=<与工具令牌不同的随机值，至少32字符>
+SRE_ADMIN_INSPECTION_ROOT=/inspection
 SRE_ADMIN_HTTP_PORT=18090
 SRE_ADMIN_NIGHTINGALE_URL=http://127.0.0.1:17086/nightingale-ai
 ```
@@ -78,7 +95,9 @@ docker compose -f compose.yaml -f admin.compose.yaml config -q
 docker compose -f compose.yaml -f admin.compose.yaml up -d
 ```
 
-从部署主机打开 `http://127.0.0.1:18090/`。远程访问使用客户批准的 HTTPS 入口，将请求及 Authorization 头转发到该监听地址。输入独立管理令牌，浏览批次目录并预览，核对 run、attempt、Step 和 rank 覆盖后确认导入。后台使用的命名空间与工具服务一致。导入成功后可从页面打开夜莺，用同一身份查询 Profile。管理令牌留在当前页面内存。
+从部署主机打开 http://127.0.0.1:18090/inspection.html 直接查阅规则库。后台不登录，能访问后台的人可以发布配置，保持本机监听。模拟计划 builtin-registry.json 不含手写阈值。后台写入 input/inspection/registry.json，首次发布后再将 SRE_INSPECTION_REGISTRY 指向 /input/inspection/registry.json，并重建 tools 和 nightingale。若已有 input/registry.json，先将其导入草稿并核对，避免切换到空登记。
+
+首页可浏览批次目录、预览并导入 Profile。后台使用的命名空间与工具服务一致。导入成功后可从页面打开夜莺，用同一作业身份查询 Profile。
 
 授权根目录由部署配置决定。管理员可在界面浏览与选择其中的批次。该目录只读挂载到后台，摘要写入本地 `input/profiles`；夜莺的工具容器继续只读使用该登记目录。
 
@@ -133,3 +152,7 @@ python -m modules.profiling.src.import_mounted_profile \
 ```
 
 将客户采集或经核验的映射发布到该目录。查询命中多个区间时返回 ambiguous，缺少快照时返回 not_found。客户真实映射来源、历史采集和告警自动桥独立联调。
+
+## 巡检报告下载
+
+在 v9.4.0 源码上重新运行 install_overlay.py 并构建夜莺和工具服务。任务所有者通过夜莺已登录 API 使用 `get_inspection_summary` 的 `report_path` 下载离线 HTML。接口使用现有授权用户和计划版本，工具端口不对浏览器开放。下载文件含资产与故障证据，按内部数据保管。具体限制见 [巡检报告说明](../modules/cluster_inspection/docs/report.html)。

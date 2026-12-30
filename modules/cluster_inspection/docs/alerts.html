@@ -1,0 +1,46 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>主动巡检同窗告警</title><style>body{font:17px/1.7 system-ui;max-width:1050px;margin:auto;padding:4vw;background:#f6f9fc;color:#18344a}h1,h2{line-height:1.35}h1{font-size:clamp(25px,4vw,42px)}a{color:#005e84;text-decoration-thickness:1px;text-underline-offset:.18em}nav a{margin-right:16px}aside,pre{background:#13374e;color:white;padding:20px;border-radius:12px;overflow:auto}section{margin:1em 0;background:white;border:1px solid #d2e0eb;border-radius:10px;padding:1em;overflow:auto}li{margin-bottom:.42em}small{color:#4f6978}code{overflow-wrap:anywhere}th,td{text-align:left;vertical-align:top;padding:10px;border-bottom:1px solid #d2e0eb}th{background:#e1eef2}table{border-collapse:collapse;width:100%}p,li,td{overflow-wrap:anywhere}</style>
+<style>pre{white-space:pre-wrap;overflow-wrap:anywhere}summary{cursor:pointer}section{scroll-margin:1em}h2{font-size:1.35em}aside a{color:white}details{padding:.8em}</style><nav><a href="index.html">巡检首页</a><a href="research-status.html#active-alerts">进展</a><a href="business-coverage.html#alerts">原定用例</a><a href="../examples/alert-registry.json">登记样例</a></nav>
+<h1>主动巡检事故窗口内的告警</h1><p><a href="metric-checks.html">第二阶段判据、告警匹配和逐项对账</a> · <a href="metric-incident.html">五类未告警异常模拟报告</a></p>
+<small>2026-12-26　夜莺 v9.4.0 · 源码核查、模拟 HTTP 和工具桥隔离验证</small>
+<aside>人工、告警和定时任务均可启用主动检索。<a href="../../../archive/2026-12-26/inspection-examples/alerts-example.html">查看模拟报告</a>。一次训练变慢告警触发调查后，检索得到 5 组同窗告警，2 组仍活跃，3 组已恢复。另一作业的告警只作集群事实。</aside>
+<section><h2>1　先看哪些信息</h2>
+<pre>                 事故开始                         事故结束
+                    │                              │
+设备温度     ━━━━━━━┿━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┿━━━━ 仍活跃
+交换端口       ━━━━━┿━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┿━━ 恢复
+训练变慢            │  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━┿━━━━ 触发调查
+存储时延            │ ━━━━━ 恢复                   │
+其他作业     ━━━━━━━┥ 恢复                         │</pre>
+<p>先看“告警检索范围”的来源、页数、数量及缺口，再查“事故窗口告警”的严重度、生命周期和作业关系。图中交换端口在事故结束后才恢复，因为期间重叠，仍需纳入。样例中还有一条事故后才发生的告警，已排除。触发记录在回调、当前和历史列表中重复出现，归并为一组。</p>
+<p>告警、指标和日志并行执行，主动检索有独立页数与时间上限。告警先完成时可从状态接口读取摘要和证据。告警服务故障不阻断其他两路。没有配置 alert_scan 时，旧登记保留原流程，不能推定已查告警。</p></section>
+<section><h2>2　管理员启用</h2>
+<p>从<a href="../examples/alert-registry.json">合成配置</a>复制需启用的 alert_scan 到注册项，与 plan 同级。仅适用于该计划授权用户都获准查看指定集群告警的场景。按租户和授权范围隔离凭据，服务端会再次校验业务组、数据源、集群和已提供的命名空间标签。没有按夜莺登录用户自动委托权限。未确认授权时不启用。</p>
+<pre>SRE_INSPECTION_TRAINING_N9E_URL=https://n9e.example.invalid
+SRE_INSPECTION_TRAINING_N9E_TOKEN=由部署环境注入</pre>
+<p>示例地址仅为占位。使用启用默认 X-User-Token 认证的夜莺服务或相容的授权入口。真实令牌不得写入登记或报告。工具服务只接受管理员登记的凭据组，禁止重定向。HTTP 仅可用于本机回环模拟。其他凭据组需要在部署环境单独注入同名变量。标准 Compose 已转发 TRAINING 组的两个参数。</p>
+<table><tr><th>设置</th><th>范围与作用</th></tr>
+<tr><td>sources</td><td>每个来源由 endpoint、group_id、datasource_id 标识。1 至 8 组。例中 TRAINING、7、9 均需现场替换。labels 把标准键映射为现场键，例中 host 必须已是节点 UID，不能直接把 IP 当 UID。</td></tr>
+<tr><td>verified</td><td>默认样例为 false，结果标记部分覆盖。需确认授权来源全集、标签语义、保留期、采集连续性和时间筛选充分后才能设为 true。配置声明不能自动发现客户漏登的数据源。</td></tr>
+<tr><td>rules</td><td>可选。启用后按授权业务组读当前规则。仅对本次匹配事件的规则标记 enabled、disabled 或 unknown。当前禁用不能反推事故当时禁用。无事件不代表未配置规则。</td></tr>
+<tr><td>page_size / max_pages</td><td>每页 1 至 200 条，每个来源每类列表最多 1 至 20 页。所有来源每类列表的额定行数总和不得超过 4,000。示例中当前和历史各 4 页，规则 1 次，共最多 9 次请求。</td></tr>
+<tr><td>seconds / history_seconds</td><td>告警分支限时 1 至 60 秒，且受任务总截止时间约束。历史检索从事故开始秒往后延伸，最远到本次查询时刻，硬上限 90 天。样例只延伸 86,400 秒，较早事故会标记 history_limit。模拟报告将时钟固定在事故结束后 100 秒。</td></tr></table>
+<p>运行以下预检可检查配置和 alert_request_cap，不调用客户系统。</p>
+<pre>python3 -B -m modules.cluster_inspection.src.preflight modules/cluster_inspection/examples/alert-registry.json training workload-demo omissions.jsonl</pre></section>
+<section><h2>3　查询依据和判定边界</h2>
+<table><tr><th>只读路径</th><th>处理方式</th></tr>
+<tr><td><code>/api/n9e/alert-cur-events/list</code></td><td>不按事故时刻限制当前列表的 trigger_time。按业务组和数据源限定，按 p、limit 翻页，避免漏掉窗口前已发生的持续告警。</td></tr>
+<tr><td><code>/api/n9e/alert-his-events/list</code></td><td>夜莺按 last_eval_time 过滤。按固定起止秒查询，使用最后一条的 cursor_time 与 cursor_id 续查。再按首次触发与恢复时刻复核事故窗口重叠。</td></tr>
+<tr><td><code>/api/n9e/busi-groups/alert-rules</code></td><td>用 gids 指定业务组，核对返回规则归属。无权读取或未匹配时保留 unknown，独立于事件条数。</td></tr></table>
+<p>同一来源内按规则、指纹与首次触发时间归并。相同指纹再次触发单独保留。原生单事件回调按指纹、首次触发秒和规则关联，只有唯一命中才标记 matched。精简回调没有充分标识时保留 unconfirmed。历史观察缺少恢复记录时显示 observed，不能推断当前仍持续。跨来源相似告警暂不自动合并。</p>
+<p>同时核对作业 UID 和尝试。仅节点或设备在有效区间内重合时标记 resource_overlap，不能直接证明故障影响。交换端口及共享存储需要进一步核对实际路径。无关作业保留为 different_job。权限越界、标签缺失、记录冲突、总数变化、重复页、时间或页数不足均不能据此排除其他异常。</p>
+<p>当前接口没有提供本次检索的一致性快照。总数不变的并发变化仍可能造成遗漏。事件时间以秒返回，亚秒边界需要其他证据确认。完整仅指获准且已核实的配置范围。本阶段尚未实现逐条指标和日志异常的告警规则语义匹配。</p>
+<p>版本依据　<a href="https://github.com/ccfos/nightingale/blob/v9.4.0/center/router/router.go">9.4 路由</a> · <a href="https://github.com/ccfos/nightingale/blob/v9.4.0/models/alert_cur_event.go">当前事件</a> · <a href="https://github.com/ccfos/nightingale/blob/v9.4.0/models/alert_his_event.go">历史事件</a> · <a href="https://github.com/ccfos/nightingale/blob/v9.4.0/center/router/router_alert_rule.go">规则接口</a>。正文可离线阅读。</p></section>
+<section><h2>4　证据回查与验收</h2>
+<p>get_inspection_status 与 get_inspection_summary 顶层的 alerts 给出 pending、partial 或 complete，分别表示尚在检索、部分覆盖和已查完配置范围。count 为归并后的事件组数。states 按状态计数，severity 按严重度计数。查 get_inspection_evidence 时使用 ref=alerts 或 ref=alert-sources，从 position=0 开始。仅查代表性记录，完整列表见授权附件。指标和日志的 summary.coverage 与告警覆盖独立。</p>
+<p>本地专项包含当前和历史去重、同指纹复发、跨窗恢复、同一时刻边界、按来源过滤、翻页漂移、缺失回调、规则读取不可用、并行查询、三种入口和历史接口 503。断网容器还验证了经 Go 工具桥读取定时巡检中的告警和下载附件。使用模拟 HTTP，不等于已通过客户夜莺、真实权限和生产负载验收。</p>
+<pre>python3 -B -m pytest -q -p no:cacheprovider modules/cluster_inspection/tests/test_alerts.py
+python3 -B modules/cluster_inspection/lab/acceptance/run.py
+python3 -B -m modules.cluster_inspection.lab.service_budget --alerts</pre>
+<p>8,192 个模拟目标、2 台有指标信号。按同版 Skill 测算，普通七轮流程累计 32,254 token，峰值 6,144。启用告警检索并点查一条告警的八轮流程累计 38,661 token，峰值 6,457。o200k_base、初始 2,000、Skill 1,995、每次指令 60、回答 400。差额含额外一轮重复输入。批量查询本身不调用模型。</p>
+<p><a href="../src/alerts.py">适配器</a> · <a href="../tests/test_alerts.py">专项测试</a> · <a href="../lab/acceptance/run.py">跨进程回放</a> · <a href="business-coverage.html#metrics">后续指标补齐计划</a></p></section></html>

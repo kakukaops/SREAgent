@@ -1,0 +1,68 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Xing4.1 · 慢步诊断体系与回放验收</title>
+<style>
+body{margin:auto;max-width:1060px;padding:4vw;background:#f5f7fa;color:#163149;font:16px/1.72 system-ui}header,section{background:white;border-radius:16px;padding:3%;margin-bottom:22px}header{background:#102c46;color:white}h1,h2{line-height:1.3}small,b,a{color:#047469}header small{color:#6de0c6}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.grid div,aside{background:#e6f5f2;border-radius:9px;padding:14px}.flow{text-align:center;padding:12px;background:#e5edfb;border-radius:9px}.arrow{text-align:center;color:#426690;font-size:22px}table{width:100%;border-collapse:collapse;font-size:15px}th,td{vertical-align:top;text-align:left;padding:9px;border-bottom:1px solid #dae4ee;overflow-wrap:anywhere}th{background:#ecf1f7}pre{overflow:auto;background:#102c46;color:white;padding:15px}figure{margin:20px 0;overflow:auto}svg{min-width:700px;width:100%} @media(max-width:680px){.grid{grid-template-columns:1fr}td,th{font-size:13px;padding:5px}}@media print{tr,figure,.grid{break-inside:avoid}}
+</style>
+<header><small>昇腾 A3　/　MindSpore　/　Xing4.1　　工程验证 01</small>
+<aside style="padding:14px;background:#fff0ce;color:#563815">历史版本，仅供追溯。<a href="../../../modules/step_trace/docs/index.html">查看当前灰色故障方案</a></aside><h1>Step 变慢后，该复核哪台机器？</h1>
+从全作业进度发现异常，用同一步的依赖解释等待，再用物理拓扑和独立告警复核。以下为合成实验，客户实际并行策略、框架版本和可采字段尚待确认。</header>
+<section><h2>01　诊断系统全景</h2>
+<div class="flow">入口　日志区间耗时 ÷ 成功更新数 · 有效 tokens/s · 最后进度时间<br>先分离停步、恢复、预热、保存和正常训练窗口。仅有区间均值时保留区间。</div>
+<div class="arrow">↓</div><div class="grid">
+<div><b>指标　慢在哪里</b><br>作业与同角色历史基线、输入阻塞、有效工作量、NPU 健康与频率、主机限流、链路错误增量。</div>
+<div><b>轻量 Trace　谁等谁</b><br>生产者写完 → 通信 → 消费者使用。保留流内顺序、已有等待边和组内操作序号。只比较同一段工作。</div>
+<div><b>拓扑　谁与谁可比</b><br>并行角色 → 通信组 → Rank → 进程 / Pod UID → 主机 / NPU → 端口与共享域。按事件发生时的绑定回查。</div></div>
+<div class="arrow">↓</div><div class="flow">关联键　作业 × 启动轮次 × 更新号 × 微批 × 并行角色 × 组及操作序号 × 桶或分块<br>质量检查　成员齐全？工作量可比？时钟误差小于差异？拓扑版本一致？</div>
+<div class="arrow">↓</div><div class="flow"><b>诊断引擎</b>　从延迟的完成点反向追踪 → 分叉取制约完成的分支 → 跨组追到首个异常段 → 多步复核<br>同机多卡与异机同角色交叉对照，排查共同上游、负载倾斜和共享故障域</div>
+<div class="arrow">↓</div><div class="grid"><div><b>节点复核</b><br>本地先慢且有独立设备异常。核对调度绑定和替换风险，交值班人员审批。</div><div><b>路径或组</b><br>只看到输入阻塞、组内共同变慢或晚到。查上游与共享设施，保留节点。</div><div><b>无法定界</b><br>缺样、时序不可信、工作量不等或多因冲突。列出缺口，禁止自动驱逐。</div></div>
+<h3>一次更新里有哪些观察点？</h3>
+<table><tr><th>工作段</th><th>需要的时间和上下文</th><th>判读边界</th></tr>
+<tr><td>取数、预处理、搬运</td><td>请求数据到可用、设备真正需要数据的时点、有效长度</td><td>预取可被上一段计算覆盖，只算阻塞部分。</td></tr>
+<tr><td>前向、重算、反向</td><td>微批起止、依赖解除、输出就绪、tokens、专家分配</td><td>按模型实际启用的 TP、PP、EP、DP 分组，不能横比不同流水段。</td></tr>
+<tr><td>组内通信及流水收发</td><td>输入就绪、通信区间、消费者需要与释放、前序边</td><td>等待沿组传播。设备本地耗时可比不代表不同设备的时间戳可直接相减。</td></tr>
+<tr><td>梯度累积、更新及保存</td><td>最后梯度依赖、更新结束、跳步、溢出、保存阻塞</td><td>确认一次成功更新对应多少微批和下沉区间，单独比较保存步。</td></tr></table>
+<p>阶段展开见 <a href="Xing4.1-A3-Step-Trace%E5%85%A8%E6%99%AF%E5%9B%BE.html">Step Trace 全景图与能力矩阵</a>。全景描述目标能力，下方实验只覆盖简化依赖图。</p></section>
+<section><h2>02　用跨组传播验证判断</h2>
+<p>每台模拟主机一个 Rank。第一轮 ReduceScatter 分成 RS0={0,1}、RS1={2,3}，第二轮 AllReduce 重新分成 AR0={0,2}、AR1={1,3}。两轮之间必须同时等到尾部计算和第一轮通信完成。这里假设四个 Rank 共用准确时间轴，组内最后一个输入就绪后还需 10 ms。</p>
+<figure><svg viewBox="0 0 820 255" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Rank 0 计算多用40毫秒，Rank 1 与 Rank 3 分别早到40和35毫秒">
+<defs><g id="axis" stroke="#cbd6df" stroke-dasharray="3 4"><path d="M110 28V215 M410 28V215 M485 28V215 M610 28V215 M660 28V215 M760 28V215"/></g></defs><use href="#axis"/>
+<g font-size="14" fill="#163149"><text x="104" y="20">0</text><text x="401" y="20">60</text><text x="476" y="20">75</text><text x="596" y="20">100</text><text x="649" y="20">110</text><text x="748" y="20">130 ms</text>
+<text x="5" y="60">R0 · RS0</text><text x="5" y="105">R1 · RS0</text><text x="5" y="150">R2 · RS1</text><text x="5" y="195">R3 · RS1</text></g>
+<path stroke="#247e79" stroke-width="24" d="M110 55H610 M110 100H410 M110 145H410 M110 190H410"/>
+<path stroke="#d87542" stroke-width="24" d="M410 55H610"/>
+<path stroke="#f5cf79" stroke-width="24" d="M410 100H610 M485 145H685 M485 190H660"/>
+<path stroke="#426690" stroke-width="24" d="M610 55H685 M610 100H660 M410 145H485 M410 190H485"/>
+<path stroke="#263b54" stroke-width="24" d="M685 55H760 M660 100H735 M685 145H760 M660 190H735"/>
+<g font-size="14" fill="white"><text x="455" y="60">本地多用 40</text><text x="695" y="60">AR0</text><text x="670" y="105">AR1</text><text x="695" y="150">AR0</text><text x="670" y="195">AR1</text></g>
+<g fill="#163149" font-size="14"><text x="469" y="105">早到 40</text><text x="550" y="150">早到 40</text><text x="550" y="195">早到 35</text><text x="105" y="240">绿 · 输入与计算　　橙 · 异常增量　　黄 · 早到差　　蓝 · RS 与尾算汇合前剩余时间　　深蓝 · AR 和更新</text></g></svg></figure>
+<aside>从 R3 向前查。它在 75 ms 可进入 AR1，R1 要等到 110 ms。R1 自己在 60 ms 已能进入 RS0，却要等到 R0 在 100 ms 就绪。R0 的输入仍是 10 ms，计算从 50 增至 90 ms，工作量不变，另有模拟设备告警。故复核 host-0。黄色表示到达差，不能当作实测设备空闲。</aside>
+<p>正常步为 60 + max(15, 10) + 10 + 5 = 90 ms。第一轮通信增加 4 ms 仍被 15 ms 尾算覆盖。增加 40 ms 时只暴露 35 ms。引擎对照 3 个基线步的中位数，要求超出 10 ms 且 3 个观测步结论一致。这些常数仅用于实验。</p>
+<table><tr><th>场景</th><th>末步 ms</th><th>引擎结果与边界</th></tr>
+<tr><td>normal / hidden</td><td>90 / 90</td><td>正常。被覆盖的增量没有拖慢完成点。</td></tr>
+<tr><td>compute / no_alarm</td><td>130 / 130</td><td>host-0 节点复核 / 仅计算候选。差别在独立设备证据。</td></tr>
+<tr><td>input / workload</td><td>130 / 130</td><td>host-0 输入路径 / 负载不可比。均不能据此换机。</td></tr>
+<tr><td>network</td><td>125</td><td>只到 RS0 通信域。无法区分端点和交换路径。</td></tr>
+<tr><td>tail / update</td><td>140 / 130</td><td>host-0 尾部计算 / 更新阶段，仍需设备复核。</td></tr>
+<tr><td>missing / clock</td><td>不可用</td><td>缺成员或时钟不可比。看板用 -1 占位，不参加耗时统计。</td></tr>
+<tr><td>mixed</td><td>170</td><td>输入与计算同时异常，保留多因。</td></tr></table>
+<h3>夜莺验收与复现</h3>
+<p><a href="http://127.0.0.1:17086/dashboards/9">本机演示看板 #9</a> 使用 sre-demo-prometheus。看板路由 HTTP 200，读取已保存面板的查询直连 Prometheus，分别返回 12 和 24 条记录。未验证登录后页面渲染。看板展示末步快照，抓取时间不代表训练时间。</p>
+<pre>python3 -m unittest modules.simulation.tests.test_xing_replay
+python3 -m modules.simulation.src.xing_replay
+# 仅在仓库本地演示环境中发布，刷新同名前缀和专用看板
+python3 -m modules.simulation.src.xing_replay --install-demo
+
+sre_xing_lab_decision_ms
+sre_xing_lab_trace_ms{scenario="compute"}</pre>
+<p>用 4 个注入位置轮换 12 个场景并反转输入顺序，另测跨轮次、错组、绑定改变、非法时间及瞬态。引擎只读取事件与基线。固定四成员、两级汇合、精确时钟和模拟告警不能代表实际模型覆盖率。尚未接入客户训练流或调度驱逐接口。</p></section>
+<section><h2>03　从现有采集能力逐层补齐</h2>
+<p>下表使用内部字段名。现场先核对日志原文、版本和一组真实样本。缺少的时间点保持缺失，不用 Host 调用返回代替设备完成。</p>
+<table><tr><th>优先级与来源</th><th>数据、频率与规模</th><th>改动与降级</th></tr>
+<tr><td>① 训练日志、MindSpore 回调，已有 TaskD / msMonitor 输出</td><td>elapsed、updates、tokens、data_block_ms。沿用日志周期，每作业每窗口汇总。</td><td>先只读。核对下沉与累积边界。只打均值时仅判窗口异常。</td></tr>
+<tr><td>② 启动配置、并行组、调度快照、设备与网络 Exporter</td><td>每次启动或变更保存每 Rank 绑定，按原周期取每设备与端口健康、错误增量。已有工作量按角色和窗口保留。</td><td>无需训练改动。物理路径不全时止于组，工作量未知时不判节点。</td></tr>
+<tr><td>③ 已有通信摘要或 msPTI Communication 记录</td><td>核验组、序号、起止、时钟域。仅复用已有受限记录，按组和窗口汇总。不得常开全量通信跟踪。</td><td>先验证版本与过滤能力。只有本地通信区间时只筛查异常组，无法识别谁先慢。</td></tr>
+<tr><td>④ MindSpore Event 与实际并行实现的边界</td><td>仅测试环境试点，每 20 次更新同组选 1 次、1 桶、1 微批，每 Rank 至多 4 个点。起点、输入就绪、消费者需要和释放。</td><td>优先已有钩子。仅当实际使用 HyperParallel 且缺钩子时，评估在对应流加最小标记。图下沉无法确认真实位置则关闭。</td></tr></table>
+<h3>模拟证据如何迁移</h3>
+<p>实验同时掌握两个组的所有时点。单组四点通常只能判晚到。要复现 R3 → R1 → R0，必须在同一更新中同时具备 AR1、RS0 的成员记录和 R1 的依赖边。先用现有记录补足，仍缺就只报告 AR1 晚到成员。不能拼接不同步的抽样。跨机缺少时钟误差界时只比较同卡持续时间与历史偏差。</p>
+<aside>上线门槛　新增采集默认关闭。相同负载交替做开关对照，检查吞吐、Step P50/P99、CPU、内存、输出量和丢样率，达成客户约定预算后才启用。固定事件池和有界队列，异步读取，满则丢样。禁止强制同步、额外集合通信、逐步回读张量和阻塞写盘。超预算退回原有日志与监控，异常时也不开重度 Profiling。</aside>
+<p>64 成员组每分钟 60 次更新按上述计划共 192 条记录。以每条 256 字节估算约 48 KiB/分钟，未含索引与传输。生产仅导出按作业和阶段聚合的摘要，Step、桶、Rank 明细留在短期缓存。详见 <a href="Xing4.1-A3-%E8%BD%BB%E9%87%8FTrace%E5%B7%A5%E5%85%B7%E9%93%BE%E9%80%89%E5%9E%8B.html">工具链选型与资料来源</a>。</p></section></html>

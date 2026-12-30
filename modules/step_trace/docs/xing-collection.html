@@ -1,0 +1,547 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Xing4.1 · A3 训练故障诊断采集手册与全量字典</title>
+<style>
+*{box-sizing:border-box}html{scroll-padding-top:76px}body{margin:0;background:#f2f6f8;color:#1a3549;font:16px/1.75 system-ui,"Noto Sans CJK SC",sans-serif}
+header{background:#113249;color:white;border-bottom:5px solid #14a18d}.wrap,main,nav{max-width:1260px;width:94%;margin:auto}.wrap{padding:38px 0 26px}.wrap small{color:#9eebd8;font-weight:700;letter-spacing:.12em}h1,h2,h3{line-height:1.4;margin:8px 0 14px}h1{font-size:clamp(26px,3.6vw,44px)}header p{max-width:910px;color:#e0ebf3;font-size:17px}nav{display:flex;gap:16px;overflow:auto;white-space:nowrap;padding:13px 3px;font-size:14px;font-weight:650}.nav{position:sticky;top:0;background:#f2f6f8;z-index:2;border-bottom:1px solid #d1e2e6}
+a{color:#006d62;text-underline-offset:4px}nav a{text-decoration:none}a:hover{text-decoration:underline}section{margin:20px 0;background:white;border:1px solid #d9e4e8;border-radius:13px;padding:clamp(16px,2.4vw,32px)}h2{font-size:clamp(21px,2.4vw,29px)}h2 small{display:block;font-size:14px;color:#007567;margin-bottom:6px}h3{font-size:19px;margin-top:24px}strong,b{color:#133c54}li+li{margin-top:6px}aside,.warn{padding:14px 18px;background:#e8f7f3;border-left:4px solid #008477;margin:16px 0}.warn{border-color:#b9662e;background:#fff5e7}.note,footer{font-size:14px;color:#4d6678}footer{padding:5px 0 44px}table{width:100%;font-size:15px;border-collapse:collapse;text-align:left;line-height:1.65}th,td{padding:10px 11px;vertical-align:top;border-bottom:1px solid #d9e5e9;overflow-wrap:anywhere}th{background:#e9f1f6;color:#174764}tr:hover td{background:#f6fafb}.scroll{overflow:auto}code{font: .93em/1.55 ui-monospace,monospace;color:#175071;overflow-wrap:anywhere}pre{margin:12px 0;overflow:auto;max-height:510px;background:#102f45;border-radius:8px;color:#f4f8ff;padding:17px;font-size:14px;line-height:1.65}pre code{color:inherit}details{margin:14px 0;border:1px solid #cfe0e5;border-radius:10px;padding:13px 16px}summary{color:#07695f;font-weight:700;cursor:pointer}svg{display:block;width:100%;min-width:800px}figure{padding:10px 0;margin:12px 0}figcaption{font-size:14px;color:#516879}
+.controls{display:flex;flex-wrap:wrap;gap:10px;background:#f0f5f7;padding:14px;border-radius:9px;align-items:end}.controls label{display:flex;flex-direction:column;gap:3px;font-size:13px;font-weight:650}.controls label:first-child{flex:1;min-width:160px}input,select,button{font:inherit;padding:8px;border-radius:6px;border:1px solid #b3cad5;background:white;color:#153c54;max-width:100%}button{cursor:pointer;background:#087064;color:white;border:0;font-size:14px}#found{margin:12px 0;font-weight:650;color:#046d64}
+#items{table-layout:fixed;font-size:14px}#items small{color:#5a7182;display:block}#items td>code{display:block;margin-top:5px}#items td:first-child{background:#f4f8fa}#items tr[hidden]{display:none}#items .tag{display:inline-block;margin-top:4px;padding:1px 7px;color:#185471;background:#dfeff6;border-radius:5px}#items .p1{color:#8c401f;background:#ffebd8}#items .p0{color:#056257;background:#def3ee}.clip{max-height:78vh;overflow:auto}#items thead{position:sticky;top:0;z-index:1}.links{display:flex;gap:10px 24px;flex-wrap:wrap}
+@media(max-width:800px){.scroll table{min-width:700px}.clip{max-height:none}#items,#items tbody,#items td,#items tr{display:block;width:100%}#items tr{margin:15px 0;border:1px solid #d9e5e9;border-radius:8px;overflow:hidden}#items thead,#items colgroup{display:none}#items td:nth-child(2):before{content:"工具与频率 · ";font-weight:700}#items td:nth-child(3):before{content:"取数与处理 · ";font-weight:700}#items td:nth-child(4):before{content:"缺失时 · ";font-weight:700}#items td{border:0;padding:7px 10px}.controls label{max-width:100%}.wrap{padding:23px 0 10px}}
+@media print{@page{size:A4;margin:12mm}*{print-color-adjust:exact}body{font-size:10pt;background:white}.wrap,main{width:100%}.wrap{padding:14px}section{padding:0;border:none}h1{font-size:21pt}h2{font-size:16pt}h2,h3{break-after:avoid}tr,figure,aside{break-inside:avoid}td,th,#items,table{font-size:8.6pt;padding:6px}svg{min-width:0}.clip,.scroll,pre{max-height:none;overflow:visible}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:8pt}.nav,.controls,button,#found{display:none}#items tr[hidden]{display:table-row}#items thead{position:static}}
+</style></head><body>
+<header><div class="wrap"><small>昇腾 A3　/　MINDSPORE　/　训练诊断接入</small>
+<h1>Xing4.1 训练故障诊断采集手册</h1>
+<p>先从日志和平台拿到真实更新进度、工作量、并行组与设备绑定。要回答“谁拖慢了谁”，还需同一次操作的设备输入就绪和消费依赖。设备告警、路由计数及通信总时长各自只能解释一部分。</p>
+<div>110 组采集项与派生结果　·　按字段、工具或采集等级检索　·　单文件离线可读</div></div></header>
+<div class="nav"><nav><a href="#map">目标与工具</a><a href="#catalog">全量字典</a><a href="#sources">取数步骤</a><a href="#events">设备取点图</a><a href="#join">字段与样例</a><a href="#verify">验收</a><a href="#refs">依据</a><a href="xing-diagnosis.html">诊断全解 ↗</a></nav></div>
+<main><section><h2>慢 Step 节点定界的最小证据</h2><p>先核对<a href="ablation.html#minimum">按目标整理的采集清单</a>。<a href="ablation.html#quality">进度丢失对照</a>显示，异常节点仍可命中时，未覆盖的其他成员也可能让整组保持未决。请分开记录两种结果。</p></section>
+<section id="map"><h2><small>01　先选要达到的定位深度</small>现场需要哪几条数据通路？</h2>
+<aside><b>默认方案</b>　复用训练标准输出、调度与资产快照、已有 NPU Exporter、node_exporter、cAdvisor 和网管数据。训练进程只提供已有信息。日志解析、单位换算、窗口关联、统计和存储交给采集端。未验证的新增设备事件与监控开关一律关闭，异常时也不加码。</aside>
+<div class="scroll"><table><thead><tr><th>诊断目标</th><th>先找谁和什么工具</th><th>验收时必须能看到</th><th>仍缺时的上限</th></tr></thead><tbody>
+<tr><td>确认慢步、停步</td><td>训练团队 · MindFormers、Trainer 日志；平台 · 作业状态和日志心跳</td><td>逻辑更新分母、完成时刻、有效 Token、阶段、跳步、采集新鲜度</td><td>只有均值则仅报慢窗口，断流与停步分开</td></tr>
+<tr><td>找出可疑组和 Rank</td><td>框架团队 · HyperParallel 建组记录、执行器阶段边界</td><td>全组成员、同次操作、输入就绪进度、各 Rank 工作量和健康对照</td><td>只能报告受影响的组或本地偏差</td></tr>
+<tr><td>区分负载与计算退化</td><td>模型团队 · 路由计数、DSA 分块、Muon 责任表、已有阶段计时</td><td>专家实际接收量、同档健康时间、计算和上游等待分别记录</td><td>计数口径不明时不可归一化</td></tr>
+<tr><td>追到阻塞前驱</td><td>框架与运行时 · 执行计划、流事件、对时记录</td><td>唯一前驱、何时需要结果、上游成员就绪和本地完成、解除等待、误差界</td><td>保留迟到候选，不能按等待时长判节点</td></tr>
+<tr><td>缩到设备或主机</td><td>平台与硬件 · RankTable、K8s、npu-smi、设备和主机监控</td><td>有效绑定、相同负载健康样本、同机和异机对照、独立设备信号</td><td>只列同窗线索，不自动换机</td></tr>
+<tr><td>核对链路与共享资源</td><td>网络与存储 · HCCS、RoCE、LLDP、交换机与文件系统监控</td><td>端口双端、路径有效期、转发与切路、同期错误或读延迟和未受影响对照</td><td>仅有布线时只能列可能经过的路径</td></tr>
+</tbody></table></div>
+<h3>第一轮交付顺序</h3>
+<ol><li><b>先做只读盘点。</b> 训练团队给出一段原始回调和更新计数，平台给同一轮次的完整组表、设备绑定和版本，运维给同窗的设备、主机与网管样本。优先核对字典中的 P0。没有同次设备边界时，第一轮只承诺进度、工作量和设施关联。</li>
+<li><b>再选一个目标操作。</b> 例如固定第 9 层、微批 2、桶 3 的梯度归约。核实谁写完最后一份输入、谁真正等这个结果。按 P1 先验证一个小窗口，保留对照。用同一批数据确认样本频率能否满足慢步检测和跨组回查，不能用低频设备监控代替逐步时间。</li>
+<li><b>最后补证。</b> 按疑似范围选择 P2。不要为集齐字典启动全部工具。完成一次客户样本回放后，记录成功定位的最高层级、缺失字段与对应责任人。</li></ol>
+<h3>谁负责采集，谁负责分析</h3>
+<figure><div class="scroll"><svg viewBox="0 0 1020 305" role="img" aria-label="四类只读输入进入采集端，分流到时序、事件与版本快照，供在线调查和离线回放">
+<defs><marker id="arr" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4 0 8Z" fill="#5a778b"/></marker></defs>
+<g fill="#e6f4ef"><rect x="4" y="8" width="258" height="54" rx="8"/><rect x="4" y="78" width="258" height="54" rx="8"/><rect x="4" y="148" width="258" height="54" rx="8"/><rect x="4" y="218" width="258" height="54" rx="8"/></g>
+<g fill="#173e50" font-size="16" text-anchor="middle"><text x="133" y="41">Trainer / 路由 / 执行器</text><text x="133" y="111">K8s / RankTable / 建组表</text><text x="133" y="181">NPU / 主机 / 容器监控</text><text x="133" y="251">交换机 / 存储 / 故障日志</text></g>
+<path d="M262 35H287V245H262M262 105H287M262 175H287M287 140H320" fill="none" stroke="#5a778b" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="322" y="63" width="176" height="154" rx="10" fill="#153951"/>
+<g fill="white" font-size="16" text-anchor="middle"><text x="410" y="98" font-weight="700">采集端 / 适配器</text><text x="410" y="131">保留事件时间</text><text x="410" y="160">核对身份与单位</text><text x="410" y="189">去重与限量</text></g>
+<g stroke="#5a778b" fill="none" stroke-width="2" marker-end="url(#arr)"><path d="M498 140H532V45H566"/><path d="M498 140H566"/><path d="M498 140H532V235H566"/></g>
+<g fill="#e6eef6"><rect x="568" y="7" width="218" height="76" rx="9"/><rect x="568" y="102" width="218" height="76" rx="9"/><rect x="568" y="197" width="218" height="76" rx="9"/></g>
+<g fill="#153951" font-size="16" text-anchor="middle"><text x="677" y="39">Prometheus</text><text x="677" y="63">进度 / 资源 / 精选时序</text><text x="677" y="134">Elasticsearch / JSON</text><text x="677" y="158">操作 / 阶段 / 依赖证据</text><text x="677" y="229">带有效期的快照</text><text x="677" y="253">成员 / 分配 / 路径</text></g>
+<path d="M786 45H811V235H786M786 140H836" fill="none" stroke="#5a778b" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="838" y="64" width="176" height="152" rx="9" fill="#08736b"/><g text-anchor="middle" fill="white" font-size="16"><text x="926" y="101">在线告警调查</text><text x="926" y="132">单一对照布局</text><path stroke="#b2e2d8" d="M859 147H993"/><text x="926" y="175">离线多组回放</text><text x="926" y="199">同一步验证依赖</text></g></svg></div>
+<figcaption>逻辑接入示意。已有 Prometheus 可直接查询，避免重复部署。项目已有读取、校验和回放代码。客户训练日志到项目字段、运行时取点与跨设备时钟映射仍需按镜像适配。</figcaption></figure>
+<p><b>P0 基础</b>　优先盘点和接入已有信号。<b>P1 定位</b>　按目标组选取同次证据，新增采集需压测。<b>P2 复核</b>　依现有能力补证。<b>离线</b>　仅处理已有制品。等级代表需要的证据，不代表客户已具备接口或应全开。</p>
+</section>
+<section id="catalog"><h2><small>02　指标、事件和静态映射</small>全量采集字典</h2>
+<p>每行是一组相关字段。输入 <code>progress_ms</code>、<code>HCCS</code>、<code>专家</code>、<code>cAdvisor</code> 等查找。<b>原生匹配</b> 表示仓库有对应读取或换算逻辑，仍需核对现场版本和标签。<b>转接</b> 需要解析或映射，<b>条件</b> 须核实接口并评估开销，<b>辅助</b> 供人工复核，<b>派生</b> 由已有数据计算，<b>只读</b> 不启动采集。</p>
+<p class="note">名称包括厂商原始名、项目接入字段及建议补充的语义字段。NPU 名称按仓库 A3 字典列出，实际支持项、单位和设备下标以客户镜像的 HELP、TYPE 与原始样本为准。各项开销和回退规则见第 6 节。</p>
+<div class="controls">
+<label>字段、工具、含义<input id="q" placeholder="搜索采集字典" type="search"></label>
+<label>数据域<select id="area"><option value="">全部</option><option>01 身份与拓扑</option><option>02 作业与工作量</option><option>03 Rank 与阻塞依赖</option><option>04 NPU 与互联</option><option>05 主机、存储与网络</option><option>06 在线接口与质量</option><option>07 已有制品</option></select></label>
+<label>等级<select id="level"><option value="">全部</option><option>P0</option><option>P1</option><option>P2</option><option>离线</option></select></label>
+<label>接入方式<select id="status"><option value="">全部</option><option>转接</option><option>派生</option><option>条件</option><option>辅助</option><option>原生匹配</option><option>只读</option></select></label>
+<button id="reset">重置</button><button id="print">打印全册</button></div>
+<div id="found" aria-live="polite">共 110 组</div>
+<div class="clip" tabindex="0" aria-label="采集字典"><table id="items"><colgroup><col style="width:29%"><col style="width:23%"><col style="width:32%"><col style="width:16%"></colgroup><thead><tr><th>采集项 / 字段名</th><th>工具 / 频率与基数</th><th>从哪里取、如何换算</th><th>缺失时</th></tr></thead><tbody>
+<tr data-area="01 身份与拓扑" data-level="P0" data-status="转接"><td><small>001 · 01 身份与拓扑　<span class="tag p0">P0</span></small><b>作业唯一身份</b><code>cluster_id namespace run_id attempt_id source</code></td><td><b>启动器、K8s API</b><br>启动及变化时 · 每作业代次一份<br><span class="tag">转接</span></td><td>平台填集群和命名空间，作业 ID 跨重试保留，进程重启更新 attempt。现场标 customer_observed，合成标 synthetic。</td><td>不跨任务或轮次合并</td></tr>
+<tr data-area="01 身份与拓扑" data-level="P0" data-status="转接"><td><small>002 · 01 身份与拓扑　<span class="tag p0">P0</span></small><b>版本与配置</b><code>config version generation world_size</code></td><td><b>启动日志、准入配置、镜像清单</b><br>启动及变化时 · 每作业代次一份<br><span class="tag">转接</span></td><td>归档生效参数、镜像摘要、MindSpore／MindFormers／HyperParallel／CANN／驱动版本。组重建、拓扑或执行策略变化切代。</td><td>不能沿用旧基线</td></tr>
+<tr data-area="01 身份与拓扑" data-level="P0" data-status="转接"><td><small>003 · 01 身份与拓扑　<span class="tag p0">P0</span></small><b>并行维度与编号</b><code>dimensions replica shard cp tp pp ep slow_to_fast rank_order ep_blocks</code></td><td><b>HyperParallel 生效 YAML、启动参数</b><br>启动及变化时 · 每作业代次一份<br><span class="tag">转接</span></td><td>按实际进程数核对五轴乘积和编号顺序，EP 独立映射。未验证的连续 EP 分块保持 false。</td><td>只能画候选网格</td></tr>
+<tr data-area="01 身份与拓扑" data-level="P0" data-status="转接"><td><small>004 · 01 身份与拓扑　<span class="tag p0">P0</span></small><b>通信组与角色</b><code>axis group_id role members runtime_groups comm_name generation</code></td><td><b>框架建组记录、MindSpore communication</b><br>组创建／重建 · 每组一条成员数组<br><span class="tag">转接</span></td><td>记录组用途、适用层、实例与有序全局成员，建组后核对已知组，建立 HCCL 通信域名映射。</td><td>不能组内比较或跨组求交</td></tr>
+<tr data-area="01 身份与拓扑" data-level="P0" data-status="转接"><td><small>005 · 01 身份与拓扑　<span class="tag p0">P0</span></small><b>预期覆盖</b><code>expected_ranks rank_layout nodes</code></td><td><b>启动器、调度快照、组成员记录</b><br>启动及变化时 · 每作业代次一份<br><span class="tag">转接</span></td><td>独立列出预期全局 Rank。在线按 role、group_id、members 划互斥对照组。离线 nodes 用 Rank 字符串映射到绑定的 node。</td><td>无法识别缺卡或验证组完整性</td></tr>
+<tr data-area="01 身份与拓扑" data-level="P0" data-status="转接"><td><small>006 · 01 身份与拓扑　<span class="tag p0">P0</span></small><b>工作负载与容器</b><code>workload_uid job_uid pod_uid ownerReferences node node_uid hostIP container_id</code></td><td><b>K8s API / kubectl get</b><br>调度及变化时 · 每 Pod／容器<br><span class="tag">转接</span></td><td>按 owner UID 追到运行中 Pod，用 spec.nodeName 取 Node UID。区分容器重建与同名对象。</td><td>不能按主机归因</td></tr>
+<tr data-area="01 身份与拓扑" data-level="P0" data-status="转接"><td><small>007 · 01 身份与拓扑　<span class="tag p0">P0</span></small><b>进程与设备映射</b><code>rank local_rank hccl_rank server_id device_id device_ip allocation_token</code></td><td><b>启动器、RankTable hccl.json、Pod 分配注解</b><br>绑定变化 · 每 Rank<br><span class="tag">转接</span></td><td>取 server_list[].device[].rank_id 和 device_id，按主机 IP、分配注解、对应的设备清单交叉确认。不得把 local_rank 当物理卡号。</td><td>保留逻辑成员</td></tr>
+<tr data-area="01 身份与拓扑" data-level="P0" data-status="转接"><td><small>008 · 01 身份与拓扑　<span class="tag p0">P0</span></small><b>物理设备与超节点</b><code>bindings physical_npu superpod chip_id SDID exporter_vdie_id valid_from valid_to</code></td><td><b>平台资产、npu-smi、NPU Exporter</b><br>分配及换卡 · 每设备绑定<br><span class="tag">转接</span></td><td>核对卡、Die、物理超节点与导出标签。带时区的有效区间左闭右开。不能直接复用逻辑 super_pod_id。</td><td>保留 Rank，禁指具体卡</td></tr>
+<tr data-area="01 身份与拓扑" data-level="P0" data-status="转接"><td><small>009 · 01 身份与拓扑　<span class="tag p0">P0</span></small><b>资源标签映射</b><code>container_cgroup_id storage_device hccs_link optical_lane fabric_plane</code></td><td><b>CRI／cgroup、挂载表、设备清单</b><br>实例或挂载变更 · 每绑定<br><span class="tag">转接</span></td><td>按容器实例确认 cgroup 路径，按训练挂载点确认底层块设备。链路号、光通道与平面分开。</td><td>只看主机级背景</td></tr>
+<tr data-area="01 身份与拓扑" data-level="P0" data-status="转接"><td><small>010 · 01 身份与拓扑　<span class="tag p0">P0</span></small><b>物理邻接与路径</b><code>switch switch_uid port physical_links link_id left right segment source_ref verified_paths</code></td><td><b>网管、LLDP、布线库、转发快照</b><br>变更及故障窗 · 每条边一行<br><span class="tag">转接</span></td><td>保存双端设备 UID、端口、方向、有效期、来源。核对物理连通与转发表，另取流量命中、切路和借轨证据。</td><td>仅列候选路径，不能点名端口</td></tr>
+<tr data-area="02 作业与工作量" data-level="P0" data-status="转接"><td><small>011 · 02 作业与工作量　<span class="tag p0">P0</span></small><b>逻辑步与日志分母</b><code>step_id updates batch_num initial_step sink_size dataset_sink_mode accumulation_id microbatch stage</code></td><td><b>Trainer 回调、MFLossMonitor、训练配置</b><br>原日志周期 · 每作业每回调窗口<br><span class="tag">转接</span></td><td>对照实际更新计数、下沉批次、梯度累积和跳步，区分尝试与完成。多个更新合并时保留起止编号。</td><td>不能构造单步样本</td></tr>
+<tr data-area="02 作业与工作量" data-level="P0" data-status="转接"><td><small>012 · 02 作业与工作量　<span class="tag p0">P0</span></small><b>成功更新耗时</b><code>per_step_time callback_ms elapsed_ms step_wall_ms duration_ms completed baseline</code></td><td><b>训练日志、Trainer 既有计时</b><br>原日志周期 · 每作业每回调窗口<br><span class="tag">转接</span></td><td>保留原始单位和回调起止，核实完成语义后统一成 ms。健康标识由复核后的历史区间给出。</td><td>仅能说明已见进度</td></tr>
+<tr data-area="02 作业与工作量" data-level="P0" data-status="转接"><td><small>013 · 02 作业与工作量　<span class="tag p0">P0</span></small><b>失进度与采集断流</b><code>last_success_ts last_step_id heartbeat_ts process_state exit_code restart_count</code></td><td><b>平台事件、训练心跳、日志代理</b><br>沿用心跳 · 每作业及进程状态变化<br><span class="tag">转接</span></td><td>比对训练最后成功时间、进程存活及采集心跳。保留原事件时间和到达时间。</td><td>无法区分停步与采集故障</td></tr>
+<tr data-area="02 作业与工作量" data-level="P0" data-status="转接"><td><small>014 · 02 作业与工作量　<span class="tag p0">P0</span></small><b>有效工作量</b><code>tokens valid_tokens padded_tokens seq_len seq_bucket batch_size global_batch_size</code></td><td><b>批处理元数据、数据集已有统计</b><br>原日志周期 · 每作业每回调窗口<br><span class="tag">转接</span></td><td>按有效掩码的现成计数取值。记录 padding、拼接策略与长度档。同一份数据在模型并行副本之间去重。</td><td>不能比较吞吐或工作量</td></tr>
+<tr data-area="02 作业与工作量" data-level="P0" data-status="派生"><td><small>015 · 02 作业与工作量　<span class="tag p0">P0</span></small><b>吞吐与慢步基线</b><code>tokens_per_s step_p50_ms step_p95_ms step_p99_ms successful_updates</code></td><td><b>离线聚合、时序查询</b><br>每统计窗口 · 每作业阶段<br><span class="tag">派生</span></td><td>有效 Token 求和除同窗墙钟秒数。按阶段、配置与工作量分层，保存样本数。不能用各 Rank 耗时求和当墙钟。</td><td>只看原始时间</td></tr>
+<tr data-area="02 作业与工作量" data-level="P0" data-status="转接"><td><small>016 · 02 作业与工作量　<span class="tag p0">P0</span></small><b>数值和跳步</b><code>loss global_norm loss_scale overflow skipped_updates</code></td><td><b>已有训练日志、优化器状态</b><br>原日志周期 · 每作业每回调窗口<br><span class="tag">转接</span></td><td>同一更新关联溢出、缩放、跳过更新和已有范数，核对 NaN。禁止为监测新算范数或回读张量。</td><td>数值原因未知，不能判硬件</td></tr>
+<tr data-area="02 作业与工作量" data-level="P0" data-status="转接"><td><small>017 · 02 作业与工作量　<span class="tag p0">P0</span></small><b>特殊阶段</b><code>compile_ms warmup eval_ms checkpoint_ms restore_ms retry_ms barrier_ms</code></td><td><b>Trainer 事件、保存与恢复日志</b><br>按发生记录 · 每事件一条<br><span class="tag">转接</span></td><td>记录开始、结束、后台完成及训练实际 join。编译、恢复、评估和保存另分窗口。</td><td>可能误报计划内慢步</td></tr>
+<tr data-area="02 作业与工作量" data-level="P0" data-status="转接"><td><small>018 · 02 作业与工作量　<span class="tag p0">P0</span></small><b>专家与矩阵归属</b><code>expert_layout expert_id expert_rank muon_owner matrix_count matrix_shape</code></td><td><b>框架 EP 初始化与 Muon 分配表</b><br>建组及重分配 · 每层映射<br><span class="tag">转接</span></td><td>保存按层的专家归属，矩阵责任人、尺寸、回退与版本。用映射版本关联运行行，避免每步重复传表。</td><td>不能比较专家或 Owner</td></tr>
+<tr data-area="02 作业与工作量" data-level="P0" data-status="转接"><td><small>019 · 02 作业与工作量　<span class="tag p0">P0</span></small><b>稀疏注意力与重算</b><code>dsa_bucket query_blocks kv_window recompute indexer_mode</code></td><td><b>生效配置、注意力调度器已有摘要</b><br>配置变化或既有抽样 · 每微批层<br><span class="tag">转接</span></td><td>按实际 query 块、有效 KV 范围与重算分支分层，分开辅助反向。动态字段无记录留未知。</td><td>工作量不可比</td></tr>
+<tr data-area="02 作业与工作量" data-level="P1" data-status="条件"><td><small>020 · 02 作业与工作量　<span class="tag p1">P1</span></small><b>专家实际负载</b><code>tpe expert_tokens expert_tokens_scope compute_scope dispatch_bytes combine_bytes</code></td><td><b>MindFormers moe_monitor 或路由器已有计数</b><br>原有监控周期 · 目标层每微批每 Rank 汇总<br><span class="tag">条件</span></td><td>先查逐微批逐层 tpe 是否已输出，按归属核对目的 Rank，去复制，核对丢弃与补齐。只有实际本地量才填 rank_local。两方向字节用已有分配元数据。</td><td>专家计算不归一化</td></tr>
+<tr data-area="02 作业与工作量" data-level="P1" data-status="派生"><td><small>021 · 02 作业与工作量　<span class="tag p1">P1</span></small><b>路由分布</b><code>total peak peak_ranks max_over_mean</code></td><td><b>xing_workload.ep_distribution</b><br>每抽样 EP 组每步<br><span class="tag">派生</span></td><td>仅外部 EP 成员表、全员本地计数齐全时计算最大值／均值。总量为零时比值为空。</td><td>不能推断路由不均</td></tr>
+<tr data-area="02 作业与工作量" data-level="P1" data-status="派生"><td><small>022 · 02 作业与工作量　<span class="tag p1">P1</span></small><b>同负载偏差</b><code>reference_tokens min_history expected_ms observed_ms load_delta_ms residual_ms threshold_ms</code></td><td><b>xing_workload.evaluate</b><br>每有效样本 · 每 Rank<br><span class="tag">派生</span></td><td>相同 Rank、配置、操作、专家布局与同档 Token，至少 5 个健康点。负载差＝同档中位数减参考值，额外耗时＝实测减同档中位数。</td><td>不插值、不外推</td></tr>
+<tr data-area="03 Rank 与阻塞依赖" data-level="P1" data-status="转接"><td><small>023 · 03 Rank 与阻塞依赖　<span class="tag p1">P1</span></small><b>窗口与操作身份</b><code>id axis scope operation group_id role microbatch layer bucket op_seq dtype message_bytes anchor</code></td><td><b>执行计划、调度器、建组日志</b><br>同组同次抽样 · 每操作每成员一行<br><span class="tag">转接</span></td><td>每个同组操作窗口使用唯一 id。按步骤内相对序号、桶、微批、消息规格配对。anchor 固定 device_step_begin。</td><td>不可比较同次操作</td></tr>
+<tr data-area="03 Rank 与阻塞依赖" data-level="P1" data-status="转接"><td><small>024 · 03 Rank 与阻塞依赖　<span class="tag p1">P1</span></small><b>步样本</b><code>kind step_id timestamp_ms updates rows rank</code></td><td><b>Trainer 步事件与采集端</b><br>每采样步一头部，附成员行<br><span class="tag">转接</span></td><td>离线 healthy 在前、incident 在后。步号与索引时间递增，单次更新 updates=1，每组每人唯一。timestamp_ms 是统一步索引。</td><td>回退到聚合窗口</td></tr>
+<tr data-area="03 Rank 与阻塞依赖" data-level="P1" data-status="条件"><td><small>025 · 03 Rank 与阻塞依赖　<span class="tag p1">P1</span></small><b>时钟映射</b><code>clock_id error_ms clock_alignment_ref clock_error_ms host_offset_ms calibration_ts</code></td><td><b>现有设备与主机校准记录、PTP／NTP 监控</b><br>每次校准每时钟域，样本引用<br><span class="tag">条件</span></td><td>保存设备到主机、主机到共同参考的映射、误差上界、有效区间及漂移。在线公共误差取能覆盖全员的界。</td><td>只比本地耗时，禁止排序跨卡先后</td></tr>
+<tr data-area="03 Rank 与阻塞依赖" data-level="P1" data-status="条件"><td><small>026 · 03 Rank 与阻塞依赖　<span class="tag p1">P1</span></small><b>步起点与输入就绪</b><code>step_begin input_ready progress_ms ready_ms</code></td><td><b>执行器已有标记或 MindSpore runtime.Event</b><br>同组同次抽样 · 每操作每成员一行<br><span class="tag">条件</span></td><td>A 在真实设备步起点，B 紧随最后必需写入。B−A 得本地正耗时；跨卡 ready_ms 需另有对时映射。</td><td>仅有 Host 进度时停止设备筛查</td></tr>
+<tr data-area="03 Rank 与阻塞依赖" data-level="P1" data-status="条件"><td><small>027 · 03 Rank 与阻塞依赖　<span class="tag p1">P1</span></small><b>消费等待与直接前驱</b><code>producer_id single_dependency need_ms release_ms dependency_wait_ms consumer_begin</code></td><td><b>执行器依赖表、已有消费流等待点</b><br>同组同次抽样 · 每操作每成员一行<br><span class="tag">条件</span></td><td>记录唯一生产窗口 ID。C 在原等待前，D 在依赖通过后。唯一依赖时 D−C 是阻塞时长。首个实际消费者开始另记。</td><td>停在消费者，不能指定上游</td></tr>
+<tr data-area="03 Rank 与阻塞依赖" data-level="P1" data-status="条件"><td><small>028 · 03 Rank 与阻塞依赖　<span class="tag p1">P1</span></small><b>生产操作可用时刻</b><code>end_ms upstream_done producer_begin</code></td><td><b>生产流既有完成事件和执行计划</b><br>同组同次抽样 · 每操作每成员一行<br><span class="tag">条件</span></td><td>上游窗口按本地成员保存结果可用时刻，含原流必要后处理。核对 need ≤ end ≤ release ≤ 下游 ready 的阻塞场景。</td><td>不能验证该结果造成等待</td></tr>
+<tr data-area="03 Rank 与阻塞依赖" data-level="P1" data-status="条件"><td><small>029 · 03 Rank 与阻塞依赖　<span class="tag p1">P1</span></small><b>本地工作与上游等待</b><code>compute_ms upstream_wait_ms local_produce_ms active_ms</code></td><td><b>现有阶段区间、设备执行器</b><br>同组同次抽样 · 每操作每成员一行<br><span class="tag">条件</span></td><td>分开记录依赖等待与真实本地工作，多个活动优先按区间并集，含等待的整体跨度单列。无独立区间不得由总耗时相减猜算。</td><td>只能报进度偏离</td></tr>
+<tr data-area="03 Rank 与阻塞依赖" data-level="P1" data-status="条件"><td><small>030 · 03 Rank 与阻塞依赖　<span class="tag p1">P1</span></small><b>取数与搬运</b><code>batch_request batch_available data_block_ms queue_empty_ms h2d_submit h2d_ms</code></td><td><b>DataLoader、队列、拷贝流</b><br>同组同次抽样 · 每操作每成员一行<br><span class="tag">条件</span></td><td>训练线程请求至可用取单调钟。下沉核对设备取数，H2D 用实际拷贝流首尾。后台预取和前台等待分开。</td><td>无法区分存储、预取与拷贝</td></tr>
+<tr data-area="03 Rank 与阻塞依赖" data-level="P1" data-status="条件"><td><small>031 · 03 Rank 与阻塞依赖　<span class="tag p1">P1</span></small><b>主机调度与下发</b><code>host_eligible api_begin api_end host_queue_ms wait_host_ms</code></td><td><b>执行器队列日志、既有 API 记录</b><br>同组同次抽样 · 每操作每成员一行<br><span class="tag">条件</span></td><td>可运行入队到真实调用入口为调度延迟。API 返回与 Host wait 分开，保留进程、线程。</td><td>主机压力只作背景</td></tr>
+<tr data-area="03 Rank 与阻塞依赖" data-level="P1" data-status="条件"><td><small>032 · 03 Rank 与阻塞依赖　<span class="tag p1">P1</span></small><b>计算阶段</b><code>fwd_ms bwd_ms recompute_ms indexer_ms optimizer_ms muon_compute_ms redistribute_ms</code></td><td><b>既有设备 Marker、执行器阶段边界</b><br>同组同次抽样 · 每操作每成员一行<br><span class="tag">条件</span></td><td>按同角色和同微批记录实际流上的阶段首尾。矩阵收集、正交化、回传和注意力辅助反向分开，重叠不得累加。</td><td>阶段不可分，保留总进度</td></tr>
+<tr data-area="03 Rank 与阻塞依赖" data-level="P1" data-status="条件"><td><small>033 · 03 Rank 与阻塞依赖　<span class="tag p1">P1</span></small><b>通信调用与执行</b><code>comm_api_begin comm_api_end comm_device_begin comm_device_end comm_ms stream_id comm_name count algType</code></td><td><b>已有通信摘要或设备执行记录</b><br>同组同次抽样 · 每操作每成员一行<br><span class="tag">条件</span></td><td>主机调用和设备执行各计起止，按真实操作核对 count 单位和消息规格，ns 转 ms 除 10⁶。</td><td>不能拆通信执行与排队</td></tr>
+<tr data-area="03 Rank 与阻塞依赖" data-level="P1" data-status="条件"><td><small>034 · 03 Rank 与阻塞依赖　<span class="tag p1">P1</span></small><b>通信身份与异常路径</b><code>srcRank dstRank direction sequence_id shard_id retry relay transport linkType planeId</code></td><td><b>框架收发日志、现有 HCCL 诊断记录</b><br>选中操作或异常记录<br><span class="tag">条件</span></td><td>收发核对端点、序号、方向和分块。保存重执行、借轨、物理平面和来源。关联 ID 仅限进程上下文。</td><td>仅保留组级范围</td></tr>
+<tr data-area="03 Rank 与阻塞依赖" data-level="P1" data-status="派生"><td><small>035 · 03 Rank 与阻塞依赖　<span class="tag p1">P1</span></small><b>设备间就绪差与尾段</b><code>ready_spread_ms blocking_delta_ms tail_delta_ms</code></td><td><b>xing_dependency.trace</b><br>每同次操作每消费端<br><span class="tag">派生</span></td><td>同域求最大减最小就绪时间。尾段＝本地结果完成减最后输入，阻塞段＝结果完成减需求时刻，均与各自健康中位数比较，保留误差。</td><td>尾段不等于纯传输</td></tr>
+<tr data-area="03 Rank 与阻塞依赖" data-level="P1" data-status="派生"><td><small>036 · 03 Rank 与阻塞依赖　<span class="tag p1">P1</span></small><b>宏观与空间对照</b><code>peaks_ms limits_ms overlap_steps phase_delta_ms control_ranks comparable excluded</code></td><td><b>xing_macro / xing_domains</b><br>每抽样窗口每组或每主机<br><span class="tag">派生</span></td><td>先减自身健康中位数，取组内峰值，按同类组比较。物理域保留所有完整对照窗，按主机和超节点分布复核。</td><td>不足时保留候选，不作驱逐</td></tr>
+<tr data-area="04 NPU 与互联" data-level="P0" data-status="辅助"><td><small>037 · 04 NPU 与互联　<span class="tag p0">P0</span></small><b>芯片健康</b><code>npu_chip_info_health_status</code></td><td><b>MindCluster NPU Exporter / Prometheus</b><br>原抓取周期 · 每节点每设备<br><span class="tag">辅助</span></td><td>按现场版本核对枚举与告警语义，未知值单列。现场核验 HELP、TYPE 与标签。</td><td>缺该项时不作对应故障推断</td></tr>
+<tr data-area="04 NPU 与互联" data-level="P0" data-status="辅助"><td><small>038 · 04 NPU 与互联　<span class="tag p0">P0</span></small><b>芯片错误码</b><code>npu_chip_info_error_code</code></td><td><b>MindCluster NPU Exporter / Prometheus</b><br>原抓取周期 · 每节点每设备<br><span class="tag">辅助</span></td><td>核对数值、错误码标签及事件表，保留原码与告警时刻。现场核验 HELP、TYPE 与标签。</td><td>缺该项时不作对应故障推断</td></tr>
+<tr data-area="04 NPU 与互联" data-level="P0" data-status="辅助"><td><small>039 · 04 NPU 与互联　<span class="tag p0">P0</span></small><b>网络健康</b><code>npu_chip_info_network_status</code></td><td><b>MindCluster NPU Exporter / Prometheus</b><br>原抓取周期 · 每节点每设备<br><span class="tag">辅助</span></td><td>按现场版本核对枚举与告警语义，未知值单列。现场核验 HELP、TYPE 与标签。</td><td>缺该项时不作对应故障推断</td></tr>
+<tr data-area="04 NPU 与互联" data-level="P2" data-status="辅助"><td><small>040 · 04 NPU 与互联　<span class="tag p2">P2</span></small><b>HBM ECC 已启用</b><code>npu_chip_info_hbm_ecc_enable_flag</code></td><td><b>MindCluster NPU Exporter / Prometheus</b><br>原抓取周期 · 每节点每设备<br><span class="tag">辅助</span></td><td>读取当前值，状态或计数按版本释义。现场核验 HELP、TYPE 与标签。</td><td>缺该项时不作对应故障推断</td></tr>
+<tr data-area="04 NPU 与互联" data-level="P2" data-status="辅助"><td><small>041 · 04 NPU 与互联　<span class="tag p2">P2</span></small><b>设备进程数</b><code>npu_chip_info_process_info_num</code></td><td><b>MindCluster NPU Exporter / Prometheus</b><br>原抓取周期 · 每节点每设备<br><span class="tag">辅助</span></td><td>读取当前值，状态或计数按版本释义。现场核验 HELP、TYPE 与标签。</td><td>缺该项时不作对应故障推断</td></tr>
+<tr data-area="04 NPU 与互联" data-level="P0" data-status="原生匹配"><td><small>042 · 04 NPU 与互联　<span class="tag p0">P0</span></small><b>AI Core 频率</b><code>npu_chip_info_aicore_current_freq</code></td><td><b>MindCluster NPU Exporter / Prometheus</b><br>原抓取周期 · 每节点每设备<br><span class="tag">原生匹配</span></td><td>读取当前值，MHz × 10⁶ 转 Hz。映射到 npu_clock_hertz。</td><td>缺该项时不作对应故障推断</td></tr>
+<tr data-area="04 NPU 与互联" data-level="P2" data-status="辅助"><td><small>043 · 04 NPU 与互联　<span class="tag p2">P2</span></small><b>AI Core 利用率</b><code>npu_chip_info_utilization</code></td><td><b>MindCluster NPU Exporter / Prometheus</b><br>原抓取周期 · 每节点每设备<br><span class="tag">辅助</span></td><td>读取当前值，百分比，核对分母。现场核验 HELP、TYPE 与标签。</td><td>缺该项时不作对应故障推断</td></tr>
+<tr data-area="04 NPU 与互联" data-level="P2" data-status="辅助"><td><small>044 · 04 NPU 与互联　<span class="tag p2">P2</span></small><b>Cube 利用率</b><code>npu_chip_info_cube_utilization</code></td><td><b>MindCluster NPU Exporter / Prometheus</b><br>原抓取周期 · 每节点每设备<br><span class="tag">辅助</span></td><td>读取当前值，百分比，核对分母。现场核验 HELP、TYPE 与标签。</td><td>缺该项时不作对应故障推断</td></tr>
+<tr data-area="04 NPU 与互联" data-level="P2" data-status="辅助"><td><small>045 · 04 NPU 与互联　<span class="tag p2">P2</span></small><b>Vector 利用率</b><code>npu_chip_info_vector_utilization</code></td><td><b>MindCluster NPU Exporter / Prometheus</b><br>原抓取周期 · 每节点每设备<br><span class="tag">辅助</span></td><td>读取当前值，百分比，核对分母。现场核验 HELP、TYPE 与标签。</td><td>缺该项时不作对应故障推断</td></tr>
+<tr data-area="04 NPU 与互联" data-level="P2" data-status="辅助"><td><small>046 · 04 NPU 与互联　<span class="tag p2">P2</span></small><b>整体利用率</b><code>npu_chip_info_overall_utilization</code></td><td><b>MindCluster NPU Exporter / Prometheus</b><br>原抓取周期 · 每节点每设备<br><span class="tag">辅助</span></td><td>读取当前值，百分比，核对分母。现场核验 HELP、TYPE 与标签。</td><td>缺该项时不作对应故障推断</td></tr>
+<tr data-area="04 NPU 与互联" data-level="P0" data-status="原生匹配"><td><small>047 · 04 NPU 与互联　<span class="tag p0">P0</span></small><b>芯片温度</b><code>npu_chip_info_temperature</code></td><td><b>MindCluster NPU Exporter / Prometheus</b><br>原抓取周期 · 每节点每设备<br><span class="tag">原生匹配</span></td><td>读取当前值，℃。映射到 npu_temperature_celsius。</td><td>缺该项时不作对应故障推断</td></tr>
+<tr data-area="04 NPU 与互联" data-level="P2" data-status="辅助"><td><small>048 · 04 NPU 与互联　<span class="tag p2">P2</span></small><b>芯片</b><code>npu_chip_info_power</code></td><td><b>MindCluster NPU Exporter / Prometheus</b><br>原抓取周期 · 每节点每设备<br><span class="tag">辅助</span></td><td>读取当前值，W。现场核验 HELP、TYPE 与标签。</td><td>缺该项时不作对应故障推断</td></tr>
+<tr data-area="04 NPU 与互联" data-level="P2" data-status="辅助"><td><small>049 · 04 NPU 与互联　<span class="tag p2">P2</span></small><b>芯片</b><code>npu_chip_info_voltage</code></td><td><b>MindCluster NPU Exporter / Prometheus</b><br>原抓取周期 · 每节点每设备<br><span class="tag">辅助</span></td><td>读取当前值，V。现场核验 HELP、TYPE 与标签。</td><td>缺该项时不作对应故障推断</td></tr>
+<tr data-area="04 NPU 与互联" data-level="P2" data-status="辅助"><td><small>050 · 04 NPU 与互联　<span class="tag p2">P2</span></small><b>HBM 总容量</b><code>npu_chip_info_hbm_total_memory</code></td><td><b>MindCluster NPU Exporter / Prometheus</b><br>原抓取周期 · 每节点每设备<br><span class="tag">辅助</span></td><td>读取当前值，MB。现场核验 HELP、TYPE 与标签。</td><td>缺该项时不作对应故障推断</td></tr>
+<tr data-area="04 NPU 与互联" data-level="P2" data-status="辅助"><td><small>051 · 04 NPU 与互联　<span class="tag p2">P2</span></small><b>HBM 已用容量</b><code>npu_chip_info_hbm_used_memory</code></td><td><b>MindCluster NPU Exporter / Prometheus</b><br>原抓取周期 · 每节点每设备<br><span class="tag">辅助</span></td><td>读取当前值，MB。现场核验 HELP、TYPE 与标签。</td><td>缺该项时不作对应故障推断</td></tr>
+<tr data-area="04 NPU 与互联" data-level="P2" data-status="辅助"><td><small>052 · 04 NPU 与互联　<span class="tag p2">P2</span></small><b>HBM 容量利用率</b><code>npu_chip_info_hbm_utilization</code></td><td><b>MindCluster NPU Exporter / Prometheus</b><br>原抓取周期 · 每节点每设备<br><span class="tag">辅助</span></td><td>读取当前值，百分比，核对分母。现场核验 HELP、TYPE 与标签。</td><td>缺该项时不作对应故障推断</td></tr>
+<tr data-area="04 NPU 与互联" data-level="P2" data-status="辅助"><td><small>053 · 04 NPU 与互联　<span class="tag p2">P2</span></small><b>带宽利用率</b><code>npu_chip_info_hbm_bandwidth_utilization</code></td><td><b>MindCluster NPU Exporter / Prometheus</b><br>原抓取周期 · 每节点每设备<br><span class="tag">辅助</span></td><td>读取当前值，百分比，核对分母。现场核验 HELP、TYPE 与标签。</td><td>缺该项时不作对应故障推断</td></tr>
+<tr data-area="04 NPU 与互联" data-level="P2" data-status="辅助"><td><small>054 · 04 NPU 与互联　<span class="tag p2">P2</span></small><b>HBM 温度</b><code>npu_chip_info_hbm_temperature</code></td><td><b>MindCluster NPU Exporter / Prometheus</b><br>原抓取周期 · 每节点每设备<br><span class="tag">辅助</span></td><td>读取当前值，℃。现场核验 HELP、TYPE 与标签。</td><td>缺该项时不作对应故障推断</td></tr>
+<tr data-area="04 NPU 与互联" data-level="P2" data-status="辅助"><td><small>055 · 04 NPU 与互联　<span class="tag p2">P2</span></small><b>单比特 ECC 累计</b><code>npu_chip_info_hbm_ecc_total_single_bit_error_cnt</code></td><td><b>MindCluster NPU Exporter / Prometheus</b><br>原抓取周期 · 每节点每设备<br><span class="tag">辅助</span></td><td>按相邻样本差除以间隔秒数，复位切窗。现场核验 HELP、TYPE 与标签。</td><td>缺该项时不作对应故障推断</td></tr>
+<tr data-area="04 NPU 与互联" data-level="P0" data-status="辅助"><td><small>056 · 04 NPU 与互联　<span class="tag p0">P0</span></small><b>双比特 ECC 累计</b><code>npu_chip_info_hbm_ecc_total_double_bit_error_cnt</code></td><td><b>MindCluster NPU Exporter / Prometheus</b><br>原抓取周期 · 每节点每设备<br><span class="tag">辅助</span></td><td>按相邻样本差除以间隔秒数，复位切窗。现场核验 HELP、TYPE 与标签。</td><td>缺该项时不作对应故障推断</td></tr>
+<tr data-area="04 NPU 与互联" data-level="P2" data-status="辅助"><td><small>057 · 04 NPU 与互联　<span class="tag p2">P2</span></small><b>单比特 ECC 当前</b><code>npu_chip_info_hbm_ecc_single_bit_error_cnt</code></td><td><b>MindCluster NPU Exporter / Prometheus</b><br>原抓取周期 · 每节点每设备<br><span class="tag">辅助</span></td><td>读取当前值，状态或计数按版本释义。现场核验 HELP、TYPE 与标签。</td><td>缺该项时不作对应故障推断</td></tr>
+<tr data-area="04 NPU 与互联" data-level="P2" data-status="辅助"><td><small>058 · 04 NPU 与互联　<span class="tag p2">P2</span></small><b>双比特 ECC 当前</b><code>npu_chip_info_hbm_ecc_double_bit_error_cnt</code></td><td><b>MindCluster NPU Exporter / Prometheus</b><br>原抓取周期 · 每节点每设备<br><span class="tag">辅助</span></td><td>读取当前值，状态或计数按版本释义。现场核验 HELP、TYPE 与标签。</td><td>缺该项时不作对应故障推断</td></tr>
+<tr data-area="04 NPU 与互联" data-level="P2" data-status="辅助"><td><small>059 · 04 NPU 与互联　<span class="tag p2">P2</span></small><b>单比特隔离页</b><code>npu_chip_info_hbm_ecc_single_bit_isolated_pages_cnt</code></td><td><b>MindCluster NPU Exporter / Prometheus</b><br>原抓取周期 · 每节点每设备<br><span class="tag">辅助</span></td><td>读取当前值，状态或计数按版本释义。现场核验 HELP、TYPE 与标签。</td><td>缺该项时不作对应故障推断</td></tr>
+<tr data-area="04 NPU 与互联" data-level="P2" data-status="辅助"><td><small>060 · 04 NPU 与互联　<span class="tag p2">P2</span></small><b>双比特隔离页</b><code>npu_chip_info_hbm_ecc_double_bit_isolated_pages_cnt</code></td><td><b>MindCluster NPU Exporter / Prometheus</b><br>原抓取周期 · 每节点每设备<br><span class="tag">辅助</span></td><td>读取当前值，状态或计数按版本释义。现场核验 HELP、TYPE 与标签。</td><td>缺该项时不作对应故障推断</td></tr>
+<tr data-area="04 NPU 与互联" data-level="P2" data-status="辅助"><td><small>061 · 04 NPU 与互联　<span class="tag p2">P2</span></small><b>HCCS 总接收</b><code>npu_chip_info_hccs_bandwidth_info_total_rx</code></td><td><b>MindCluster NPU Exporter / Prometheus</b><br>原抓取周期 · 每节点每设备<br><span class="tag">辅助</span></td><td>读取当前值，设备带宽值，核实单位。现场核验 HELP、TYPE 与标签。</td><td>缺该项时不作对应故障推断</td></tr>
+<tr data-area="04 NPU 与互联" data-level="P2" data-status="辅助"><td><small>062 · 04 NPU 与互联　<span class="tag p2">P2</span></small><b>HCCS 总发送</b><code>npu_chip_info_hccs_bandwidth_info_total_tx</code></td><td><b>MindCluster NPU Exporter / Prometheus</b><br>原抓取周期 · 每节点每设备<br><span class="tag">辅助</span></td><td>读取当前值，设备带宽值，核实单位。现场核验 HELP、TYPE 与标签。</td><td>缺该项时不作对应故障推断</td></tr>
+<tr data-area="04 NPU 与互联" data-level="P0" data-status="原生匹配"><td><small>063 · 04 NPU 与互联　<span class="tag p0">P0</span></small><b>HCCS 链路 CRC</b><code>npu_chip_info_hccs_statistic_info_crc_err_cnt_X</code></td><td><b>MindCluster NPU Exporter / Prometheus</b><br>原抓取周期 · 每节点每设备每链路或 Lane<br><span class="tag">原生匹配</span></td><td>按相邻样本差除以间隔秒数，复位切窗。X 换成实际链路号，绑定 hccs_link，核对对端。映射到 hccs_crc_errors_per_second。</td><td>缺该项时不作对应故障推断</td></tr>
+<tr data-area="04 NPU 与互联" data-level="P2" data-status="辅助"><td><small>064 · 04 NPU 与互联　<span class="tag p2">P2</span></small><b>RoCE 收包</b><code>npu_chip_roce_rx_all_pkt_num</code></td><td><b>MindCluster NPU Exporter / Prometheus</b><br>原抓取周期 · 每节点每设备<br><span class="tag">辅助</span></td><td>按相邻样本差除以间隔秒数，复位切窗。区分本卡收发方向，结合对端与总包量复核。现场核验 HELP、TYPE 与标签。</td><td>缺该项时不作对应故障推断</td></tr>
+<tr data-area="04 NPU 与互联" data-level="P2" data-status="辅助"><td><small>065 · 04 NPU 与互联　<span class="tag p2">P2</span></small><b>RoCE 发包</b><code>npu_chip_roce_tx_all_pkt_num</code></td><td><b>MindCluster NPU Exporter / Prometheus</b><br>原抓取周期 · 每节点每设备<br><span class="tag">辅助</span></td><td>按相邻样本差除以间隔秒数，复位切窗。区分本卡收发方向，结合对端与总包量复核。现场核验 HELP、TYPE 与标签。</td><td>缺该项时不作对应故障推断</td></tr>
+<tr data-area="04 NPU 与互联" data-level="P2" data-status="辅助"><td><small>066 · 04 NPU 与互联　<span class="tag p2">P2</span></small><b>RoCE 收包错误</b><code>npu_chip_roce_rx_err_pkt_num</code></td><td><b>MindCluster NPU Exporter / Prometheus</b><br>原抓取周期 · 每节点每设备<br><span class="tag">辅助</span></td><td>按相邻样本差除以间隔秒数，复位切窗。区分本卡收发方向，结合对端与总包量复核。现场核验 HELP、TYPE 与标签。</td><td>缺该项时不作对应故障推断</td></tr>
+<tr data-area="04 NPU 与互联" data-level="P2" data-status="辅助"><td><small>067 · 04 NPU 与互联　<span class="tag p2">P2</span></small><b>RoCE 发包错误</b><code>npu_chip_roce_tx_err_pkt_num</code></td><td><b>MindCluster NPU Exporter / Prometheus</b><br>原抓取周期 · 每节点每设备<br><span class="tag">辅助</span></td><td>按相邻样本差除以间隔秒数，复位切窗。区分本卡收发方向，结合对端与总包量复核。现场核验 HELP、TYPE 与标签。</td><td>缺该项时不作对应故障推断</td></tr>
+<tr data-area="04 NPU 与互联" data-level="P0" data-status="原生匹配"><td><small>068 · 04 NPU 与互联　<span class="tag p0">P0</span></small><b>RoCE 重传</b><code>npu_chip_roce_new_pkt_rty_num</code></td><td><b>MindCluster NPU Exporter / Prometheus</b><br>原抓取周期 · 每节点每设备<br><span class="tag">原生匹配</span></td><td>按相邻样本差除以间隔秒数，复位切窗。区分本卡收发方向，结合对端与总包量复核。映射到 roce_tx_retransmits_per_second。</td><td>缺该项时不作对应故障推断</td></tr>
+<tr data-area="04 NPU 与互联" data-level="P2" data-status="辅助"><td><small>069 · 04 NPU 与互联　<span class="tag p2">P2</span></small><b>接收 CNP</b><code>npu_chip_roce_rx_cnp_pkt_num</code></td><td><b>MindCluster NPU Exporter / Prometheus</b><br>原抓取周期 · 每节点每设备<br><span class="tag">辅助</span></td><td>按相邻样本差除以间隔秒数，复位切窗。区分本卡收发方向，结合对端与总包量复核。现场核验 HELP、TYPE 与标签。</td><td>缺该项时不作对应故障推断</td></tr>
+<tr data-area="04 NPU 与互联" data-level="P2" data-status="辅助"><td><small>070 · 04 NPU 与互联　<span class="tag p2">P2</span></small><b>发送 CNP</b><code>npu_chip_roce_tx_cnp_pkt_num</code></td><td><b>MindCluster NPU Exporter / Prometheus</b><br>原抓取周期 · 每节点每设备<br><span class="tag">辅助</span></td><td>按相邻样本差除以间隔秒数，复位切窗。区分本卡收发方向，结合对端与总包量复核。现场核验 HELP、TYPE 与标签。</td><td>缺该项时不作对应故障推断</td></tr>
+<tr data-area="04 NPU 与互联" data-level="P0" data-status="原生匹配"><td><small>071 · 04 NPU 与互联　<span class="tag p0">P0</span></small><b>接收 PFC</b><code>npu_chip_mac_rx_pfc_pkt_num</code></td><td><b>MindCluster NPU Exporter / Prometheus</b><br>原抓取周期 · 每节点每设备<br><span class="tag">原生匹配</span></td><td>按相邻样本差除以间隔秒数，复位切窗。区分本卡收发方向，结合对端与总包量复核。映射到 roce_rx_pfc_per_second。</td><td>缺该项时不作对应故障推断</td></tr>
+<tr data-area="04 NPU 与互联" data-level="P0" data-status="原生匹配"><td><small>072 · 04 NPU 与互联　<span class="tag p0">P0</span></small><b>接收 ECN</b><code>npu_chip_info_rx_ecn_num</code></td><td><b>MindCluster NPU Exporter / Prometheus</b><br>原抓取周期 · 每节点每设备<br><span class="tag">原生匹配</span></td><td>按相邻样本差除以间隔秒数，复位切窗。区分本卡收发方向，结合对端与总包量复核。映射到 roce_rx_ecn_per_second。</td><td>缺该项时不作对应故障推断</td></tr>
+<tr data-area="04 NPU 与互联" data-level="P2" data-status="辅助"><td><small>073 · 04 NPU 与互联　<span class="tag p2">P2</span></small><b>接收 FCS</b><code>npu_chip_info_rx_fcs_num</code></td><td><b>MindCluster NPU Exporter / Prometheus</b><br>原抓取周期 · 每节点每设备<br><span class="tag">辅助</span></td><td>按相邻样本差除以间隔秒数，复位切窗。区分本卡收发方向，结合对端与总包量复核。现场核验 HELP、TYPE 与标签。</td><td>缺该项时不作对应故障推断</td></tr>
+<tr data-area="04 NPU 与互联" data-level="P2" data-status="辅助"><td><small>074 · 04 NPU 与互联　<span class="tag p2">P2</span></small><b>SIO 接收 CRC</b><code>npu_chip_info_sio_crc_rx_err_cnt</code></td><td><b>MindCluster NPU Exporter / Prometheus</b><br>原抓取周期 · 每节点每设备<br><span class="tag">辅助</span></td><td>按相邻样本差除以间隔秒数，复位切窗。现场核验 HELP、TYPE 与标签。</td><td>缺该项时不作对应故障推断</td></tr>
+<tr data-area="04 NPU 与互联" data-level="P2" data-status="辅助"><td><small>075 · 04 NPU 与互联　<span class="tag p2">P2</span></small><b>SIO 发送 CRC</b><code>npu_chip_info_sio_crc_tx_err_cnt</code></td><td><b>MindCluster NPU Exporter / Prometheus</b><br>原抓取周期 · 每节点每设备<br><span class="tag">辅助</span></td><td>按相邻样本差除以间隔秒数，复位切窗。现场核验 HELP、TYPE 与标签。</td><td>缺该项时不作对应故障推断</td></tr>
+<tr data-area="04 NPU 与互联" data-level="P2" data-status="辅助"><td><small>076 · 04 NPU 与互联　<span class="tag p2">P2</span></small><b>光模块在位</b><code>npu_chip_optical_state</code></td><td><b>MindCluster NPU Exporter / Prometheus</b><br>原抓取周期 · 每节点每设备<br><span class="tag">辅助</span></td><td>读取当前值，状态或计数按版本释义。按实际光模块与 Lane 核对，设备侧功率与交换侧分列。现场核验 HELP、TYPE 与标签。</td><td>缺该项时不作对应故障推断</td></tr>
+<tr data-area="04 NPU 与互联" data-level="P2" data-status="辅助"><td><small>077 · 04 NPU 与互联　<span class="tag p2">P2</span></small><b>NPU 光模块接收功率</b><code>npu_chip_optical_rx_power_X</code></td><td><b>MindCluster NPU Exporter / Prometheus</b><br>原抓取周期 · 每节点每设备每链路或 Lane<br><span class="tag">辅助</span></td><td>读取当前值，mW。按实际光模块与 Lane 核对，设备侧功率与交换侧分列。现场核验 HELP、TYPE 与标签。</td><td>缺该项时不作对应故障推断</td></tr>
+<tr data-area="04 NPU 与互联" data-level="P2" data-status="辅助"><td><small>078 · 04 NPU 与互联　<span class="tag p2">P2</span></small><b>NPU 光模块发送功率</b><code>npu_chip_optical_tx_power_X</code></td><td><b>MindCluster NPU Exporter / Prometheus</b><br>原抓取周期 · 每节点每设备每链路或 Lane<br><span class="tag">辅助</span></td><td>读取当前值，mW。按实际光模块与 Lane 核对，设备侧功率与交换侧分列。现场核验 HELP、TYPE 与标签。</td><td>缺该项时不作对应故障推断</td></tr>
+<tr data-area="04 NPU 与互联" data-level="P2" data-status="辅助"><td><small>079 · 04 NPU 与互联　<span class="tag p2">P2</span></small><b>光模块温度</b><code>npu_chip_optical_temp</code></td><td><b>MindCluster NPU Exporter / Prometheus</b><br>原抓取周期 · 每节点每设备<br><span class="tag">辅助</span></td><td>读取当前值，℃。按实际光模块与 Lane 核对，设备侧功率与交换侧分列。现场核验 HELP、TYPE 与标签。</td><td>缺该项时不作对应故障推断</td></tr>
+<tr data-area="04 NPU 与互联" data-level="P2" data-status="辅助"><td><small>080 · 04 NPU 与互联　<span class="tag p2">P2</span></small><b>光模块电压</b><code>npu_chip_optical_vcc</code></td><td><b>MindCluster NPU Exporter / Prometheus</b><br>原抓取周期 · 每节点每设备<br><span class="tag">辅助</span></td><td>读取当前值，mV。按实际光模块与 Lane 核对，设备侧功率与交换侧分列。现场核验 HELP、TYPE 与标签。</td><td>缺该项时不作对应故障推断</td></tr>
+<tr data-area="04 NPU 与互联" data-level="P0" data-status="原生匹配"><td><small>081 · 04 NPU 与互联　<span class="tag p0">P0</span></small><b>发送 PFC</b><code>npu_chip_mac_tx_pfc_pkt_num</code></td><td><b>MindCluster NPU Exporter / Prometheus</b><br>原抓取周期 · 每节点每设备<br><span class="tag">原生匹配</span></td><td>按相邻样本差除以间隔秒数，复位切窗。区分本卡收发方向，结合对端与总包量复核。映射到 roce_tx_pfc_per_second。</td><td>缺该项时不作对应故障推断</td></tr>
+<tr data-area="04 NPU 与互联" data-level="P2" data-status="辅助"><td><small>082 · 04 NPU 与互联　<span class="tag p2">P2</span></small><b>HCCS 发送与接收量</b><code>npu_chip_info_hccs_statistic_info_tx_cnt_X npu_chip_info_hccs_statistic_info_rx_cnt_X</code></td><td><b>NPU Exporter</b><br>原抓取周期 · 每节点每设备每链路<br><span class="tag">辅助</span></td><td>核对链路号 X 与设备 flit 口径，按有效增量求速率，未核实换算关系不标作字节。</td><td>只看可用端点信息</td></tr>
+<tr data-area="04 NPU 与互联" data-level="P0" data-status="转接"><td><small>083 · 04 NPU 与互联　<span class="tag p0">P0</span></small><b>设备及通信故障日志</b><code>code severity component event_id userRank devicePhyId superPodId deviceIp hostIp useSuperPodMode</code></td><td><b>驱动／BMC 告警、CANN／HCCL 日志</b><br>按发生记录 · 每事件一条<br><span class="tag">转接</span></td><td>日志代理只读已有文件。a3_native_logs 对受支持的 CANN、HCCL 行取事件时间、错误码和 LocalRank 信息。硬件告警另由平台提供。</td><td>设备故障码与通信异常未知</td></tr>
+<tr data-area="05 主机、存储与网络" data-level="P0" data-status="原生匹配"><td><small>084 · 05 主机、存储与网络　<span class="tag p0">P0</span></small><b>CPU 等待压力</b><code>node_pressure_cpu_waiting_seconds_total</code></td><td><b>node_exporter</b><br>原抓取周期 · 每主机<br><span class="tag">原生匹配</span></td><td>Δ等待秒数 / Δ墙钟秒数，核对 PSI 可用。分母不正或复位丢弃。映射到 host_cpu_psi_ratio。</td><td>不能用利用率代替调度等待</td></tr>
+<tr data-area="05 主机、存储与网络" data-level="P0" data-status="原生匹配"><td><small>085 · 05 主机、存储与网络　<span class="tag p0">P0</span></small><b>容器限流</b><code>container_cpu_cfs_throttled_periods_total container_cpu_cfs_periods_total</code></td><td><b>cAdvisor / kubelet</b><br>原抓取周期 · 每容器<br><span class="tag">原生匹配</span></td><td>同容器 Δ限流周期 / Δ总周期。id 对应本次 container_cgroup_id。分母不正或复位丢弃。映射到 host_cpu_throttled_ratio。</td><td>缺失时核对 cgroup 版本</td></tr>
+<tr data-area="05 主机、存储与网络" data-level="P0" data-status="原生匹配"><td><small>086 · 05 主机、存储与网络　<span class="tag p0">P0</span></small><b>平均块读耗时</b><code>node_disk_read_time_seconds_total node_disk_reads_completed_total</code></td><td><b>node_exporter</b><br>原抓取周期 · 每主机每盘<br><span class="tag">原生匹配</span></td><td>同设备 Δ读秒数 / Δ完成读次数。device 对应 storage_device。分母不正或复位丢弃。映射到 storage_io_latency_seconds。</td><td>不能解释远端文件服务</td></tr>
+<tr data-area="05 主机、存储与网络" data-level="P2" data-status="辅助"><td><small>087 · 05 主机、存储与网络　<span class="tag p2">P2</span></small><b>主机资源与亲和</b><code>node_cpu_seconds_total node_memory_MemAvailable_bytes node_load1 cpuset.cpus.effective cpu.max numa_node</code></td><td><b>node_exporter、cgroup 与启动快照</b><br>原抓取周期 · 每主机，配置按变更<br><span class="tag">辅助</span></td><td>按模式取 CPU 增量，核对 CPU 配额、可用内存、亲和及 NUMA。系统版本不同需映射。</td><td>缺 NUMA 或绑核证据</td></tr>
+<tr data-area="05 主机、存储与网络" data-level="P2" data-status="辅助"><td><small>088 · 05 主机、存储与网络　<span class="tag p2">P2</span></small><b>块盘写入与积压</b><code>node_disk_write_time_seconds_total node_disk_writes_completed_total node_disk_io_now node_disk_io_time_weighted_seconds_total</code></td><td><b>node_exporter diskstats</b><br>原抓取周期 · 每主机每盘<br><span class="tag">辅助</span></td><td>同盘取写入秒数与次数之比，另查在途量与加权 I/O 时间增量。与保存窗口对齐。</td><td>无法拆分后台写盘与训练阻塞</td></tr>
+<tr data-area="05 主机、存储与网络" data-level="P2" data-status="转接"><td><small>089 · 05 主机、存储与网络　<span class="tag p2">P2</span></small><b>共享存储与客户端</b><code>storage_retries_total read_latency write_latency queue_depth mount_id shard_id timeout</code></td><td><b>存储网管、并行文件系统客户端日志</b><br>原周期 · 每挂载点／服务，超时按事件<br><span class="tag">转接</span></td><td>按同挂载点、数据分片和操作归类，核对服务端时延分布与客户端重试增量。字段按厂商映射。</td><td>本地盘指标不能证明远端故障</td></tr>
+<tr data-area="05 主机、存储与网络" data-level="P0" data-status="原生匹配"><td><small>090 · 05 主机、存储与网络　<span class="tag p0">P0</span></small><b>交换端口入向丢弃</b><code>rx_discards sre_a3_switch_interface_rx_discards_total</code></td><td><b>网管 Telemetry → a3_switch_telemetry</b><br>原网管周期 · 每交换机每端口<br><span class="tag">原生匹配</span></td><td>按设备型号与固件映射已解码字段，保留 switch_uid、port 和时刻。累计包数转 switch_rx_discards_per_second。</td><td>不能归到某端口</td></tr>
+<tr data-area="05 主机、存储与网络" data-level="P0" data-status="原生匹配"><td><small>091 · 05 主机、存储与网络　<span class="tag p0">P0</span></small><b>交换端口光功率</b><code>rx_power_mw rx_power_dbm sre_a3_switch_optical_rx_power_dbm</code></td><td><b>网管光模块遥测 → a3_switch_telemetry</b><br>原网管周期 · 每交换机每端口每 Lane<br><span class="tag">原生匹配</span></td><td>按 lane 区分，每样本只选一个单位。正 mW 用 10×log10(mW) 转 dBm，负 dBm 有效。</td><td>不能据单端信号判光路故障</td></tr>
+<tr data-area="05 主机、存储与网络" data-level="P2" data-status="转接"><td><small>092 · 05 主机、存储与网络　<span class="tag p2">P2</span></small><b>网络拥塞、队列与链路错误</b><code>network_ecn_marks_total network_pfc_pause_total network_retransmits_total CNP CRC FEC link_down_total queue_depth rx_packets tx_packets</code></td><td><b>hccn_tool 既有统计、交换机 Telemetry／SNMP、VRP 日志</b><br>原网管周期 · 每交换机每端口按方向和优先级<br><span class="tag">转接</span></td><td>按端口、方向和业务优先级核对错包、纠错、队列和速率。前 3 项为项目规范化后缀，须映射。VRP 日志匹配链路切换。</td><td>无流级映射只列疑似共享路径</td></tr>
+<tr data-area="06 在线接口与质量" data-level="P0" data-status="转接"><td><small>093 · 06 在线接口与质量　<span class="tag p0">P0</span></small><b>Step 时序</b><code>sre_training_step_duration_seconds</code></td><td><b>作业摘要桥接器 → Prometheus</b><br>每个已确认完成的更新 · 每作业一序列<br><span class="tag">转接</span></td><td>按原始步事件时间写秒值，单作业轮次一个样本。保留作用域标签。只读抓取最新值会漏步，不能填成原始逐步值。</td><td>无法和 ES 精确联结</td></tr>
+<tr data-area="06 在线接口与质量" data-level="P0" data-status="转接"><td><small>094 · 06 在线接口与质量　<span class="tag p0">P0</span></small><b>Step 事件</b><code>kind=step @timestamp step_id baseline completed duration_ms stage config tokens expected_ranks rank_layout</code></td><td><b>日志代理 → Elasticsearch</b><br>每逻辑步一条 · 成员表需评估体积<br><span class="tag">转接</span></td><td>项目索引 sre-training-evidence-v1，字符串步号，每步唯一。事件时刻与 Step 时序按毫秒一致。</td><td>无逐步证据则只做窗口分析</td></tr>
+<tr data-area="06 在线接口与质量" data-level="P1" data-status="转接"><td><small>095 · 06 在线接口与质量　<span class="tag p1">P1</span></small><b>在线 Rank 进度</b><code>sre_rank_progress_seconds sre_rank_sync_wait_seconds</code></td><td><b>指标桥接器 → Prometheus</b><br>获准采样步 · 每对照成员每指标一序列<br><span class="tag">转接</span></td><td>progress_ms / 1000。标签 rank、role、group_id 加作业作用域。等待仅作显示，语义先核实。</td><td>保留已有日志，不能复原未命中步</td></tr>
+<tr data-area="06 在线接口与质量" data-level="P1" data-status="转接"><td><small>096 · 06 在线接口与质量　<span class="tag p1">P1</span></small><b>阶段事件</b><code>kind=rank_phase rank_phase_detail rank phase duration_ms healthy_ms comparable node node_uid pod_uid physical_npu</code></td><td><b>事件转换器 → Elasticsearch</b><br>同组同次抽样 · 每操作每成员一行<br><span class="tag">转接</span></td><td>按 compute、host、data 分类。主事件保留选择性证据，详情一次查询最多 8 个候选 Rank 的最近 3 个连续慢步，最多 100 条。逐步核对时间和绑定，避免重复阶段。节点复核需同一绑定跨步重复，查询限额见<a href="node-scope.html">P0.1 多节点定界验收</a>。</td><td>只报告晚到，不拆阶段</td></tr>
+<tr data-area="06 在线接口与质量" data-level="P1" data-status="转接"><td><small>097 · 06 在线接口与质量　<span class="tag p1">P1</span></small><b>通信事件</b><code>kind=collective group_id sequence_id members ready_ms clock_error_ms clock_alignment_ref healthy_arrival_skew_ms transfer_ms healthy_transfer_ms same_operation_and_bytes verified_paths path_evidence_ref transport path_links</code></td><td><b>事件转换器 → Elasticsearch</b><br>每命中操作一条组事件，成员线性增长<br><span class="tag">转接</span></td><td>就绪时刻用 Rank 字符串键。真实传输区间与同字节基线分列，路径需独立证据。通信总时长不可填作传输时长。</td><td>缺传输证据时不定位网络根因</td></tr>
+<tr data-area="06 在线接口与质量" data-level="P2" data-status="辅助"><td><small>098 · 06 在线接口与质量　<span class="tag p2">P2</span></small><b>执行图与恢复记录</b><code>execution_graph restart recovery_observation incident_step_id checkpoint_valid spare_capacity compatible_placement operator_approved recovery_step_ms same_workload_verified</code></td><td><b>已存事件图、平台处置记录</b><br>按发生记录 · 每事件一条<br><span class="tag">辅助</span></td><td>图只用已有制品。实际 restart 关联原异常步与恢复步，核对同负载和完成时长。模拟恢复事件不能充当客户证据。</td><td>不声称已恢复或能自动换机</td></tr>
+<tr data-area="06 在线接口与质量" data-level="P0" data-status="派生"><td><small>099 · 06 在线接口与质量　<span class="tag p0">P0</span></small><b>可用性与样本完整性</b><code>up sample_coverage planned_ranks received_ranks missing_ranks duplicates drop_count queue_depth</code></td><td><b>监控采集器与接收端自监控</b><br>原巡检周期与采样结束 · 每源／组<br><span class="tag">派生</span></td><td>有效唯一成员数 / 计划成员数，保留缺失清单。按源统计解析失败、重复、积压、丢弃和重置。</td><td>缺样标未知，不能视为健康</td></tr>
+<tr data-area="06 在线接口与质量" data-level="P0" data-status="转接"><td><small>100 · 06 在线接口与质量　<span class="tag p0">P0</span></small><b>新鲜度与来源</b><code>source_ref collected_at ingested_at timestamp_ms max_age_ms sample_age_ms timezone</code></td><td><b>日志代理、采集时间与事件时间</b><br>每条数据带时间与来源，按源汇总<br><span class="tag">转接</span></td><td>统一 UTC，保留原时区、原单位、快照 ID 和源文件行号。向前匹配，超龄丢弃，重复时刻只计一次。</td><td>时钟未知时禁做先后归因</td></tr>
+<tr data-area="06 在线接口与质量" data-level="P0" data-status="派生"><td><small>101 · 06 在线接口与质量　<span class="tag p0">P0</span></small><b>采集开销</b><code>events_per_sample bytes_per_record bytes_per_second queue_peak drop_count CPU HBM tokens_per_s P50 P99</code></td><td><b>开关对照实验、采集器计数器</b><br>同类测试每轮，运行期按既有巡检窗口<br><span class="tag">派生</span></td><td>按相同负载比较关闭、既有监控和受限抽样。分别统计全体步和命中步的吞吐损失与尾延迟增幅。</td><td>未验证或超预算立即退回 P0</td></tr>
+<tr data-area="07 已有制品" data-level="P2" data-status="条件"><td><small>102 · 07 已有制品　<span class="tag p2">P2</span></small><b>HCCL 状态与最后进度</b><code>MS_ENABLE_THM HCCL_WATCHDOG HCCL_STATUS_SAVE HCCL_STATUS_SAVE_CONFIG</code></td><td><b>MindSpore THM 既有状态文件</b><br>原保存周期 · 每进程状态<br><span class="tag">条件</span></td><td>读取现有通信状态和最后操作，核对保存时间、执行模式和版本。状态保存可能未开。</td><td>不能据此复原毫秒级等待</td></tr>
+<tr data-area="07 已有制品" data-level="P2" data-status="条件"><td><small>103 · 07 已有制品　<span class="tag p2">P2</span></small><b>TaskD 既有轻量标记</b><code>Step DataLoader SaveCheckpoint FP CommunicationOperator</code></td><td><b>MindCluster TaskD Worker</b><br>已有滚动文件 · 按 Rank 选窗<br><span class="tag">条件</span></td><td>读取已挂载目录，按版本核对事件类别和原始边界，检查滚动覆盖。MindSpore 不预设有 FP。</td><td>无既有文件转回训练日志</td></tr>
+<tr data-area="07 已有制品" data-level="离线" data-status="只读"><td><small>104 · 07 已有制品　<span class="tag 离线">离线</span></small><b>Host、设备与通信明细</b><code>Marker API Kernel Communication Correlation ID Stream ID CommName Count DataType AlgType</code></td><td><b>msMonitor、msPTI HcclData 已有导出</b><br>只读已存在的故障窗副本<br><span class="tag">只读</span></td><td>本进程内匹配线程、流和关联号，按实际列名核对 ns 或 μs；分清 Host 与 Device。</td><td>无制品无需补采</td></tr>
+<tr data-area="07 已有制品" data-level="离线" data-status="只读"><td><small>105 · 07 已有制品　<span class="tag 离线">离线</span></small><b>步汇总</b><code>ASCEND_PROFILER_OUTPUT/step_trace_time.csv</code></td><td><b>MindSpore Profiler 已有导出</b><br>已有文件每迭代一行<br><span class="tag">只读</span></td><td>核对表头、单位与迭代分母，按步汇总复核。</td><td>不能标定对端</td></tr>
+<tr data-area="07 已有制品" data-level="离线" data-status="只读"><td><small>106 · 07 已有制品　<span class="tag 离线">离线</span></small><b>msProf COMMUNICATION_OP</b><code>opId groupName deviceId startNs endNs connectionId opName opType algType count dataType retry relay</code></td><td><b>msprof_audit / SQLite</b><br>按已有库每操作或任务，限制离线 I/O<br><span class="tag">只读</span></td><td>在离线副本核对表头与有效时间。用组名和 opId 连任务，再用 globalTaskId、设备与起点严格匹配。可选列依版本而异。</td><td>未匹配保持未知</td></tr>
+<tr data-area="07 已有制品" data-level="离线" data-status="只读"><td><small>107 · 07 已有制品　<span class="tag 离线">离线</span></small><b>msProf COMMUNICATION_TASK_INFO</b><code>opId groupName globalTaskId timestampNs taskType notifyId planeId srcRank dstRank transportType linkType rdmaType size</code></td><td><b>msprof_audit / SQLite</b><br>按已有库每操作或任务，限制离线 I/O<br><span class="tag">只读</span></td><td>在离线副本核对表头与有效时间。用组名和 opId 连任务，再用 globalTaskId、设备与起点严格匹配。可选列依版本而异。</td><td>未匹配保持未知</td></tr>
+<tr data-area="07 已有制品" data-level="离线" data-status="只读"><td><small>108 · 07 已有制品　<span class="tag 离线">离线</span></small><b>msProf TASK</b><code>globalTaskId deviceId startNs endNs</code></td><td><b>msprof_audit / SQLite</b><br>按已有库每操作或任务，限制离线 I/O<br><span class="tag">只读</span></td><td>在离线副本核对表头与有效时间。用组名和 opId 连任务，再用 globalTaskId、设备与起点严格匹配。可选列依版本而异。</td><td>未匹配保持未知</td></tr>
+<tr data-area="07 已有制品" data-level="离线" data-status="只读"><td><small>109 · 07 已有制品　<span class="tag 离线">离线</span></small><b>msProf CANN_API</b><code>connectionId startNs endNs globalTid name</code></td><td><b>msprof_audit / SQLite</b><br>按已有库每操作或任务，限制离线 I/O<br><span class="tag">只读</span></td><td>在离线副本核对表头与有效时间。用组名和 opId 连任务，再用 globalTaskId、设备与起点严格匹配。可选列依版本而异。</td><td>未匹配保持未知</td></tr>
+<tr data-area="07 已有制品" data-level="离线" data-status="只读"><td><small>110 · 07 已有制品　<span class="tag 离线">离线</span></small><b>msProf STRING_IDS</b><code>id value</code></td><td><b>msprof_audit / SQLite</b><br>按已有库每操作或任务，限制离线 I/O<br><span class="tag">只读</span></td><td>在离线副本核对表头与有效时间。用组名和 opId 连任务，再用 globalTaskId、设备与起点严格匹配。可选列依版本而异。</td><td>未匹配保持未知</td></tr>
+
+</tbody></table></div>
+</section>
+<section id="sources"><h2><small>03　按责任团队落地</small>从现场原始数据到可用证据</h2>
+<h3>① 训练团队　先核对一次真实更新</h3>
+<ol><li>保留启动命令、生效 YAML、镜像摘要和一个包含预热、正常更新及保存的原始日志片段。由现场已有日志代理（如 Fluent Bit 或 Filebeat）读取容器 stdout 或日志文件。保留文件、偏移、Pod UID、时区和事件时间，重放按稳定 ID 去重。</li>
+<li>先做<a href="node-review.html#log-audit">单 Rank 日志只读核验</a>。在 Trainer 循环找到输出 <code>per_step_time</code> 的回调，核对累积、sink、日志间隔和单位。对照更新前后计数和溢出标记。向前跨多个更新的平均值只能入窗口摘要，不向每个步号复制。</li>
+<li>从已有 batch 元信息取序列长度、有效与补齐 Token。多副本去重，固定阶段和模型配置。按成功更新计算耗时和吞吐，跳过更新另计。没有真实设备完成点时明确为 Host 时间。</li>
+<li>若有 TaskD Worker，读取已挂载的 <code>/user/cluster-info/profiling/$MINDX_TASK_ID/&lt;rank&gt;/</code> 或实际输出目录，核对 Step、DataLoader、SaveCheckpoint 的支持范围。检查滚动文件是否覆盖。<b>不默认打开 TaskD、FP 或 CommunicationOperator。</b></li></ol>
+<h3>② 框架团队　确认组、角色和动态负载</h3>
+<p>优先导出已有建组日志。若版本支持，初始化后在已知业务组的创建点读取有序全局成员。记录轴、角色、层、世代和实际 HCCL 名称。省略组名只会得到世界组；此接口不能枚举所有隐藏通信组。由采集端合并快照，不为汇总新增集合通信。</p>
+<pre><code>from mindspore.communication import get_process_group_ranks
+members = get_process_group_ranks(group_name)  # 已创建的业务组，先核实镜像支持</code></pre>
+<p>查已有 MindFormers <code>moe_monitor</code> 输出中的微批、层号和 <code>tpe</code>。核对两个成员同一微批的原始计数，确认是本地量、全局量还是副本。按专家归属聚合到实际接收者，分清门控选择量、容量截断、丢弃和填充后的执行量。只有满足对应口径才标 <code>expert_tokens_scope=rank_local</code>、<code>compute_scope=expert</code>。若版本只预留配置，向路由执行器索取已有的分发元数据，缺失留空。</p>
+<p>Muon 从优化器建表处取得矩阵分配与特殊回退；DSA 从执行计划、注意力调度器摘要取得分块与重算。按版本引用映射表，避免每步输出矩阵名或全量专家列表。HCCL 卡住时，查已有 THM 状态与框架超时记录，按版本核对 <code>MS_ENABLE_THM</code> 和保存周期。它们不提供毫秒级消费者等待。</p>
+<h3>③ 调度与资产团队　对齐 Rank、物理卡、主机和端口</h3>
+<p>在已授权的只读环境使用实际的命名空间、工作负载标签、节点和 RankTable 名称。保留最小必要字段，原始快照按现场权限管理。命令是单次核对示例，禁止从每个训练进程循环执行。</p>
+<pre><code>kubectl get pods -n "$NAMESPACE" -l "$JOB_SELECTOR" -o json
+kubectl get node "$NODE_NAME" -o json
+kubectl get configmap -n "$NAMESPACE" "$RANKTABLE_CONFIGMAP" -o json
+npu-smi info -l
+npu-smi info -m
+npu-smi info -t spod-info -i "$NPU_ID" -c "$CHIP_ID"
+npu-smi info -t hccs -i "$NPU_ID" -c "$CHIP_ID"
+hccn_tool -i "$CHIP_PHY_ID" -lldp -g</code></pre>
+<p>先核机型、驱动、各工具帮助和参数 ID。RankTable 来自文件时直接读作业所用版本。裸机用启动器、进程启动时间和资产清单代替 K8s。设备换卡和 Pod 迁移立即切换绑定有效期。LLDP 只说明相邻，必须另取网络侧当时转发、重路由、借轨及流归属。</p>
+<details><summary>快照怎样接入仓库</summary>
+<p><code>modules.topology.src.import_rank_snapshots</code> 接受已整理的 K8s 快照。至少准备任务身份、source、observed_at、workload_uid、expected_ranks、rank_table、nodes、pods、inventory，按需提供 owner 链、communication_groups、fabric_links、container_name 与 cgroups。ConfigMap 的 data.hccl.json 要能验证工作负载归属。用 node_uid、device_id、allocation_token 唯一匹配 Running Pod 的 AscendReal 注解。</p>
+<p>导入器不会替现场推导全部逻辑组或物理超节点。转为离线 config.bindings 时补足 superpod 和有效期。容器级 cgroup 由当前 container_id 关联，不沿用旧卡清单中的容器 ID。</p>
+<p>也可由现有入口一次性读取 Kubernetes。示例 <code>capture.json</code> 只演示两成员作业，现场 expected_ranks 必须来自实际完整清单。inventory_file 为数组，至少包含 node_uid、device_id、physical_npu、allocation_token。间接 owner 需要补齐中间对象。该命令只读集群，写本地 registry。</p>
+<pre><code>{
+  "identity":{"cluster_id":"CLUSTER","namespace":"train","run_id":"RUN","attempt_id":"A1"},
+  "workload_resource":"job", "workload_name":"REPLACE",
+  "pod_selector":"job-name=REPLACE", "rank_configmap":"REPLACE",
+  "inventory_file":"./inventory.json", "expected_ranks":[0,1]
+}</code></pre>
+<pre><code>python3 -m modules.topology.src.import_rank_snapshots ./registry capture.json --capture</code></pre>
+</details>
+<h3>④ 基础设施团队　复用监控，不让训练进程轮询</h3>
+<p>先从现有 Prometheus 取真实标签集。用资产与服务发现映射补齐 <code>cluster_id</code>、<code>node_uid</code>、<code>vdie_id</code>，交换机侧为 <code>cluster_id</code>、<code>switch_uid</code>、<code>port</code>，光功率还需 <code>lane</code>。不假设 instance、卡序号和物理 ID 相同。在线现场前缀用配置值，不能把模拟的 sre_sim_ 当成现场数据。</p>
+<pre><code># 只读查询示例。替换为现场已授权地址、集群和节点，按事件时间向前取原始样本。
+curl -fsSG "$PROM_URL/api/v1/query" \
+  --data-urlencode "time=$EVENT_TIME" \
+  --data-urlencode 'query=npu_chip_info_aicore_current_freq{cluster_id="CLUSTER",node_uid="NODE_UID"}[5m]'</code></pre>
+<p>核对 HELP、TYPE、值域、单位与抓取间隔。先看频率、温度、设备健康、PSI、限流和块读，再查命中的互联和交换侧。<b>直接交给项目转换器时保留原始计数器</b>，不可将 rate 结果再次差分。主机和交换机按资产去重读取，离线 telemetry 在送入前必须限定同一集群和窗口。</p>
+<p>计数器回退、采集失败哨兵值（如部分设备的 −1）、标签多义、重复时间戳与超龄都标未知，保留原始行。负 dBm 是合法物理量，不能统一按负数丢弃。计数器区间跨代时禁用。晚于目标步的监控不能倒填。</p>
+<details><summary>资源采集器最小核对清单与算例</summary>
+<ul><li>已有 NPU Exporter 指标端点用 <code>curl -fsS "$NPU_METRICS_URL"</code> 在获准的监控端单次核对。检查是否暴露原生名、设备编号和卡型。按主机 UID 与物理资产映射到唯一的 vdie_id。HCCS 选绑定的链路号，不把 X 当作字面量或遍历所有假定端口。</li>
+<li>node_exporter 核对 pressure 与 diskstats。cAdvisor 核对 CFS 周期和容器标签。需要新增 exporter、采集器或缩短轮询时先走开销验证，训练容器内不再部署一份。</li>
+<li>10 秒内 CPU 等待累计增加 0.6 秒，PSI 比例为 0.06。限流周期增加 8、总周期增加 100，比例为 0.08。读耗时累计增加 0.4 秒、完成 20 次，平均每次 20 ms。重传计数从 15 到 25，相隔 10 秒，得到每秒 1 次。</li>
+<li>现场可先沿用 15 秒抓取周期的现有样本作为示例，按真实抖动和定位精度设置 max_age_ms。若一个点覆盖多个慢步，不能报告多次独立出现。几十毫秒的先后关系只能靠同次执行证据确认。</li></ul></details>
+<h3>⑤ 网管与日志团队　处理双端证据</h3>
+<p>网管导出解码后的 JSONL，映射文件按型号与固件固定。入向丢弃为计数器，光功率选择 mW 或 dBm 一种。<code>a3_switch_telemetry</code> 输出 OpenMetrics 文本，导入监控系统的动作由现场完成。离线可直接使用同模块 <code>switch_samples(record, mapping)</code> 的毫秒结构。其他交换计数需另做映射。</p>
+<details><summary>可核对的交换机输入与设备日志元数据</summary>
+<pre><code>{
+  &quot;model&quot;: &quot;demo&quot;,
+  &quot;firmware&quot;: &quot;v1&quot;,
+  &quot;fields&quot;: {
+    &quot;rx_discards&quot;: [
+      &quot;rx&quot;,
+      &quot;drops&quot;
+    ],
+    &quot;rx_power_mw&quot;: [
+      &quot;optical&quot;,
+      &quot;rx_mw&quot;
+    ]
+  }
+}</code></pre>
+<p>上面为映射文件，下面是对应样本。示例路径仅演示适配器，按实际网管字段替换。</p>
+<pre><code>{&quot;model&quot;: &quot;demo&quot;, &quot;firmware&quot;: &quot;v1&quot;, &quot;cluster_id&quot;: &quot;demo&quot;, &quot;switch_uid&quot;: &quot;sw-1&quot;, &quot;port&quot;: &quot;p1&quot;, &quot;lane&quot;: &quot;0&quot;, &quot;event_time&quot;: &quot;2023-11-14T22:13:26Z&quot;, &quot;data&quot;: {&quot;rx&quot;: {&quot;drops&quot;: 12}, &quot;optical&quot;: {&quot;rx_mw&quot;: 0.5}}}</code></pre>
+<p>设备日志元数据示例。取 family 为 cann、hccl 或 vrp。VRP 必须传 switch_uid，CANN/HCCL 传 node_uid。现场 source 用 customer_observed。解析器只写本地 Bulk 文件，输出路径须不存在，不能把无匹配行解读为无故障。</p>
+<pre><code>{
+  &quot;family&quot;: &quot;hccl&quot;,
+  &quot;source&quot;: &quot;synthetic&quot;,
+  &quot;source_ref&quot;: &quot;demo-hccl-1&quot;,
+  &quot;cluster_id&quot;: &quot;demo&quot;,
+  &quot;node_uid&quot;: &quot;demo-host17&quot;,
+  &quot;timezone&quot;: &quot;UTC&quot;,
+  &quot;collected_at&quot;: &quot;2023-11-14T22:13:28Z&quot;
+}</code></pre></details>
+</section>
+<section id="events"><h2><small>04　仅当已有记录不足时评估</small>框架团队应把设备事件放在哪里？</h2>
+<figure><div class="scroll"><svg viewBox="0 0 1020 332" role="img" aria-label="生产流 A 步起点 B 输入最后写完。消费流 C 真正需要结果 D 依赖通过。上游结果完成 E 从已有记录取得。">
+<rect x="2" y="3" width="1016" height="323" rx="12" fill="#f3f7f9"/>
+<g fill="#19364d" font-size="17" font-weight="600"><text x="24" y="89">生产流</text><text x="24" y="174">通信流</text><text x="24" y="259">消费流</text></g>
+<g fill="#12756e"><rect x="160" y="61" width="385" height="43" rx="5"/><rect x="160" y="231" width="319" height="43" rx="5"/></g>
+<rect x="545" y="146" width="245" height="43" rx="5" fill="#386b94"/><rect x="479" y="231" width="340" height="43" rx="5" fill="#f9d584"/><rect x="819" y="231" width="163" height="43" rx="5" fill="#183754"/>
+<g font-size="17" text-anchor="middle" fill="white"><text x="352" y="88">本步到目标输入就绪的进度</text><text x="667" y="173">通信与结果准备</text><text x="319" y="258">可重叠的其他工作</text><text x="649" y="258" fill="#69410b">已有等待区间 D − C</text><text x="900" y="258">继续执行</text></g>
+<path d="M160 50V110M545 50V146M790 133V206L819 231M479 218V287M819 219V287" fill="none" stroke="#a74622" stroke-width="2" stroke-dasharray="5 3"/>
+<g font-size="16" font-weight="700" fill="#943e20" text-anchor="middle"><text x="160" y="36">A　设备步起点</text><text x="545" y="36">B　最后一次必需写入完成</text><text x="790" y="124">E　上游结果可用</text><text x="479" y="309">C　需要结果</text><text x="819" y="309">D　依赖通过</text></g>
+</svg></div><figcaption>本图仅示意边界。A、B、C、D 是一个候选四点计划。E 需要已有上游完成记录。多流依赖、前驱标识、时钟映射、工作量与独立计算时间不会由这四个点自动生成。</figcaption></figure>
+<div class="scroll"><table><thead><tr><th>操作</th><th>B 应跟在哪次生产写入后</th><th>C / D 观察哪一个既有消费者</th></tr></thead><tbody>
+<tr><td>参数 AllGather</td><td>本地参数分片及必要搬运或打包完成</td><td>首次使用完整参数的前向或重算</td></tr>
+<tr><td>梯度 ReduceScatter</td><td>实际累积策略下本桶所有必需梯度写完</td><td>分片后处理或下一次归约</td></tr>
+<tr><td>跨副本 AllReduce</td><td>本融合范围全部 RS 结果可读，若实际重排再追到重排结束</td><td>梯度裁剪、反缩放或更新</td></tr>
+<tr><td>TP／CP／PP</td><td>同层、同微批的激活、梯度或 KV 分块写完</td><td>实际下游消费者。点对点另核对源、目的、方向和消息号</td></tr>
+<tr><td>EP 分发与回传</td><td>分别取路由打包结束和专家输出打包结束</td><td>分发后解包与专家计算，回传后结果合并</td></tr>
+<tr><td>Muon 责任矩阵</td><td>梯度切片可读，回传时取更新切片写完</td><td>Owner 的矩阵重建或原持有者读取</td></tr>
+</tbody></table></div>
+<h3>低开销取点协议</h3>
+<ol><li>优先复用实际执行器已记录的边界。仅在同类测试作业核验 MindSpore <code>runtime.Event(enable_timing=True)</code>、目标图模式、编译优化和流归属。Python 函数返回、回调结束和 API 下发完成不能当作设备完成。</li>
+<li>全组按相同更新编号、偏移、组、层、微批和桶独立命中计划，不额外通信。用预分配事件池在真实对应流 <code>record(stream)</code>。只围绕原有等待，不为测量新插等待或 Barrier。多流时需既有汇合点，找不到则停在已知边界。</li>
+<li>异步回收端在受支持的设备上下文中稍后 <code>query()</code>，两端均完成再用 <code>elapsed_time</code> 得到本地毫秒差，回收前不得复用。队列满、池耗尽或超时即丢样计数，禁止训练线程轮询、强制同步、阻塞写盘或逐步张量回读。</li>
+<li>两点 A、B 只给 <code>progress_ms</code>。C、D 增加本地消费受阻信息。只有独立证明唯一依赖、同次上游结果和对时误差后才可回查。<code>compute_ms</code> 要有本地计算区间，<code>upstream_wait_ms</code> 要有前序依赖区间，不可从 B−A 猜出。</li></ol>
+<div class="warn"><b>三个时钟不能混用。</b> Prometheus 与 ES 的步索引时间负责找同一步。设备 Event 的本地差值负责比较进度。跨 Rank 先后要另有设备到主机、主机到共同时间域的校准，记录误差界和参考版本。仅有 NTP 或各自步起点归零不够。最晚者的下界必须晚于其他人所有上界，区间重叠则停止排序。</div>
+<details><summary>框架接入伪代码 · 只用于独立测试作业设计评审</summary>
+<pre><code>启动时预建有界事件池，按流和设备管理
+若未通过开销验收或本次非计划操作 → 不增加任何事件
+若池或描述符队列无容量 → 计入丢样，照常训练
+命中时由相同更新编号和组配置确定观察点
+    设备步起点      A.record(step_stream)
+    最后必需写入后  B.record(producer_stream)
+    原等待指令之前  C.record(consumer_stream)
+    原等待指令之后  D.record(consumer_stream)
+事件完成后在回收端
+    检查四个事件 query() 和设备、时间域、对应操作
+    仅在计时与顺序有效时读取 A.elapsed_time(B)、C.elapsed_time(D)
+    附带样本身份和依赖引用，非阻塞入队，安全回收事件</code></pre>
+<p>四处标记分属实际执行位置，不能把四个调用顺序写在一个 Host 回调里。超时事件即使放弃样本也要等完成后再回收，不能覆盖仍在流中的记录。静态图、算子融合、内部流不可见或运行时不支持时，不启用这条路径。</p></details>
+<p class="note">仓库 <code>modules/step_trace/lab/budget.py</code> 的 EP 四点回放用分发输入、专家开始、专家结束、合并释放四个模拟边界。它与本图的进度及等待计划解决不同问题。一次四点采样不能同时满足二者，不能将不同步的轮采结果拼成一次阻塞链。</p></section>
+<section id="join"><h2><small>05　对齐与落库</small>在线调查与离线多组分析分别交付什么？</h2>
+<div class="scroll"><table><thead><tr><th>约定</th><th>现有在线窗口 observed_window</th><th>多组离线窗口 xing_domains</th></tr></thead><tbody>
+<tr><td>任务身份</td><td>Prometheus 和 ES 都要 cluster_id、namespace、run_id、attempt_id、source。ES 还带字符串 step_id</td><td>config、batch、telemetry 的 version 一致。scope 记录作业、尝试、generation、配置与操作身份。步号为整数</td></tr>
+<tr><td>时间与单位</td><td>Step 秒值与 ES @timestamp 按毫秒严格联结。Rank 时序也要落在相同步时间。ES duration_ms 需一致</td><td>steps.timestamp_ms 为 Unix 毫秒。进度、区间及对齐后的时刻均用 ms。clock_id 和 error_ms 明确时基和误差</td></tr>
+<tr><td>逻辑组</td><td>rank_layout 每个 Rank 仅一个对照组。role、group_id 和 rank 需与进度序列匹配</td><td>每个已知组和操作一个窗口。axis、id、scope、nodes、steps 齐备。runtime_groups 覆盖推导，按轴校验完整分区</td></tr>
+<tr><td>覆盖要求</td><td>相同训练阶段、配置和 Token 至少 5 个健康步，慢步连续 3 次确认。单组筛查每步至少 8 个可比成员且覆盖 ≥90%，重复命中才入选</td><td>健康 ≥5 步，异常 ≥2 步，同类操作 ≥4 组，组内完整。小组可跨组比较。前驱回查需同一步、同微批、完整成员和明确边</td></tr>
+<tr><td>归因范围</td><td>在线调查组件读取已落库证据。可视化的 rank_sync_wait_seconds 不等于真实消费者等待</td><td>领域对照默认至少两个超节点、每域两台主机、每机两卡且跨两个逻辑组。专家同档默认 ≥5 个健康点</td></tr>
+</tbody></table></div>
+<p><b>时间联结是首要接入风险。</b> 现有在线读取器要求每个完成步对应唯一的时序样本。普通定时拉取“最新 Step 值”可能漏步或重复。用采集端保留原始事件时刻的时序写入路径，先验证后端接受原时间戳；无法满足时采用事件窗口离线分析。不要把抓取时间改写成假的步完成时间。</p>
+<p>ES 主记录用 <code>kind=step</code>，同一步的阶段、集合通信记录共享该步索引时刻，真实细分边界另列。保留原始时间、摄取时间和来源引用。核对作用域与 kind 的 <code>.keyword</code> 查询映射。主查询上限 10000 条，候选阶段详情单次最多 100 条，超量先缩窗，不能静默截断。进度样本缺失不补零。</p>
+<details><summary>在线示例 · 一条 Prometheus 样本与配对的 ES 事件</summary>
+<p>以下为格式示意，仅两个进程，不能通过八人筛查。示例采用 Prometheus 文本毫秒时间戳，查询 API 返回秒。现场替换来源与实际身份，后端必须保留样本原时间。</p>
+<pre><code>sre_training_step_duration_seconds{cluster_id="demo",namespace="train",run_id="xing",attempt_id="a1",source="synthetic"} 0.120 1700000006000
+sre_rank_progress_seconds{cluster_id="demo",namespace="train",run_id="xing",attempt_id="a1",source="synthetic",role="shard",group_id="10",rank="138"} 0.100 1700000006000</code></pre>
+<pre><code>{
+  &quot;cluster_id&quot;: &quot;demo&quot;,
+  &quot;namespace&quot;: &quot;train&quot;,
+  &quot;run_id&quot;: &quot;xing&quot;,
+  &quot;attempt_id&quot;: &quot;a1&quot;,
+  &quot;source&quot;: &quot;synthetic&quot;,
+  &quot;kind&quot;: &quot;step&quot;,
+  &quot;step_id&quot;: &quot;6&quot;,
+  &quot;completed&quot;: true,
+  &quot;baseline&quot;: false,
+  &quot;duration_ms&quot;: 120,
+  &quot;stage&quot;: &quot;train&quot;,
+  &quot;config&quot;: &quot;fixture&quot;,
+  &quot;tokens&quot;: 1024,
+  &quot;expected_ranks&quot;: [
+    10,
+    138
+  ],
+  &quot;rank_layout&quot;: [
+    {
+      &quot;role&quot;: &quot;shard&quot;,
+      &quot;group_id&quot;: &quot;10&quot;,
+      &quot;members&quot;: [
+        10,
+        138
+      ]
+    }
+  ],
+  &quot;@timestamp&quot;: &quot;2023-11-14T22:13:26Z&quot;
+}</code></pre>
+<p>作业级序列不添加 step_id、层、微批、桶、专家、流或自由文本标签。候选成员明细进事件存储。在线 rank_layout 的全员序列若超过时序预算，不强行铺开，改用离线抽样并明确覆盖范围。</p></details>
+<details><summary>离线示例 · 同一步的 R10 消费端、R138 生产端和设备原始值</summary>
+<p>以下是由仓库合成用例直接摘取的片段。消费者的 producer_id 指向上游窗口 id。为便于阅读省略了历史步、同组其他成员和其他对照组，完整文件用下一节命令生成。</p>
+<pre><code>{
+  &quot;windows&quot;: [
+    {
+      &quot;id&quot;: &quot;op0&quot;,
+      &quot;axis&quot;: &quot;tp&quot;,
+      &quot;scope&quot;: {
+        &quot;cluster_id&quot;: &quot;demo&quot;,
+        &quot;namespace&quot;: &quot;train&quot;,
+        &quot;run_id&quot;: &quot;xing&quot;,
+        &quot;attempt_id&quot;: &quot;a1&quot;,
+        &quot;group_id&quot;: &quot;2&quot;,
+        &quot;generation&quot;: 1,
+        &quot;role&quot;: &quot;tp&quot;,
+        &quot;operation&quot;: &quot;AllReduce&quot;,
+        &quot;config&quot;: &quot;fixture&quot;,
+        &quot;microbatch&quot;: 2,
+        &quot;layer&quot;: 9,
+        &quot;bucket&quot;: 3,
+        &quot;op_seq&quot;: 2,
+        &quot;dtype&quot;: &quot;bf16&quot;,
+        &quot;message_bytes&quot;: 4096,
+        &quot;anchor&quot;: &quot;device_step_begin&quot;
+      },
+      &quot;nodes&quot;: {
+        &quot;8&quot;: &quot;demo-1&quot;,
+        &quot;9&quot;: &quot;demo-1&quot;,
+        &quot;10&quot;: &quot;demo-1&quot;,
+        &quot;11&quot;: &quot;demo-1&quot;
+      },
+      &quot;steps&quot;: [
+        {
+          &quot;step_id&quot;: 6,
+          &quot;timestamp_ms&quot;: 1700000006000,
+          &quot;updates&quot;: 1,
+          &quot;kind&quot;: &quot;incident&quot;,
+          &quot;rows&quot;: [
+            {
+              &quot;rank&quot;: 10,
+              &quot;valid_tokens&quot;: 1024,
+              &quot;seq_bucket&quot;: &quot;1k&quot;,
+              &quot;expert_tokens&quot;: 128,
+              &quot;muon_owner&quot;: &quot;na&quot;,
+              &quot;dsa_bucket&quot;: &quot;na&quot;,
+              &quot;recompute&quot;: &quot;off&quot;,
+              &quot;progress_ms&quot;: 120,
+              &quot;compute_ms&quot;: 70,
+              &quot;upstream_wait_ms&quot;: 27,
+              &quot;single_dependency&quot;: true,
+              &quot;producer_id&quot;: &quot;op4&quot;,
+              &quot;need_ms&quot;: 78,
+              &quot;release_ms&quot;: 105,
+              &quot;ready_ms&quot;: 120,
+              &quot;clock_id&quot;: &quot;demo&quot;,
+              &quot;error_ms&quot;: 0.1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;op4&quot;,
+      &quot;axis&quot;: &quot;shard&quot;,
+      &quot;scope&quot;: {
+        &quot;cluster_id&quot;: &quot;demo&quot;,
+        &quot;namespace&quot;: &quot;train&quot;,
+        &quot;run_id&quot;: &quot;xing&quot;,
+        &quot;attempt_id&quot;: &quot;a1&quot;,
+        &quot;group_id&quot;: &quot;10&quot;,
+        &quot;generation&quot;: 1,
+        &quot;role&quot;: &quot;shard&quot;,
+        &quot;operation&quot;: &quot;AllGather&quot;,
+        &quot;config&quot;: &quot;fixture&quot;,
+        &quot;microbatch&quot;: 2,
+        &quot;layer&quot;: 9,
+        &quot;bucket&quot;: 3,
+        &quot;op_seq&quot;: 1,
+        &quot;dtype&quot;: &quot;bf16&quot;,
+        &quot;message_bytes&quot;: 4096,
+        &quot;anchor&quot;: &quot;device_step_begin&quot;
+      },
+      &quot;nodes&quot;: {
+        &quot;10&quot;: &quot;demo-1&quot;,
+        &quot;138&quot;: &quot;demo-17&quot;
+      },
+      &quot;steps&quot;: [
+        {
+          &quot;step_id&quot;: 6,
+          &quot;timestamp_ms&quot;: 1700000006000,
+          &quot;updates&quot;: 1,
+          &quot;kind&quot;: &quot;incident&quot;,
+          &quot;rows&quot;: [
+            {
+              &quot;rank&quot;: 10,
+              &quot;valid_tokens&quot;: 1024,
+              &quot;seq_bucket&quot;: &quot;1k&quot;,
+              &quot;expert_tokens&quot;: 128,
+              &quot;muon_owner&quot;: &quot;na&quot;,
+              &quot;dsa_bucket&quot;: &quot;na&quot;,
+              &quot;recompute&quot;: &quot;off&quot;,
+              &quot;progress_ms&quot;: 80,
+              &quot;compute_ms&quot;: 60,
+              &quot;upstream_wait_ms&quot;: 0,
+              &quot;ready_ms&quot;: 80,
+              &quot;end_ms&quot;: 105,
+              &quot;error_ms&quot;: 0.1,
+              &quot;clock_id&quot;: &quot;demo&quot;
+            },
+            {
+              &quot;rank&quot;: 138,
+              &quot;valid_tokens&quot;: 1024,
+              &quot;seq_bucket&quot;: &quot;1k&quot;,
+              &quot;expert_tokens&quot;: 128,
+              &quot;muon_owner&quot;: &quot;na&quot;,
+              &quot;dsa_bucket&quot;: &quot;na&quot;,
+              &quot;recompute&quot;: &quot;off&quot;,
+              &quot;progress_ms&quot;: 100,
+              &quot;compute_ms&quot;: 80,
+              &quot;upstream_wait_ms&quot;: 0,
+              &quot;ready_ms&quot;: 100,
+              &quot;end_ms&quot;: 105,
+              &quot;error_ms&quot;: 0.1,
+              &quot;clock_id&quot;: &quot;demo&quot;
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  &quot;binding&quot;: {
+    &quot;node&quot;: &quot;demo-17&quot;,
+    &quot;node_uid&quot;: &quot;demo-host17&quot;,
+    &quot;physical_npu&quot;: &quot;demo-npu138&quot;,
+    &quot;exporter_vdie_id&quot;: &quot;demo-die2&quot;,
+    &quot;valid_from&quot;: &quot;2023-11-14T22:13:20Z&quot;,
+    &quot;valid_to&quot;: null
+  },
+  &quot;sample&quot;: {
+    &quot;metric&quot;: &quot;npu_chip_info_aicore_current_freq&quot;,
+    &quot;labels&quot;: {
+      &quot;node_uid&quot;: &quot;demo-host17&quot;,
+      &quot;vdie_id&quot;: &quot;demo-die2&quot;
+    },
+    &quot;timestamp_ms&quot;: 1700000006000,
+    &quot;value&quot;: 700
+  }
+}</code></pre>
+<p>实际接入还需填写 config.dimensions、真实成员映射、完整绑定与 superpod。缺失值记录为未知并保留原因。只有明确不适用的分类字段才可填 na，不能用 na 或 0 掩盖缺失；启用专家匹配时需正整数 expert_tokens、expert_layout 和窗口级两个口径标识。</p>
+</details>
+<h3>质量和容量预算</h3>
+<p>按实际窗口估算原始载荷。下方为<b>未实测的试点建议</b>，只统计命中操作的固定长度行，不含索引、队列、跨层扩张和已有监控成本。常态保留聚合，原始片段按授权期限和容量环形保留，异常时冻结已有前后窗口。</p>
+<div id="budget"><div class="controls"><label>组宽<input type="number" value="64" min="1" max="65536" required></label><label>同时抽样组数<input type="number" value="1" min="1" max="65536" required></label><label>每分钟更新数<input type="number" value="60" min="1" max="100000" required></label><label>每隔几步抽 1 步<input type="number" value="20" min="1" max="100000" required></label><label>每人成本（事件数）<input type="number" value="4" min="0" max="4" required></label><label>每行字节<input type="number" value="256" min="1" max="65536" required></label></div></div>
+<aside id="cost" aria-live="polite">每分钟约 192 行，最多 768 个设备事件，原始载荷约 48 KiB。不同组命中会叠加。</aside>
+<p>平均行数＝组宽 × 同时抽样组数 × 每分钟逻辑更新数 ÷ 抽样间隔。缓存预算按峰值每秒行数 × 每行字节 × 保留秒数另算。单组每 20 步取 1 步可能完全错过 3 个连续慢步，无法默认满足跨组定位。轮采增加时间覆盖，不授予跨步回查能力。</p>
+</section>
+<section id="verify"><h2><small>06　交付与验收</small>先做只读盘点，再逐层放行</h2><p><b>交接材料</b>　当前运行尝试、节点与 Pod、替代容量、检查点、放置和审批由可信平台适配器按作业发布。快照不写训练线程，过期时禁止确认。<a href="handoff.html#guide">快照格式、频率和降级说明</a>。</p><p><b>跨重启恢复</b>　原运行复用健康步 valid_tokens 和同时间耗时，操作后读取新运行全量节点 UID、旧最高进度、检查点与新增成功更新。<a href="handoff.html#recovery-guide">恢复快照、计数口径、开销与降级</a>。</p><p><b>告警与时限</b>　当前夜莺入口从注解 <code>sre_step_id</code> 或标签 <code>step_id</code> 读取目标步。建议由转接服务核实成功更新后写入注解，避免把步号加入作业时序标签。同一步同一截止时刻修订数据时，可递增注解 <code>sre_evidence_revision</code>。现场需验证动态取值、晚到复判和时限。<a href="../../../archive/step_trace/versions/rolling.html">P0.2 告警滚动复判</a>。<a href="sla-review.html#budget">推算采样等待时间</a>。</p>
+<ol><li><b>先交原始样本。</b> 同一运行尝试的生效配置、建组与绑定快照，健康与异常日志各一段，故障窗及之前的原生监控样本和标签，时钟误差说明、采样计划、缺失与脱敏记录。无历史就记录能力缺口，不要求补开全量跟踪。</li>
+<li><b>先核身份，再算时间。</b> 随机选两个同组成员，从步骤事件追到原始日志、操作与物理卡。每个成员唯一绑定，映射覆盖整个基线与异常窗。逐步时间严格递增，不混入重启和迁移。设备指标至少 3 个不同健康采样时刻，一个低频点覆盖两步只算一次支持。</li>
+<li><b>验证降级。</b> 删除一个成员、移除前驱、制造时钟区间重叠、过期绑定、令专家负载超出健康档次。应分别停在不完整窗口、消费端、未知先后、逻辑 Rank 或同负载基线不足。等待最长者不得自动列为故障卡。</li>
+<li><b>开销验收。</b> 相同镜像、并行布局、预热和工作量下，交替测试关闭、仅已有采集、限额补点。分别比较全部步与命中步的 P50/P99、有效吞吐、CPU、HBM、峰值队列、每秒事件和字节、丢样率与时钟误差。保留各轮样本数和基线波动。吞吐损失＝1−开启/关闭，耗时增幅＝开启/关闭−1。由现场约定预算，无法判断、未通过或运行时超标立即关闭新增点，保留已有数据。</li></ol>
+<h3>仓库可执行入口</h3>
+<p>从仓库根目录运行。第一组仅生成合成文件及本地分析报告。不会接入真实训练进程，也不能证明客户已有字段。第二组需要按现场提供的文件和只读服务地址执行。</p>
+<pre><code>python3 -m modules.step_trace.lab.xing.xing_physical --example modules/step_trace/fixtures/xing/config.json &gt; sample.json
+python3 -m modules.step_trace.lab.xing.xing_physical --input sample.json &gt; review.json
+python3 -m modules.step_trace.lab.xing.xing_workload_demo modules/step_trace/fixtures/xing/config.json both &gt; workload.json
+python3 -m modules.step_trace.lab.xing.xing_domains workload.json &gt; domains.json
+python3 -m unittest discover -s modules/step_trace/tests</code></pre>
+<pre><code># 本地历史快照、设备日志和交换机样本
+python3 -m modules.topology.src.import_rank_snapshots ./registry ./snapshots.json
+python3 -m modules.observability.src.a3_native_logs metadata.json device.log events.ndjson
+python3 -m modules.observability.src.a3_switch_telemetry mapping.json switch.jsonl &gt; switch.openmetrics
+# 现场在线验证。先复制并填写 deploy/a3-integration.example.json
+python3 -m deploy.check_a3_integration site.json --output site-check.json
+# 仅当现场已经有导出库时，在离线副本上执行
+python3 -m modules.profiling.src.msprof_audit exported.db</code></pre>
+<p>在线检查保留 <code>require_profile=false</code>、<code>profile=null</code>，填写 identity、event_time、Prometheus、ES、topology_root、resource_probes、network 和 tools_url。按验收目标声明必验项。示例地址为占位值，空探针不能证明有设备数据。<code>pass</code> 仅覆盖所选检查，<code>incomplete</code> 表示材料不足，<code>fail</code> 需修复配置、数据或接口。不得将未检查项报告为通过。</p>
+<div class="warn"><b>不要求开 Profiling。</b> msProf、msMonitor、MindSpore Profiler 和 msPTI 仅在已有合规制品时用于补证。不要为生产告警、异常调查或默认验收新启全量算子、通信、Kernel 或任务跟踪。离线大表扫描远离训练盘。</div></section>
+<section id="refs"><h2><small>07　版本与依据</small>哪些是仓库能力，哪些要在现场确认</h2>
+<p>字典依据本仓库的 <code>modules/step_trace/docs/Xing4.1-A3.md</code>、<code>deploy/docs/A3-rank-timing.md</code>、<code>modules/topology/src/import_rank_snapshots.py</code>、<code>modules/step_trace/src/evidence/observed_window.py</code>、<code>resource_evidence.py</code> 及 <code>modules/observability/src/xing_*.py</code>。原生匹配仅表示实现中存在相应解析与换算，辅助项不默认参与归因。</p>
+<p>以下为公开接口参考。各版本彼此独立，客户镜像须逐项核实。断网时可直接查阅全册，外部链接仅用于核源。</p>
+<ul>
+<li>训练与组信息　<a href="https://www.mindspore.cn/mindformers/docs/zh-CN/r2.1.0/feature/monitor.html">MindFormers 2.1 监控说明</a> · <a href="https://www.mindspore.cn/docs/en/stable/api_python/communication/mindspore.communication.get_process_group_ranks.html">MindSpore 查询已知组成员</a></li>
+<li>流事件和停步　<a href="https://www.mindspore.cn/docs/zh-CN/r2.10.0/api_python/runtime/mindspore.runtime.Event.html">MindSpore 2.10 Event</a> · <a href="https://www.mindspore.cn/docs/en/r2.9.0/api_python/env_var_list.html">MindSpore 2.9 THM</a> · <a href="https://www.hiascend.com/document/detail/zh/mindcluster/72rc1/clustersched/dlug/dl_resume_112.html">MindCluster 7.2 RC1 TaskD</a></li>
+<li>设备、主机与容器　<a href="https://www.hiascend.com/doc_center/source/en/mindcluster/730/clustersched/schedulingug/dlug_api_005.html">MindCluster 7.3 设备字段及单位</a> · <a href="https://github.com/prometheus/node_exporter">node_exporter 采集器</a> · <a href="https://github.com/google/cadvisor/blob/master/docs/storage/prometheus.md">cAdvisor Prometheus 指标</a> · <a href="https://prometheus.io/docs/prometheus/latest/querying/api/">Prometheus HTTP API</a></li>
+</ul></section>
+<footer class="links"><a href="#catalog">回到全量字典</a><a href="xing-diagnosis.html">诊断思路全解</a><a href="xing.html">六阶段目录</a><a href="capability.html">客户定界全景图</a></footer></main>
+<script>
+const byId=id=>document.getElementById(id),rows=Array.from(document.querySelectorAll('#items tbody tr'));
+function apply(){
+ const q=byId('q').value.trim().toLowerCase().split(/\s+/),keys=['area','level','status'];
+ let n=0;
+ for(const r of rows){
+  r.hidden=keys.some(k=>byId(k).value&&byId(k).value!==r.dataset[k])||!q.every(t=>r.textContent.toLowerCase().includes(t));
+  if(!r.hidden)n++;
+ }
+ byId('found').textContent='显示 '+n+' / '+rows.length+' 组'+(n?'':'，可缩短关键词或重置筛选');
+ document.querySelector('.clip').scrollTop=0;
+}
+for(const id of ['area','level','status','q'])byId(id).oninput=apply;
+byId('reset').onclick=()=>{for(const id of ['area','level','status','q'])byId(id).value='';apply()};
+byId('print').onclick=()=>window.print();
+let opened=[];
+window.addEventListener('beforeprint',()=>{opened=Array.from(document.querySelectorAll('details:not([open])'));opened.forEach(d=>d.open=true)});
+window.addEventListener('afterprint',()=>opened.forEach(d=>d.open=false));
+function budget(){
+ const inputs=Array.from(document.querySelectorAll('#budget input'));
+ if(inputs.some(i=>!i.validity.valid||!i.value)){byId('cost').textContent='请填写有效的计划参数。';return}
+ const [width,groups,rate,period,events,bytes]=inputs.map(i=>i.valueAsNumber);
+ const n=width*groups*rate/period;
+ byId('cost').textContent='稳态平均每分钟约 '+n.toFixed(1)+' 行、'+(n*events).toFixed(1)+' 个设备事件、'+(n*bytes/1024).toFixed(1)+' KiB 原始载荷。同步命中瞬间共 '+width*groups*events+' 个事件。';
+}
+byId('budget').oninput=budget;budget();apply();
+</script></body></html>

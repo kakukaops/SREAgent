@@ -1,0 +1,46 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>巡检策略与配置发布</title><style>body{font:17px/1.7 system-ui;max-width:1050px;margin:auto;padding:4vw;background:#f6f9fc;color:#18344a}h1,h2{line-height:1.35}h1{font-size:clamp(25px,4vw,42px)}a{color:#005e84;text-decoration-thickness:1px;text-underline-offset:.18em}nav a{margin-right:16px}aside,pre{background:#13374e;color:white;padding:20px;border-radius:12px;overflow:auto}section{margin:1em 0;background:white;border:1px solid #d2e0eb;border-radius:10px;padding:1em;overflow:auto}li{margin-bottom:.42em}small{color:#4f6978}code{overflow-wrap:anywhere}th,td{text-align:left;vertical-align:top;padding:10px;border-bottom:1px solid #d2e0eb}th{background:#e1eef2}table{border-collapse:collapse;width:100%}p,li,td{overflow-wrap:anywhere}</style>
+<style>pre{white-space:pre-wrap;overflow-wrap:anywhere}summary{cursor:pointer}section{scroll-margin:1em}h2{font-size:1.35em}aside a{color:white}details{padding:.8em}</style><nav><a href="../../../docs/system/inspection-rule-sources.html">巡检判据与来源</a><a href="index.html">巡检首页</a><a href="research-status.html#p1">进展</a><a href="workflow.html">运行指南</a><a href="../examples/policy-registry.json">登记样例</a></nav>
+<h1>巡检策略与配置发布</h1><p>本页保留原阶段规则与测试结果。当前 9.4.0-sre.3 的接入范围、启用条件和未决项见<a href="../../../docs/system/ascend-sre-brief.html#appendix">全量判定附录</a>。</p><p><a href="log-scan.html">第三阶段日志巡检与验收</a> · <a href="log-incident.html">无告警日志异常报告</a></p><p><a href="metric-checks.html">第二阶段判据、告警匹配和逐项对账</a> · <a href="metric-incident.html">五类未告警异常模拟报告</a></p><small>2026-12-26　P1 · 夜莺 9.4.0 · 本地验证</small>
+<aside>已复现并修复跨组关联缺失。现场判据、日志翻页和管理员发布均需显式配置。<a href="../../../archive/2026-12-26/inspection-examples/policy-example.html">查看两台主机共享存储的模拟报告</a>。示例数值仅供测试。</aside>
+<section><h2>1　分组后仍能核对同一设备</h2>
+<pre>登记组 A　芯片状态  ┐
+登记组 B　网络状态  ├→ 核对同一节点和 Die → 同批计算 → 附注同刻状态和增量
+登记组 C　ECC 计数  ┘
+磁盘累计读时间 + 完成次数 → 核对同盘和采样时间 → 每次读取平均耗时</pre>
+<p>查询前按完整对象键归并已登记的指标，再对适用集合相同的对象切片。单个对象的关联依赖放在同一批。保留声明顺序作为配额不足时的优先级，不补查未授权的指标。部分交集可能改变切片数，发布前应重新预检。</p>
+<table><tr><th>对照</th><th>观测项</th><th>有信号主机</th><th>关联条数</th></tr>
+<tr><td>原实现，拆成两组</td><td>12</td><td>2</td><td>0</td></tr>
+<tr><td>修复后，合组</td><td>12</td><td>2</td><td>1</td></tr>
+<tr><td>修复后，拆组或反序</td><td>12</td><td>2</td><td>1</td></tr></table>
+<p><a href="../tests/test_group_invariance.py">回归用例</a>覆盖同 Die 健康状态、同盘读延迟、同容器限流比例、缺分母及部分重叠。结论仅适用于相同输入证据。配额、来源和时间不同仍会产生不同覆盖。</p></section>
+<section><h2>2　版本化阈值和共享存储</h2>
+<p>在 plan 下登记 policy，提供 revision。thresholds 以标准指标名为键。配置 op 为 gt、ge、lt 或 le，limit 使用归一化后的单位，consecutive 为连续样本数。必须提供 max_gap_ms。采样不连续、末值过旧、来源未核实、分母为零或计数重置时保留未决。</p>
+<table><tr><th>类别</th><th>当前执行范围</th></tr>
+<tr><td>11 项瞬时指标</td><td>沿用<a href="../src/baseline.py">比较引擎的指标集合</a>，覆盖设备频率、功耗、利用率、带宽和温度等。末尾 1 至 100 个样本须全部满足指定比较。</td></tr>
+<tr><td>3 项区间判据</td><td>CPU 等待时间占比、容器限流周期占比、磁盘每次读取平均秒数。consecutive 固定为 1，表示检查这一个有效区间。</td></tr>
+<tr><td>共享存储</td><td>storage 逐项登记 node_uid、device、backend 和 source_ref。两台及以上不同主机的读延迟越过上界，且后端、起止时间一致，才标记共享存储同窗线索。需确认绑定在整个窗口内稳定。</td></tr></table>
+<p>模拟报告采用每次读取 0.25 秒和 ge 比较，两个候选对应同一后端 pool-a，产生一组共享线索。改成 gt 后刚好等于界限的两个样本均不命中。候选与设备信号分列，不能直接认定存储故障。不同设备规格应分别配置计划。策略只涉及已支持的标准字段，不代表研究目录全部上线。</p>
+<p>summary.policy 给出版本、判定计数和代表性引用。用 get_inspection_evidence 传入 example_ref 及 example_position，不附加节点过滤。完整候选在授权报告中。</p></section>
+<section><h2>3　日志多码和受限翻页</h2>
+<p>新归一化的 CANN、HCCL 日志一行最多保留 8 个不同的码族和原码组合，超出标记截断。保留兼容主码，二次引用不重复计入事件组。已丢失次码的旧记录不能自动恢复。policy.knowledge 按 code_family、code、product_version 精确匹配，check 仅作复核提示。产品版本由采集元数据提供，缺版本不匹配。智能体点查超预算时标明省略数，完整建议保留在报告。</p>
+<p>budget.log_pages 默认 1，可配置 1 至 5。每页最多 100 条。启用翻页需支持时间和唯一 event_id 的精确排序，并保证窗口内数据稳定。使用 search_after，追加页和重试共享 es_requests 首轮后的余量。总数变化、重复记录、游标倒退、额度或时限不足时标明缺口。没有固定索引快照保证，事件仍在写入时不得仅据页数推断绝对完整。</p></section>
+<section id="admin"><h2>4　管理员发布与回滚</h2>
+<p>本机直接打开 /inspection.html。页面自动展示规则库、计划匹配结果和日志规则。用户无需逐条配置内置信号与候选。任何能访问后台的人都能发布配置，默认只绑定回环地址。</p>
+<p>内置候选使用错误或丢弃计数新增、等待或限流占满、挂载点可用空间为零及 HBM 占满等条件。实际规则见<a href="../../../docs/system/ascend-sre-brief.html#app-metrics">逐项附录</a>。它们只能提示复核。站点自定阈值可在根级 site_policy.thresholds 维护一次，同名计划项的 policy.thresholds 优先。改变通用值时更新 site_policy.revision。没有采样间隔上限时不会套用默认阈值。</p>
+<pre>SRE_ADMIN_INSPECTION_ROOT=/inspection
+SRE_INSPECTION_REGISTRY=/input/inspection/registry.json</pre>
+<p>管理容器通过<a href="../../../deploy/admin.compose.yaml">管理部署文件</a>写入独立的 ./input/inspection 目录，工具服务以只读方式挂载 ./input。首次使用先建立目录，通过管理页面发布经过审核的登记，再启用工具服务的登记路径。生产路径必须指向同一文件。未提供默认凭据。授权管理员可通过本机映射端口 18090 的 /inspection.html 进入。</p>
+<ol><li>读取当前版本，再导入本地 JSON 草稿。通过登记编辑器维护用户、库存、查询映射、工作流、预算和凭据组名称。管理员应保护完整登记和发布数据库。</li>
+<li>仅在需要例外时展开高级设置，选择现场通用或当前计划范围并填写新版本。核对生成的 JSON。更新已有策略内容须修改版本号。</li>
+<li>预检请求量、上限、用户和未覆盖范围。预检没有访问客户监控系统。填写说明并发布，旧版本冲突或预检后改动会拒绝提交。</li>
+<li>历史表中选择旧版本载入草稿，复核当时的权限和客户配置，重新预检并填写回滚原因。整份登记会一起回滚。回滚不会自动恢复外部凭据或数据源。</li></ol>
+<p>管理日志保存变更时间、原版、新版和变更说明，页面显示最近 50 次。记录用于版本回溯，不代表个人审批。工具服务对已完成且仅策略变更的历史任务，在当前用户仍获授权时按原策略回查。修改用户、数据源、资产、作业、窗口等字段后，原报告不再自动可读。此前 v4 数据仅在原登记完全一致时允许回查，不复用为新版任务。</p></section>
+<section id="cost"><h2>5　成本与复验</h2>
+<p>8,192 个模拟目标，2 台有信号。采用相同 Skill、o200k_base、初始 2,000 token、每次指令 60 和回答 400 的假设。规则补证，不包含可选模型费用。</p>
+<table><tr><th>固定脚本</th><th>轮数</th><th>累计 token</th><th>峰值 token</th></tr><tr><td>普通工作流</td><td>7</td><td>31,411</td><td>6,006</td></tr><tr><td>启用策略并展开一条阈值证据</td><td>8</td><td>37,566</td><td>6,345</td></tr></table>
+<p>多一次工具调用会重复输入既有对话。只需要概览时可直接查看策略计数与报告。数值为本地测算，真实模型和现场负载尚未验收。</p>
+<pre>python3 -B -m modules.cluster_inspection.lab.service_budget --workflow
+python3 -B -m modules.cluster_inspection.lab.service_budget --policy
+python3 -B -m pytest -q -p no:cacheprovider modules/cluster_inspection/tests/test_group_invariance.py modules/cluster_inspection/tests/test_policy.py modules/cluster_inspection/tests/test_publication.py</pre>
+<p><a href="../src/policy.py">策略实现</a> · <a href="../src/publication.py">发布与历史</a> · <a href="../tests/test_policy.py">规则和翻页测试</a> · <a href="../tests/test_publication.py">授权回归</a>。浏览器回放在本机临时目录执行，未修改生产配置。</p></section></html>

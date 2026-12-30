@@ -1,0 +1,10 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>巡检证据与日志查询 · 演示</title>
+<link rel="stylesheet" href="inspection.css"><script defer src="inspection-results.js"></script>
+<header><div><a href="/">← 管理后台首页</a><h1>巡检证据与日志查询</h1></div><a href="/simulation.html">故障模拟</a></header>
+<main><section><div class="line"><button id="reload">读取最近结果</button><a hidden id="download">下载本窗口报告</a></div>
+<p id="window" role="status"></p><p id="summary"></p><p>仅展示千卡模拟组的已完成巡检。时间为浏览器本地时间。关联节点可能仅有同机旁证。告警覆盖未知时不能推断没有告警。</p>
+<div class="line"><label>对象、规则、原因或关键字<input type="search" id="search" placeholder="sim-node-01、OOM、disk…"></label>
+<label>记录类型<select id="kind"><option value="">全部</option><option value="signal">直接信号</option><option value="candidate">候选</option><option value="unknown">未决</option><option value="recovery">恢复</option></select></label></div></section>
+<section><h2>联合证据与交叉复核</h2><div id="facts"></div></section>
+<section><h2>Elasticsearch 事件与日志频率</h2><p>仅列非零命中和未决记录。次数按原始事件 ID 去重，频率为每请求或每分钟。零命中明细见完整报告。</p><div id="logs"></div></section></main></html>

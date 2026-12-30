@@ -1,0 +1,4 @@
+node_uid,name,ip
+uid-a,worker-01,192.0.2.1
+uid-b,worker-02,192.0.2.2
+uid-c,worker-03,192.0.2.3

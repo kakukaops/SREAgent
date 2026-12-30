@@ -1,0 +1,165 @@
+{
+  "version": "xing-table7-hsdp-example-v1",
+  "paths": [
+    {
+      "step": 6,
+      "path": [
+        {
+          "window": "op0",
+          "rank": 10,
+          "axis": "tp",
+          "group": "2",
+          "source": "candidate",
+          "progress_delta_ms": 20,
+          "wait_delta_ms": 20,
+          "blocking_delta_ms": 20,
+          "tail_delta_ms": 0
+        },
+        {
+          "window": "op4",
+          "rank": 138,
+          "axis": "shard",
+          "group": "10",
+          "source": "candidate",
+          "progress_delta_ms": 20,
+          "wait_delta_ms": 0,
+          "review": [
+            "compute_ms"
+          ]
+        }
+      ],
+      "stop": "phase_candidate"
+    },
+    {
+      "step": 7,
+      "path": [
+        {
+          "window": "op0",
+          "rank": 10,
+          "axis": "tp",
+          "group": "2",
+          "source": "candidate",
+          "progress_delta_ms": 20,
+          "wait_delta_ms": 20,
+          "blocking_delta_ms": 20,
+          "tail_delta_ms": 0
+        },
+        {
+          "window": "op4",
+          "rank": 138,
+          "axis": "shard",
+          "group": "10",
+          "source": "candidate",
+          "progress_delta_ms": 20,
+          "wait_delta_ms": 0,
+          "review": [
+            "compute_ms"
+          ]
+        }
+      ],
+      "stop": "phase_candidate"
+    },
+    {
+      "step": 6,
+      "path": [
+        {
+          "window": "op4",
+          "rank": 138,
+          "axis": "shard",
+          "group": "10",
+          "source": "candidate",
+          "progress_delta_ms": 20,
+          "wait_delta_ms": 0,
+          "review": [
+            "compute_ms"
+          ]
+        }
+      ],
+      "stop": "phase_candidate"
+    },
+    {
+      "step": 7,
+      "path": [
+        {
+          "window": "op4",
+          "rank": 138,
+          "axis": "shard",
+          "group": "10",
+          "source": "candidate",
+          "progress_delta_ms": 20,
+          "wait_delta_ms": 0,
+          "review": [
+            "compute_ms"
+          ]
+        }
+      ],
+      "stop": "phase_candidate"
+    }
+  ],
+  "skipped": [],
+  "groups": [
+    {
+      "axis": "tp",
+      "scope": {
+        "cluster_id": "demo",
+        "namespace": "train",
+        "run_id": "xing",
+        "attempt_id": "a1",
+        "group_id": "2",
+        "generation": 1,
+        "role": "tp",
+        "operation": "AllReduce",
+        "config": "fixture",
+        "microbatch": 2,
+        "layer": 9,
+        "bucket": 3,
+        "op_seq": 2,
+        "dtype": "bf16",
+        "message_bytes": 4096,
+        "anchor": "device_step_begin"
+      },
+      "source": "candidate",
+      "compared_groups": 4,
+      "peaks_ms": {
+        "6": 20,
+        "7": 20
+      },
+      "limits_ms": {
+        "6": 5,
+        "7": 5
+      }
+    },
+    {
+      "axis": "shard",
+      "scope": {
+        "cluster_id": "demo",
+        "namespace": "train",
+        "run_id": "xing",
+        "attempt_id": "a1",
+        "group_id": "10",
+        "generation": 1,
+        "role": "shard",
+        "operation": "AllGather",
+        "config": "fixture",
+        "microbatch": 2,
+        "layer": 9,
+        "bucket": 3,
+        "op_seq": 1,
+        "dtype": "bf16",
+        "message_bytes": 4096,
+        "anchor": "device_step_begin"
+      },
+      "source": "candidate",
+      "compared_groups": 4,
+      "peaks_ms": {
+        "6": 20,
+        "7": 20
+      },
+      "limits_ms": {
+        "6": 5,
+        "7": 5
+      }
+    }
+  ],
+  "common_shift": []
+}

@@ -1,0 +1,50 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Xing4.1 · 阶段 Trace 与可定界场景</title><link rel="stylesheet" href="style.css">
+<nav><a href="xing.html">诊断目录</a>　<a href="requirements.html#scope">R19</a>　<a href="trace-probe.html">设备事件原型</a>　<a href="node-review.html#wait-proof">等待边界</a></nav>
+<h1>一个慢 Step，哪些阶段值得量？</h1><p><a href="trace-granularity.html">算法输入 · Trace 阶段与粒度清单</a></p><aside><a href="trace-contract.html">当前定界路线与证据要求</a>　先核实同一步的阶段、通信与上下游依赖。局部计时仅供补证。Metric 提供负载和资源旁证，算法综合定界。</aside>
+<aside>先在隔离作业验证本地梯度范数段。它位于全局归约之前，已有本地梯度分组，能避开专家路由和 Muon 分工两个变量。它只覆盖选中的范数计算。前向专家批次、Muon 指定执行者批次另有两个候选。三者均待真机核实，当前没有可无条件上线的设备区间。</aside>
+<h2>从宏观比较到两点计时</h2>
+<pre>已有慢步和组进度 → 按并行角色比较组间、组内 → 选出同阶段、同工作量的 Rank
+                                              ↓
+取数 → 前向计算 → 反向与重算 → 梯度处理 → 更新参数 → 步尾
+         │           │           │           │
+         E           │           N           M
+         │       分桶归约         │       部分 Rank 执行
+      专家批次                 本地范数      Muon 批次
+         └────────── 每个实验窗口只选一个候选 ────────┘
+                         ↓
+上游依赖全部释放 → A ─── 一段本地执行 ─── B → 后续等待 → 可选 C
+                         ↓
+跨步复核 B−A → 排除负载差异、等待和缺失 → 事故时节点 UID 去重</pre>
+<p>图示逻辑顺序，参数预取和梯度通信可与计算交叠。公开<a href="https://github.com/mindspore-ai/mindformers/blob/a4bca260424a9d848abf191cd7758f83be80bc00/configs/xing4/pretrain_xing4_285b.yaml#L14-L60">配置</a>是 PP=1、CP=4、EP=1，配置全重算层 0–44，Muon 使用 allgather_deredundency。实际组成员、启用分支和重算次数由运行实例决定。1024、8192 卡共用判定条件。</p>
+<h2>逐阶段采集与定界清单</h2>
+<table><tr><th>阶段及源码位置</th><th>最小采集方案</th><th>可支持的结论</th><th>不能据此认定节点的情形</th></tr>
+<tr><td>取数<br><a href="https://github.com/mindspore-ai/mindformers/blob/a4bca260424a9d848abf191cd7758f83be80bc00/mindformers/trainer/trainer.py#L1587-L1656">Trainer 1617、1621、1628</a></td><td>只在真实读者选中微批的 next 两侧读两次单调时钟。区分普通、去冗余、广播源，标出重试。</td><td>定位哪个 Rank 的主机取数调用变长，保留源端范围。</td><td>接收者等广播、共享存储慢、迭代器跨轮次、预取不足均不能由跨度判作本机异常。</td></tr>
+<tr><td>前向 E<br><a href="https://github.com/mindspore-ai/mindformers/blob/a4bca260424a9d848abf191cd7758f83be80bc00/mindformers/transformers/moe/experts.py#L177-L238">GroupedMLP 205、216–238</a></td><td>选一层一次原始前向。输入、权重和路由就绪后记 A，整批专家结果完成、逆置换前记 B。复用已有各专家负载摘要。</td><td>同角色、同分片、同路由负载的专家批次独立变慢。两点覆盖整个计算段。</td><td>总 token 相同但专家分布不同、重算与原始前向混比、权重未就绪、只有全局批量。未覆盖注意力及其他层。</td></tr>
+<tr><td>反向与重算<br><a href="https://github.com/mindspore-ai/mindformers/blob/a4bca260424a9d848abf191cd7758f83be80bc00/mindformers/trainer/trainer.py#L2092-L2125">Trainer 2108、2124</a></td><td>复用微批、累积位置、反向分支和重算标识。标出反向入口，暂不加整段设备计时。</td><td>可区分常规、按 token 计损失和提前返回的分支，缩小待查窗口。</td><td>自动微分内部重算、参数预取及梯度通信可交叠。没有已核实的独立梯度计算段。N 无法补足此盲区。</td></tr>
+<tr><td>参数聚合<br><a href="https://repo.mindspore.cn/mindspore/hyper-parallel/version/202607/20260703/r1.0.0_20260703000008_14380de6b82098d1455f1ea1229e946337a0351c_newest/coverage/htmlcov/z_193f6319e181a474_param_group_py.html#t508">MindSpore 版 508、516、532</a></td><td>按组版本、桶和实例关联 AllGather 与消费者等待。确需复核时在原有同流等待前后取 B、C。无句柄则留空。</td><td>哪个消费者在哪个桶可能被阻塞。可用等待后的标记作为下一段起点候选。</td><td>接收者最慢不能推出其自身异常。发起至等待之间可有重叠，拷出还涉及缓冲区准备。</td></tr>
+<tr><td>梯度同步<br><a href="https://repo.mindspore.cn/mindspore/hyper-parallel/version/202607/20260703/r1.0.0_20260703000008_14380de6b82098d1455f1ea1229e946337a0351c_newest/coverage/htmlcov/z_193f6319e181a474_param_group_py.html#t593">593、611、621、636、647</a></td><td>核实 ReduceScatter 与复制组 AllReduce 的关联。只选一个实际等待，记录桶、累积末步、是否异步及两端标记。</td><td>限定分片组或复制组等待范围。区分未启用复制归约和数据缺失。</td><td>同步回退、没有活跃复制桶、其他桶未完成时，单桶结束不能代表全部梯度就绪。共享传输异常只报组。</td></tr>
+<tr><td>本地梯度范数 N<br><a href="https://github.com/mindspore-ai/mindformers/blob/a4bca260424a9d848abf191cd7758f83be80bc00/mindformers/trainer/utils.py#L856-L930">utils 883–915</a></td><td>固定一个设备与数据类型分组。在该组梯度可用后测 889 的整组本地计算，结束于该组平方和完成。排除 915 的全局归约。</td><td>在相同梯度布局、张量数量、形状和类型下，支持识别本地范数段重复退化。</td><td>梯度仍在传输、分片不同、主机下发有空洞均须未决。930 已有回读包含全局归约，不能作为 B，禁止新增回读。</td></tr>
+<tr><td>优化器 M<br><a href="https://github.com/mindspore-ai/mindformers/blob/a4bca260424a9d848abf191cd7758f83be80bc00/mindformers/optimizer/muon.py#L1985-L2035">Muon 1989、1991–1997</a></td><td>只选同类指定执行者，在整批完整输入实际就绪后记 A，批量 Newton–Schulz 更新结果完成后记 B。排除后续分发。</td><td>同角色、同形状、同批量、同迭代次数下，支持识别被选批次的计算退化。</td><td>非执行者、不同负责权重、未执行更新不可横比。2021 后仍可能清理通信。不能把整个 optimizer 调用当成本地段。</td></tr>
+<tr><td>步尾<br><a href="https://github.com/mindspore-ai/mindformers/blob/a4bca260424a9d848abf191cd7758f83be80bc00/mindformers/trainer/trainer.py#L1737-L1755">Trainer 1742、1750</a></td><td>复用更新是否跳过、损失是否另行归约和步号，不新增设备事件。</td><td>检查步语义与分支一致性。</td><td>步尾迟到可能继承前序等待。日志耗时不能分离这些来源。</td></tr></table>
+<h2>为什么先验证 N</h2>
+<pre>收集梯度 → 可选嵌入梯度同步 → 按设备和类型分组
+                                   │
+             梯度已就绪？ ── 否或未知 → 仅记录边界缺口
+                  ↓ 是
+                  A → 一组梯度的本地平方和 → B
+                                            ↓
+                     多组合并 → 全局归约 → 框架既有回读 → 裁剪或跳步</pre>
+<p><a href="https://github.com/mindspore-ai/mindformers/blob/a4bca260424a9d848abf191cd7758f83be80bc00/mindformers/trainer/utils.py#L785-L814">本地实现</a>按张量循环，函数名中的 fused 不能证明设备连续执行。只测整组，禁止逐张量埋点。若下发空洞无法排除，保留阶段跨度，不认定设备退化。验证中应单独延长上游释放时间，确认 B−A 不随之增长。</p>
+<h2>最小验收场景</h2>
+<table><tr><th>隔离实验</th><th>应看到的结果</th></tr>
+<tr><td>只延长所选本地段，健康对照与同组对照一致</td><td>对应 Rank 的 B−A 跨步增加。核实绑定后支持该节点。</td></tr>
+<tr><td>只延长上游等待</td><td>A 随后移动，B−A 保持健康。若跨度也增加，拒用该边界。</td></tr>
+<tr><td>本地变慢同时等待更慢同伴</td><td>B−A 增加且后续可能等待，保留自身退化。两台分别核验。</td></tr>
+<tr><td>负载变化、角色错配、采样缺席、同流关系未知</td><td>不作异常归属。相同节点多个 Rank 去重，缺证项另列。</td></tr>
+<tr><td>只在未采样阶段变慢</td><td>明确未覆盖，选中段正常不能证明整机正常。</td></tr></table>
+<h2>复核现场代码与开销</h2>
+<pre>python3 -m modules.step_trace.lab.stage_sites /path/to/mindformers-repository</pre>
+<p>工具只读四个 Python 文件和一份样例配置，不导入训练框架。公开快照 a4bca260 实测 15 个逻辑调用位置各匹配一次。snapshot_match 表示文件与复核版本一致，review_required 表示代码或位置变化，unavailable 表示无法读取或解析。HyperParallel 使用独立 14380de6 源码核查，未纳入该工具。行号无法证明运行时同流或实际依赖已释放。</p>
+<p>默认关闭。先在隔离作业每组选定相同的三个连续更新，每 Rank 每步只量一个区间，最多六次设备事件记录，额外等待核验时最多九次。不同候选分窗口验证，不能将三个实验拼成同一次事故的证据。工作量元数据仅复用已有摘要或静态计划，禁止新增张量回读。比较关闭与开启时的吞吐、Step 高分位、下发时延、缺样、内存及输出量。未通过预算或采样来不及时，保留已证实范围。</p>
+<p>本页交付源码映射与待执行验收条件。尚未把 Python 标识传到原生设备流，未在 A3 实测，也需由后续算法结合 Metric 验证。</p></html>

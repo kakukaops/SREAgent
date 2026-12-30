@@ -1,0 +1,71 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Xing4.1 · 调研进展表</title><link rel="stylesheet" href="style.css">
+<style>th{white-space:nowrap}td:nth-child(2){min-width:6em}section{overflow:auto}h2{margin-top:1.6em}time{font-weight:bold}</style>
+<nav><a href="../../../docs/system/modules.html#context">项目知识索引</a> <a href="index.html">模块首页</a><a href="xing.html">Xing 专题</a><a href="requirements.html#scope">R19</a><a href="#inventory">P1 成果盘点</a><a href="#track">进展表</a><a href="#log">变更记录</a></nav>
+<h1>Xing4.1 慢 Step 定界 · 调研进展表</h1>
+<p>最后更新 <time>2026-12-27</time>　范围为公开源码与本地实验。尚无客户生产实测。</p>
+<p>2026-12-29　<a href="../../../deploy/docs/a3-demo-deploy.html#show">客户 Compose 演示包</a>包含独立慢 Step 合成回放。验证单卡间歇拖尾告警、诊断和恢复复查任务完成。此次仅验证模拟交付链路，不改变下方现场证据状态。</p>
+<div class="lead" id="current"><b>目标作业核对暂停于现场证据缺口 · 2026-12-26</b>
+<p><a style="color:white" href="field-evidence.html">本地制品仅支持演示核对</a>。真实阶段独立性、离散慢步投递和明细修订机制均待验证。保持新增训练采集关闭。</p>
+<p>取得<a style="color:white" href="field-evidence.html#resume">同一目标作业的脱敏制品</a>后优先核实阶段能否排除等待。没有新证据时停止，不重复模拟。</p></div>
+<p>2026-12-27　<a href="../../../archive/code/2026-12-27/index.html">代码归档与本地回归</a>　仅合并旧入口的转发逻辑。定界规则、采集决策、现场证据缺口和暂停条件不变。</p>
+<p>2026-12-26　文档整理　<a href="../../../archive/2026-12-26/index.html#step-trace-research">18 份采集专项过程材料已归档</a>，证据引用保留。采集决策、现场缺口和暂停条件不变。</p>
+<h2>每次继续前的决策检查</h2>
+<ol><li>要区分哪两种节点状态？已有证据为什么无法区分？</li><li>这次结果会改变哪一项采集取舍？什么结果出现时就停止？</li><li>若只剩真机开销或现场版本问题，写明影响和降级，结束此分支。每轮回到总表，按未决问题对定界的影响排序。</li></ol>
+<h2>继续工作前先核对</h2>
+<ul><li><a href="requirements.html#r20">R20 · 适用范围</a>　聚焦仍能推进的慢 Step，含极慢后完成的步。超时保留未决，完全 Hang、进程退出和节点离线由独立路线诊断。</li><li>目标是按事故时节点 UID 识别自身退化的一个或多个节点。区分纯等待与混合等待，证据不足保留未决范围。不做根因、收益或驱逐名单。</li>
+<li>Trace 提供执行进度和跨 Rank 依赖，Metric 补充工作量与资源旁证，拓扑确定成员和角色，算法综合定界。1024 和 8192 卡沿用同一套规则。</li>
+<li>按组间、组内、Rank 阶段和同次操作递进。默认阶段级加选择性依赖记录。单点或多个本地计算窗口不能替代依赖链。无需重启单点替代方案调查。</li>
+<li>新增采集默认关闭。正常和异常期间都不启用全量跟踪，不额外同步、集合通信、阻塞写盘或逐步回读张量。</li></ul>
+<h2 id="inventory">P1 · 哪些成果值得沿用</h2>
+<p>本轮只核对已有成果。<a href="trace-feasibility.html#inventory">原 12 项采集矩阵</a>逐项列出用途、实际语义和开销证据。以下按对节点定界的影响排列。</p>
+<table><tr><th>已有证据</th><th>决策与限制</th><th>重开条件</th></tr>
+<tr><td><a href="requirements.html#r20">R20</a> 与慢步入口</td><td>重复超限可触发调查，连续三步确认持续慢。单次极慢缺少重复证据时停留在 pending。</td><td>核实上游是否投递离散超限步和留存可比历史。</td></tr>
+<tr><td><a href="node-review.html">多节点与等待传播</a></td><td>逐步排除等待，核验资源旁证与有效绑定。<a href="incident-review.html#history">早期支持单列</a>，不混入当前节点。</td><td>缺少独立性证明时不升级。多台不同时段异常可能超出查询预算。</td></tr>
+<tr><td><a href="trace-contract.html">执行依赖</a>及<a href="../../../archive/2026-12-26/step-trace-research/timing-loss.html">缺字段实验</a><br>合成回放</td><td>同一步显式关联可以回查部分上游候选。线上摘要没有贯通消费者边界、精确完成时刻和时钟误差，跨步预取仍有缺口。阶段候选不能直接确认为异常 UID。</td><td>仅当某场景确实需要跨 Rank 回查，且已有摘要不能排除传播时，再评估最小补充字段。</td></tr>
+<tr><td><a href="xing-topology.html">并行拓扑</a>与<a href="scope-audit.html">两种规模对照</a><br>公开配置与模拟</td><td>保留同一套规则。1024 卡候选拓扑、公开 285B 样例和 8192 卡扩展模拟属于不同证据，不能互相代替。成员表、组代次及事故时 UID 绑定未在目标作业核实。</td><td>取得对应作业实际清单再验证物理节点输出。不能用候选布局补齐缺成员。</td></tr>
+<tr><td><a href="../../../archive/2026-12-26/step-trace-research/module-wait.html">等待粒度</a>与<a href="../../../archive/2026-12-26/step-trace-research/unpack-review.html">参数还原</a><br>源码及模拟</td><td>保留模块级优先，停止首末 Event、逐参数计时和融合拷贝上界专项。<a href="../../../archive/2026-12-26/step-trace-research/mspti-link.html">已查 msPTI 通信跟踪</a>仅用于已有离线材料。</td><td>仅在明确的节点判定受阻且增加边界能改变结论时复核。Hang、根因和驱逐不在本项目范围。</td></tr>
+<tr><td><a href="budget.html">预算</a>与<a href="sla-review.html">历史 SLA 评审</a><br>待真机验证</td><td>已有开销估计、CPU 回放与模拟时延均不能证明生产性能。所有新增项保持关闭。</td><td>目标镜像和隔离 A3 作业可用后核验同组覆盖、执行语义、吞吐、尾延迟、内存、输出、缺样和从慢步发生到定界的总时延。</td></tr></table>
+<p>复核依据为已有 test_acceptance.py 的 test_all_scenarios_isolated，以及 test_bucket_replay.py、test_module_wait.py、test_timing_loss.py。只复跑现有用例，未修改判定、采集或部署配置。历史验收页里的处置、收益和比例指标不作为当前准入条件。</p>
+<h2 id="track">调研与验证进展</h2>
+<section><table><tr><th>编号与主题</th><th>当前状态</th><th>已有结论与证据</th><th>剩余问题或退出条件</th></tr>
+<tr><td>T01 需求</td><td>已定</td><td><a href="requirements.html#scope">R19</a>、<a href="requirements.html#r20">R20 亚健康范围</a>、<a href="node-review.html">混合等待反例</a>。最晚到达者也可能继承等待。</td><td>新场景需保持单节点、多节点、纯等待、混合等待与缺证验收。</td></tr>
+<tr><td>T02 宏观分组</td><td>模拟验证</td><td><a href="xing-topology.html">并行拓扑</a>、<a href="xing-macro.html">组间与组内比较</a>。规模影响成员与数据量。</td><td>现场组清单、重启代次、Rank 与物理节点绑定仍待核实。模拟清单不能代替实训清单。</td></tr>
+<tr><td>T03 论文与业界</td><td>已复核</td><td><a href="metric-review.html">字节 NDTimeline</a>与<a href="trace-contract.html">跨 Rank 关联</a>。粗粒度前反向可能掩盖 CP、TP 组内慢源。</td><td>沿用同次操作关联，不能直接套用其他平台采样开销。</td></tr>
+<tr><td>T04 阶段粒度</td><td>设计基线</td><td><a href="trace-granularity.html">阶段表和依赖表</a>。微批进度、实际更新、选中桶或消息与消费者。</td><td><a href="../../../archive/2026-12-26/step-trace-research/module-wait.html">模块与逐参数回放</a>表明阶段在等待之间时需要内部边界。实际可得性由 T06 核对。</td></tr>
+<tr><td>T05 现有采集能力</td><td>源码与模拟</td><td><a href="node-review.html#log-audit">日志</a>、<a href="stage-sites.html">15 个逻辑调用点</a>、<a href="trace-probe.html">事件槽模拟</a>。主机返回与设备完成不同。</td><td>Python 标识到原生流未打通。事件槽未用 A3 SDK 编译，无现场开销结论。</td></tr>
+<tr><td>T06 采集规格</td><td><a href="collection-plan.html#optional">P4 已设计</a>，待实测</td><td><a href="trace-feasibility.html">12 项矩阵</a>已区分日志、入口与缺口。专家负载不能默认可得。</td><td><a href="trace-feasibility.html#bucket">五组合成回放</a>通过。<a href="../../../archive/2026-12-26/step-trace-research/bucket-link.html">实例关联</a>已用合成输入接通。<a href="../../../archive/2026-12-26/step-trace-research/bucket-plan.html">编号与跳过反例</a>已验证。<a href="trace-implementation.html">组内计数</a>仅单写者模拟通过，<a href="../../../archive/2026-12-26/step-trace-research/dispatch-route.html">源码路径</a>显示可复用句柄，HCOM 可绕行。<a href="../../../archive/2026-12-26/step-trace-research/mspti-link.html">msPTI</a> 触发任务与通信跟踪，限离线。<a href="../../../archive/2026-12-26/step-trace-research/event-window.html">同形实例隔离</a>仅模拟通过，<a href="../../../archive/2026-12-26/step-trace-research/natural-boundary.html">原有同步覆盖</a>已核查，<a href="../../../archive/2026-12-26/step-trace-research/natural-boundary.html#bridge">交接位图</a>仅双线程模拟通过，<a href="../../../archive/2026-12-26/step-trace-research/cross-stream.html">跨流依赖链</a>模拟通过，<a href="../../../archive/2026-12-26/step-trace-research/timing-contract.html">直接覆盖读取</a>仅模拟通过，<a href="../../../archive/2026-12-26/step-trace-research/timing-loss.html">按组流</a>未发现逐步同步保证，<a href="../../../archive/2026-12-26/step-trace-research/readiness-bounds.html">本机拖尾上界</a>仅离线验证，<a href="../../../archive/2026-12-26/step-trace-research/parameter-path.html">逐参数分支</a>源码与模拟已核，<a href="../../../archive/2026-12-26/step-trace-research/module-wait.html">四种投影</a>已模拟，<a href="../../../archive/2026-12-26/step-trace-research/unpack-review.html">第 0 维解包</a>走视图，实际顺序、布局和成本未核。</td></tr>
+<tr><td>T07 算法与联合验证</td><td><a href="incident-review.html">P0 / P1 已修复</a>，合成验证</td><td><a href="algorithm-review.html#fix">等待排除</a>、<a href="incident-review.html#pages">九台补查</a>、<a href="incident-review.html#history">早期节点</a>、<a href="incident-review.html#trigger">间歇与周期</a>。</td><td><a href="incident-review.html#field">真实投递、证据版本、历史覆盖及开销</a>未验证。</td></tr>
+<tr><td>T08 生产准入</td><td>本地核对完成，缺现场制品</td><td><a href="field-evidence.html">告警、版本与阶段核对</a>。<a href="sla-review.html">时限</a>、<a href="budget.html">预算</a>。周期抽样有盲区。</td><td>目标镜像和硬件隔离验证同组覆盖、吞吐、高分位、缺样、内存、输出量与端到端时延。</td></tr>
+</table></section>
+<h2 id="log">变更记录</h2>
+<p>2026-12-24　建立统一进展表。按用户确认，Trace、Metric、拓扑与算法共同定界。撤回此前要求纯 Trace 独立定界的假设。保留局部窗口实验，限于阶段补证。</p>
+<p>2026-12-24　T06 源码初查完成。当前通信摘要投影缺少独立依赖回查所需的部分字段，后续优先验证接口。</p>
+<p>2026-12-24　T06 增加离线明细投影。原有同微批限制会漏掉预取，现仅对同一步且每步前驱引用完整的 AllGather 支持跨微批回查。线上摘要未变。</p>
+<p>2026-12-24　T06 核实布局哈希不唯一，句柄仅限本进程。模拟提交、下发、等待乱序仍可生成跨微批引用。没有新增设备采集。</p>
+<p>2026-12-24　T06 核查 912 项权重、预取分支、执行顺序导出与 HCCL 标签。计划编号与实际派发序号分开验证。全员跳过不计数，部分跳过不关联。</p>
+<p>2026-12-24　T06 核实 HCCL 两种计数器及 msPTI 字段，增加本地计数原型和 12 项实现方式。后续每项 Trace 调研都列明工具、改动层、字段、开销及降级。</p>
+<p>2026-12-24　T06 查到 HCOM 可绕过 PyBoost。普通 AllGather 计数候选下移至 MindSpore 适配器，原 PyBoost 位置保留实例标识传递。未启用生产采集。</p>
+<p>2026-12-24　T06 复核 msPTI 1ae10e3e。两次同形 AllGather 在模拟乱序时能按 ID 配对。因通信活动的底层开关超出轻量采集目标，撤回该版本作为生产候选的建议。</p>
+<p>2026-12-24　T06 固定提交的通信模板选择条件已核对。三步延迟与错配反例通过。公开计时流程包含同步，撤回仅凭 Query 完成即可安全读取的假设，关闭 ACL 编译入口。</p>
+<p>2026-12-25　T06 沿普通张量回读追至昇腾单流同步。已模拟验证直接覆盖范围，排除错流、迟到及溢出。未新增同步或回读。</p>
+<p>2026-12-25　用户确认 R20。完全停滞另行诊断，撤销为 Hang 独立轮询的需求假设。继续调查慢步已有同步的复用条件。</p>
+<p>2026-12-25　T06 已验证同步前取快照可排除迟到事件。真实线程归属、跨流等待和计时可用性未验证。</p>
+<p>2026-12-25　T06 普通 AllGather 的已有等待可传递完成证据。区分实际等待、按流去重和内存登记。仅证明完成可省去消费流计时点，量化等待仍需单独证据。</p>
+<p>2026-12-25　T06 对照 CANN 9.2 和独立运行时源码。同步消费流不能直接授权通信流计时，GetTimestamp 同样要求同步。保留已有直接同步作为候选。</p>
+<p>2026-12-25　T06 已分开验证通信耗时与完成时刻。删去完成时刻会使两种拖尾观测相同。另有独立退化证据时，两种规模均仍能识别两台节点。时间上下界仅做合成实验。</p>
+<p>2026-12-25　T06 核查就绪与消费者边界。仅本地时差无法排序各 Rank。必需写入与已有同步可给本成员拖尾上界，直接复用缓冲区路径不适用。</p>
+<p>2026-12-25　T06 修正主路径。GPT 分片显式关闭通信融合，HyperParallel 按参数提交并复用 prefetch_handle。默认直接读取分片，撤回以融合打包前时间作为通用起点的假设。模型配置仅支持推断预取关系。</p>
+<p>2026-12-25　T06 两种规模完成模块外层、两种切分和逐参数等待对照。相同总量可对应不同等待位置。优先验证模块级排除，不能默认固定切分，也不启用全量计时。</p>
+<p>2026-12-25　T06 公开 912 项名称未匹配显式分片规则。优先模块级，保留其他维度重排和延迟回调例外。区分内部重排与末次等待后的尾段。</p>
+<p>2026-12-25　暂停技术调查。此前把 AllGather 局部实验的后续问题直接列作主任务，未及时回到全链路判断。现将当前决策与历史证据分开，恢复时先检查范围和退出条件。</p>
+<p>2026-12-25　P1 完成。已复核原矩阵与回放入口，发现 R20 的非连续场景受慢步触发和重复阶段证据双重限制。下一项为 P2，未启动技术专项。</p>
+<p>2026-12-25　P2 直接回放六种慢步序列，核对 35 个既有场景及等待反例。单次极慢和间隔慢步未进入诊断。确认比较组最少 8 人约束，不能把四人通信组直接作为该筛查路径的比较组。目标分组仍待核。</p>
+<p>2026-12-25　P3 复核现有在线读取路径和公开快照。Step 两端需同时间戳、按需明细在确认后读取，稀疏抽样无法保证短异常证据。<a href="trace-feasibility.html#cross">跨阶段缺口</a>和<a href="trace-feasibility.html#cost">验收条件</a>已归档。</p>
+<p>2026-12-25　P4 依据 <a href="trace-feasibility.html#p3">P3 来源核查</a>确定<a href="collection-plan.html#base">基础留存、条件补证与暂缓项</a>。事后读取依赖事前留存，每 20 步抽一次无法保证覆盖三连慢步。<a href="collection-plan.html#cost">容量估算</a>仅是设计示例。现场 Rank 进度来源、同次依赖与<a href="collection-plan.html#accept">训练开销</a>待验证，缺证保留未决。未改算法，未启用采集。</p>
+<p>2026-12-25　P5 源码与合成回放。无通信摘要时删除等待排除字段可使复核数从一台变两台。九台异常三轮重复查八台，早期退化后恢复的节点也可能遗漏。详见<a href="algorithm-review.html#changes">修改与验收顺序</a>。现场数据与开销仍未知。</p>
+<p>2026-12-26　T07 根据 <a href="algorithm-review.html#wait">P5 删除字段反例</a>，取消未标记成员的豁免。node_scope.py 逐支持步检查布尔 true。<a href="algorithm-review.html#replay">两种规模对照</a>中第二台缺证与 false 结果一致，均仅第一台进入复核。<a href="scope-audit.html">单机和多机</a>、<a href="../../../archive/2026-12-26/step-trace-research/module-wait.html">纯等待</a>、<a href="node-review.html">混合等待</a>合成回放通过。合成数据显式声明独立阶段，旧数据无证明时降级，无法校验现场错误声明。九台只查八台及提前恢复遗漏仍可复现。</p>
+<p>2026-12-26　T07 完成其余 P0 和 P1。<a href="scope-audit.html">35 组场景</a>与<a href="incident-review.html">专项回放</a>覆盖两种规模。九台由重复取八台改为两轮 8+1。目标步与事故期间 UID 分开，历史旁证缺失不借用当前值。复用两次支持条件启动离散慢步调查，正常步不参与判定。未改外部告警配置或新增训练采集。此前三连才启动与固定页结论仅描述旧版本。</p>
+<p>2026-12-26　T08 只读检查发现 19 条模拟非恢复记录均固定第 8 步且无修订号，6,478 条合成阶段记录缺等待排除字段。<a href="field-evidence.html">现有对接检查的通过条件</a>不能证明真实节点定界。按约定停止，待同作业样本重开。</p>
+<p>2026-12-26　按项目目录调整决定，将灰障运行代码迁入 src，实验和回放迁入 lab，测试归入 tests。<a href="index.html">模块导航</a>与<a href="../../../docs/system/migration.html">迁移对照</a>已更新。生产验证仍暂停，未改变判定规则与采集开关。</p>
+<p>维护时每轮同步更新受影响的行、当前任务、证据链接和日期。新增结论记录依据，保留被修正的假设与修正原因。遇到历史计划冲突先核对 R19、R20 和最新用户要求。</p></html>

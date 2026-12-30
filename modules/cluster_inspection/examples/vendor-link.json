@@ -1,0 +1,14 @@
+{
+  "profile": "A3-FaultDiag-v26.2.0",
+  "rule": "FD-LINK-01",
+  "source_ref": "synthetic-hccn-history",
+  "object_id": "node-a-die-0",
+  "port": "p1",
+  "verified": true,
+  "complete": true,
+  "down_events": [
+    {"id":"a","status":"DOWN","time_ms":1767225600000},
+    {"id":"b","status":"DOWN","time_ms":1767225900000},
+    {"id":"c","status":"DOWN","time_ms":1767226200000}
+  ]
+}

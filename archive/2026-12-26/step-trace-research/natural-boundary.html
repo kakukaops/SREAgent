@@ -1,0 +1,36 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Xing4.1 · 训练已有同步能覆盖哪些事件</title><link rel="stylesheet" href="../../../modules/step_trace/docs/style.css"><main>
+<a href="../../../modules/step_trace/docs/research-status.html">调研进展表</a> · <a href="event-window.html">事件窗口</a>
+<h1>梯度裁剪回读能覆盖哪些事件</h1><p><a href="timing-contract.html">计时条件更新</a>　仅直接同步记录流进入计时候选，跨流证明只用于进度。</p>
+<p class="lead">2026-12-25 · T06　普通 PyNative 路径已有一次可利用的当前流同步。只把同步前已提交到同一流的事件纳入直接覆盖范围。通信流和消费流分开判断。设备计时及生产采集仍关闭。</p>
+<h2>从训练代码追到原始返回码</h2>
+<ol>
+<li>MindFormers a4bca260 的 <a href="https://github.com/mindspore-ai/mindformers/blob/a4bca260424a9d848abf191cd7758f83be80bc00/mindformers/trainer/trainer.py#L1742-L1787">普通与流水线训练分支</a>进入 <a href="https://github.com/mindspore-ai/mindformers/blob/a4bca260424a9d848abf191cd7758f83be80bc00/mindformers/trainer/trainer.py#L2228-L2240">_optimizer_update</a>。<a href="https://github.com/mindspore-ai/mindformers/blob/a4bca260424a9d848abf191cd7758f83be80bc00/mindformers/trainer/utils.py#L914-L932">梯度范数计算</a>在裁剪及参数更新前把有限性和裁剪系数合并回读。正常执行到这里的步已有这次回读，不需要新增张量或读取标量内容。更新阶段新提交的事件不受这次同步覆盖。</li>
+<li>MindSpore dde43509 的 <a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/ccsrc/pybind_api/pynative/tensor/tensor_py.cc#L450-L474">SyncAsNumpy</a> 可等待主机流水线。未预拷贝时调用 <a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/core/ir/tensor.cc#L534-L572">Tensor::cpu</a>，普通设备张量采用 CurrentStream::id()。CPU 张量、已拷贝及其他实现须另查。</li>
+<li><a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/core/device_address/device_address.cc#L67-L95">SyncCopy 分派</a>经<a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/ccsrc/plugin/ascend/res_manager/ascend_res_manager.cc#L2023-L2036">昇腾注册函数</a>传递流号。<a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/ccsrc/plugin/ascend/res_manager/ascend_res_manager.cc#L610-L691">设备到主机复制</a>后调用 SyncStreamForCopy。<a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/ccsrc/plugin/ascend/res_manager/stream_manager/ascend_stream_manager.cc#L327-L371">SyncStream</a> 对指定流执行 aclrtSynchronizeStreamWithTimeout。溢出分支仍可能返回 true，必须检查底层 ACL_SUCCESS。</li>
+</ol>
+<h2>同一实例，两个不同结论</h2>
+<pre>时间向右 →
+通信流      A ── AllGather ── B ── 记录原有依赖 E ── 后续预取
+                                      │
+消费流                    C ── 等待 E ─┘── D ── 梯度裁剪回读 ── 同步成功
+                                              ↑ 假设回读就在消费流
+直接覆盖                              C、D ✓                   后续更新 ✗
+经依赖推导  A、B 须先证明 E 对应本次通信，并且等待实际入流</pre>
+<p>若 B 先于同流 E，且对应 E 的等待先于同流 D，则 D 完成蕴含 B 完成。这个推论只解决先后顺序。跨流间接完成能否用作计时 API 的前提仍待核实。其他预取、跳过等待、流切换、句柄复用均不得套用。等待时间只能说明消费者受到影响。</p>
+<table><tr><th>候选边界</th><th>使用条件与缺口</th></tr>
+<tr><td>梯度裁剪回读</td><td>优先核实每个 Rank 的实际上下文、流及提交顺序。只覆盖此前的同流区间。早到的慢阶段可能要等到本步裁剪才有结果，卡在此前时无法按此路径取数。</td></tr>
+<tr><td>Step 结束和日志</td><td><a href="https://github.com/mindspore-ai/mindformers/blob/a4bca260424a9d848abf191cd7758f83be80bc00/mindformers/callback/loss_callback.py#L130-L209">回调</a>先读主机时间，另有日志间隔和部分流水段无 loss 的分支。日志时间不能证明设备完成。</td></tr>
+<tr><td>通信后全流同步</td><td><a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/ops/kernel/ascend/hccl/pyboost/comm_common.cc#L81-L121">普通下发</a>中的同步受 launch_blocking 控制。不得为采集打开此开关。</td></tr></table>
+<h2>原型验证和下一步</h2>
+<p>probe/natural_boundary.h 仅供模拟。复用每位置三个槽，原有同步前后各检查至多三个，不增加设备调用或输出。probe/test_slot.c 验证同流三对覆盖、异流拒绝、上下文改变、溢出、快照重复使用、同步开始后才提交终点。本实验只生成覆盖位图，未接入读取。仅适用于单写者、同一上下文和流生命周期。</p>
+<h2 id="bridge">跨线程交接 · 2026-12-25</h2>
+<p>按 <a href="../../../modules/step_trace/docs/requirements.html#r20">R20</a>，只要求训练继续推进时利用已有边界。<a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/ccsrc/pynative/utils/runtime/op_executor.cc#L62-L78">OpExecutor::DispatchLaunchTask</a> 在异步分支将工作放入 launch_stage，其他分支可就地执行。<a href="https://github.com/mindspore-ai/mindspore/blob/dde435098a65f884b06ad694d71e82c41cae36cb/mindspore/ccsrc/pynative/utils/pyboost/comm_handle.cc#L142-L171">WaitTaskFunc</a> 可以在提交等待任务后设置 SetWaitCalled，不能据此断言设备等待结束。</p>
+<pre>下发线程   成功提交 A、B → 发布槽号       提交下一对 → 下次自然下发时检查覆盖位
+                            ↓                              ↑
+回读线程               取已提交位图 → 原有同流同步成功 → 发布先前快照
+                                      同步期间新增的位留到下次</pre>
+<p>拟在框架 C++ 实现。CPU 实验 probe/completion_bridge.h 用两个无锁原子整数传递位图。按训练尝试、Rank、上下文、流代次、位置和一次性窗口隔离。窗口独占，单一下发者和单一回读者，回读者不访问事件槽。跨线程以 release 发布、acquire 获取。每位置最多三次提交发布，每次匹配的原有同步读取一次快照，成功时至多发布一次。没有新增设备调用、后台线程、等待循环或输出。测试线程的创建和等待仅属于测试程序。</p>
+<p>probe/test_slot.c 用双线程验证同步前已提交、同步期间迟到、上下文或代次错误、重复发布和底层失败等情况。覆盖位仅证明直接同流完成。模拟未接入真实计时，不得直接调用旧模拟 mock_delayed_read 扫描未覆盖槽。多提交者、多回读者、窗口重用或上下文变化时停用，已发布事件保留到双方自然退出。</p>
+<h2>下一步与验收</h2>
+<p><a href="cross-stream.html">已核查普通 AllGather</a>。其他分支仍须核查独立通信流 B 到原有依赖 E 再到消费者 D 的关联及生命周期，区分设备完成和计时接口许可。没有下一次自然下发机会时报告缺测。目标镜像需核验实际线程、流和代次，在隔离 A3 环境按组选中同一实例，比较关闭与启用时的下发延迟、Step 分位数、结果到达时间、缺测和资源占用。不得为等待结果延长定界时限。未证明低开销前保持关闭。</p></main></html>

@@ -1,0 +1,52 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>夜莺 9.4.0 · 授权巡检工具</title><style>body{font:17px/1.7 system-ui;max-width:1050px;margin:auto;padding:4vw;background:#f6f9fc;color:#18344a}h1,h2{line-height:1.35}h1{font-size:clamp(25px,4vw,42px)}a{color:#005e84;text-decoration-thickness:1px;text-underline-offset:.18em}nav a{margin-right:16px}aside,pre{background:#13374e;color:white;padding:20px;border-radius:12px;overflow:auto}section{margin:1em 0;background:white;border:1px solid #d2e0eb;border-radius:10px;padding:1em;overflow:auto}li{margin-bottom:.42em}small{color:#4f6978}code{overflow-wrap:anywhere}th,td{text-align:left;vertical-align:top;padding:10px;border-bottom:1px solid #d2e0eb}th{background:#e1eef2}table{border-collapse:collapse;width:100%}p,li,td{overflow-wrap:anywhere}</style>
+<nav><a href="index.html">模块首页</a><a href="../../../docs/system/modules.html">双模块导航</a></nav><h1>夜莺 9.4.0 · 授权巡检工具</h1><p><a href="domain-refactor.html">领域配置与结果查询</a> · <a href="domain-matrix.html">指标及日志依赖矩阵</a>。未接入保留分母，缺测不判健康；独立证据继续展示，跨域关联须满足全部输入和时间条件。</p><section id="site-cost"><h2>2026-12-26　启用现场映射后的上下文复测</h2><p><a href="site-adaptation.html#runtime">现场映射配置与限制</a>。工具只返回版本、缺映射数量和日志映射状态，完整配置留在程序侧。下表为累计 / 单轮峰值 token。</p>
+<table><tr><th>模拟目标 / 异常节点</th><th>未启用映射</th><th>启用映射</th></tr>
+<tr><td>1,024 / 2</td><td>22,724 / 4,954</td><td>22,890 / 5,006</td></tr>
+<tr><td>8,192 / 0</td><td>18,033 / 4,630</td><td>18,092 / 4,650</td></tr>
+<tr><td>8,192 / 2</td><td>22,702 / 4,945</td><td>22,868 / 4,997</td></tr>
+<tr><td>8,192 / 1,024</td><td>23,960 / 5,570</td><td>24,068 / 5,598</td></tr></table>
+<p>使用 <a href="../lab/service_budget.py">service_budget</a> 默认参数与 --site 对照，保持指标名和数据相同，仅比较启用映射后的元数据成本。o200k_base，初始 2,000，Skill 1,488，每次指令 60，回答 400。任务 ID 的分词存在波动。最多展开一条证据，未计入真实模型自主补查。</p></section><p><a href="report-example.html">SRE 报告样例</a> · <a href="report.html">生成与授权下载</a> · <a href="scenario-matrix.html">35 个故障场景矩阵</a></p><p><a href="log-engine.html">日志标准化与同源归并</a> · <a href="fault-knowledge.html">A3 故障码与 FaultDiag 知识库</a></p><p><a href="baseline.html">历史与同类设备比较引擎</a> · <a href="log-correlation-research.html">错误码与日志关联调研</a></p><p><a href="events.html">节点事件与共享域</a> · <a href="baseline-research.html">26 项阈值与同类基线研究</a></p><p><a href="rule-research.html">115 项异常判据与 10 个跨指标关联场景（研究）</a></p>
+<aside>夜莺原生 Agent 通过 Go 工具桥调用 Python 服务。巡检服务注册 9 个工具，另有独立的 Kubernetes 和专项诊断工具。用户手动发起后，按任务 ID 查看进度、摘要和证据。</aside>
+<p><a href="design.html#nightingale-tools">工具注册与调用图</a> · <a href="#use">工具清单</a> · <a href="#ops">部署</a> · <a href="#limits">边界</a> · <a href="#tokens">上下文测算</a> · <a href="research-status.html">进展表</a></p>
+<pre>已授权的夜莺用户
+  ↓ Go 工具源传递登录用户，模型只提供业务参数
+工具服务 → 校验服务凭据、命名空间、计划与用户名
+  ↓ 每个实例 2 个巡检执行线程，排队和运行任务合计最多 8 个
+巡检引擎 → 固定窗口、数据源请求预算、分批查询
+  ↓ SQLite 存任务与归一化记录，日志只留引用
+状态与进度 → get_inspection_brief → 按需查对象与原始证据</pre>
+<h2 id="use">9 个巡检工具及参数</h2>
+<section><table><tr><th>工具</th><th>参数</th><th>如何判断</th></tr>
+<tr><td>list_inspection_plans</td><td>无</td><td>读取可见计划、集群、作业、有效期和服务器时间，不创建任务。</td></tr>
+<tr><td>start_cluster_inspection</td><td>plan_id，另按模式传时间</td><td>固定回放只传计划 ID。动态计划同时传 start_ms 和 end_ms，单位为 Unix 毫秒。模拟卡只传 a3-inspection 和 last_minutes（10 或 15）。同轮模拟卡重试由工具桥去重。</td></tr>
+<tr><td>investigate_training_job</td><td>job_name、end_ms，可选 start_ms、symptom、plan_id</td><td>按作业和时间匹配尝试。若有多个候选，先返回候选，再指定 plan_id 消歧。</td></tr>
+<tr><td>list_cluster_inspections</td><td>可选 plan_id、offset</td><td>分页查看当前用户的历史任务。区别于可执行计划查询，不重跑任务。</td></tr>
+<tr><td>get_inspection_status</td><td>task_id</td><td>查看 processed_batches、planned_batches、incomplete_batches 和 first_gap_ref。已处理不等于已成功。未完成时不反复轮询。</td></tr>
+<tr><td>get_inspection_brief</td><td>task_id，可选 position</td><td>已完成任务首选。首屏核对范围、三类来源覆盖、共享资源、去重对象和候选。按 next_position 查下一页，position=0 查第一组详细判据。参见<a href="agent-evidence.html">证据验收表</a>。</td></tr>
+<tr><td>get_inspection_summary</td><td>task_id</td><td>仅 completed 有总摘要，report_path 为本人下载报告的夜莺 API 相对路径。先看 coverage、查询状态和漏查范围，再看去重节点。区分健康状态与错误计数增长，见<a href="rule-engine.html">规则说明</a>。</td></tr>
+<tr><td>get_inspection_diagnosis</td><td>task_id</td><td>查看 node_findings，核对每个节点的 metrics、logs 和 verified_job_host。证据位置分别对应 metric-checks、log-checks。member_nodes 仅统计分配设备有信号的节点，不能作为作业成员总数。</td></tr>
+<tr><td>get_inspection_evidence</td><td>task_id、ref，按需传 node_uid 与 position</td><td>按来源查日志覆盖用 ref=log-sources，positions 对应 ref=log-checks。领域详情使用 ref=inspection-domains 和 position，首项为 0，顺序同 domain_states。逐节点摘要使用 ref=node-findings 和 position=next_position，不传 node_uid。用 examples 的 ref 与 node_uid 查单条异常信号。event_ref 可查节点事件，domain_example.ref 可查域事件，baseline.refs 中的引用可查比较明细，按 next_position 取下一条支持记录。省略 node_uid 时按指标与设备展开资源记录。日志按 log_lookup.ref 和事件组引用回查，返回经过筛选的身份、时间和代码等字段，不回传正文。空结果给出查询状态。position 从 0 起，用 next_position 查看下一条。</td></tr></table></section>
+<pre>提交  {"plan_id":"demo-fleet-001"}
+状态  {"task_id":"&lt;提交返回的任务 ID&gt;"}
+摘要  {"task_id":"&lt;同一任务 ID&gt;"}
+证据  {"task_id":"&lt;同一任务 ID&gt;","ref":"&lt;摘要内批次引用&gt;","node_uid":"&lt;示例节点 UID&gt;"}</pre>
+<p>检查状态 queued、running、completed、failed 或 interrupted。数据源局部失败可产生 completed 且 partial 的报告。意外中止的任务不生成完整摘要。服务重启时，仍满足原登记和权限条件的在途任务沿用原 ID 重新排队，否则标记为 interrupted。先查原任务状态，避免重复提交。完成的结果绑定固定窗口，重查更正后的历史数据需新计划 ID 或更新注册内容。</p>
+<h2 id="ops">授权与部署</h2>
+<ol><li>用 v9.4.0 的源码和本仓库 install_overlay.py 重建夜莺与工具镜像。两侧启用 cluster_inspection。未启用模块或未设置 SRE_INSPECTION_REGISTRY 时，夜莺不会公布上述 9 个巡检工具。</li>
+<li>在受控部署目录放置只读 <a href="../examples/registry.json">registry.json 样例</a> 的副本。核对 namespace，逐计划填写 users、plan、budget 和 verified_prom。样例为合成身份和固定历史时间。严禁直接当作客户计划。</li>
+<li>设置 SRE_INSPECTION_REGISTRY=/input/registry.json，文件位于部署目录 input 下。新部署按<a href="../../../deploy/docs/site-integration.html#p06">数据源 ID</a>绑定夜莺数据源，凭据仅在夜莺维护。仅兼容直连时通过工具服务环境提供 SRE_INSPECTION_PROM_URL、SRE_INSPECTION_ES_URL 与必要的只读令牌。详见<a href="batch.html#run">单批次配置</a>。默认 verified_prom=false。更改清单后重启工具服务，修改环境配置需重建相应容器。</li>
+<li>夜莺全局 SRE_TOOLS_USERS 和计划 users 同时生效。工具服务通过 Bearer 认证信任 Go 桥传来的 X-SRE-N9E-User。该头是用户名的十六进制编码，不提供签名。禁止向浏览器或模型分发服务令牌，工具端口只对受信服务开放。持有服务令牌的直接调用方属于信任边界。授权取决于清单和数据源服务账号，不会继承夜莺原生查询的数据源细粒度权限。</li>
+<li>任务和明细落在工具状态库旁的 .inspections 文件，单进程独占使用。按命名空间、用户和注册版本检查访问权限。原始报告不作为工具参数或响应。需管理磁盘容量和保留期限，当前无自动清理。</li></ol>
+<h2 id="limits">预算在真正查询前就要核对</h2>
+<p>以 8,192 个逻辑目标、每主机 8 个目标、8 项指标为例。若每台主机使用相同的 0–7 槽号，64 个指标批次需要 512 次请求。若每个 Die 使用跨主机唯一的标识且维持默认 node 模式，根据仅一个标签可变化的切片规则需要 1,024 个指标批次、8,192 次请求。默认 512 次配额至多处理后一种布局的 6.25% 目标指标对。其余应列为未查询。已核实全局唯一时可按<a href="slicing.html">专用切片</a>降至 512 次。此为两种构造输入，不是对客户标签的假设。</p>
+<p>管理员可在登记前运行 <code>fleet.prepare(plan, budget.size)</code>，按每个指标批次内的指标数量求和，日志请求数为日志批次数。工具启动返回预计需求和上限，超过上限不会自动放宽配额。不要在未评估负载前直接调高配额。</p>
+<h2 id="tokens">早期固定计划的 token 测算（历史样例）</h2>
+<p>以真实本地任务服务和模拟后端执行。分词使用 tiktoken 0.14.0、o200k_base，按实际紧凑响应 JSON 计数。固定会话输入 2,000，Skill 1,488，每次工具请求输出按 60，最终回答按 400。请求一次 Skill、一次提交、一次状态、一次摘要；有信号时追加一次证据回查。未扣缓存，未计模型隐藏推理。任务 ID 随机，重跑有小幅差异。</p>
+<section><table><tr><th>逻辑目标 / 信号节点</th><th>提交 / 状态 / 摘要 / 证据 token</th><th>摘要字节</th><th>轮数</th><th>累计估算</th><th>峰值估算</th></tr><tr><td>1,024 / 2</td><td>104 / 116 / 367 / 174</td><td>1,216</td><td>6</td><td>22,712</td><td>4,949</td></tr><tr><td>8,192 / 0</td><td>108 / 120 / 270</td><td>866</td><td>5</td><td>18,026</td><td>4,626</td></tr><tr><td>8,192 / 2</td><td>104 / 116 / 368 / 174</td><td>1,223</td><td>6</td><td>22,714</td><td>4,950</td></tr><tr><td>8,192 / 1,024</td><td>99 / 111 / 963 / 169</td><td>3,315</td><td>6</td><td>23,864</td><td>5,530</td></tr></table></section>
+<p>服务设置 3,800 字节响应上限，留出夜莺外部工具 4,000 字节之内的余量。只读 CLI 不调用模型。<a href="fleet.html">多批直接摘要</a>假设仅向模型返回一份摘要，不能代表四工具全流程。</p>
+<h2>验证范围</h2>
+<p>Go 适配器的工具发现与身份传递在本地容器使用最小接口替身验证。Python 工具服务经回环 HTTP 测试，覆盖拒绝、授权、去重、快照变更、队列和明细权限。后续已在<a href="datasource-plan.html#release">完整夜莺离线发行包</a>中验证真实代理、原生会话和脚本模型。客户实际身份系统、真实模型和业务负载待验。没有发送外部通知或启动生产调度。</p>
+<pre>python3 -m pytest -q modules/cluster_inspection/tests/test_service.py
+python3 -m modules.cluster_inspection.lab.service_budget</pre>
+<p><a href="../src/service.py">任务实现</a> · <a href="../lab/service_budget.py">测算脚本</a> · <a href="../../assistant/src/nightingale/sre_tool_source.go">夜莺适配</a></p></html>

@@ -1,0 +1,15 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Xing4.1 在 A3 上如何分组定位慢步</title>
+<style>body{max-width:850px;margin:5% auto;padding:0 5%;font:17px/1.8 system-ui;color:#183248}h2,a,b{color:#006c67}table{border-collapse:collapse;width:100%;text-align:center}td,th{padding:8px;border:1px solid #bbcdd4}tr:nth-child(3){background:#dff5ef}td:nth-child(4){background:#fff0c4}strong{color:#a33812}</style>
+<nav aria-label="诊断文档" style="display:flex;flex-wrap:wrap;gap:6px 20px;margin-bottom:18px;font-size:15px"><a href="xing.html">六阶段诊断目录</a><a href="xing-topology.html">下一篇 · 查询 Rank 拓扑</a></nav>
+<h1>Xing4.1 在 A3 上如何分组定位慢步</h1>
+<p>先限定同一训练作业和同一版拓扑。用通信组查谁依赖谁，用同职责成员判断耗时是否异常，再按物理位置检查异常是否集中。微观上保留每个 rank 的阶段和依赖模型，生产只读取已有证据。</p>
+<h2>从公开策略画出第一张图</h2>
+<p><a href="https://huggingface.co/XingChen-AGI/Xing4.1-Preview-MindSpore">官方模型卡</a>和<a href="https://arxiv.org/html/2611.22115v2#S3.SS1">训练报告 §3.1</a>描述的预训练采用混合分片数据并行（HSDP），超节点内分片，跨超节点复制，无流水线分段。下表假设两台超节点各有一个四成员分片组，列表示同一参数的对应分片。编号仅作演示。</p>
+<table><tr><th>超节点</th><th>分片 0</th><th>分片 1</th><th>分片 2</th><th>分片 3</th></tr><tr><th>A</th><td>r0</td><td>r1</td><td>r2</td><td>r3</td></tr><tr><th>B</th><td>r4</td><td>r5</td><td><strong>r6</strong></td><td>r7</td></tr></table>
+<p><b>横看</b>，B 组内聚合参数或分散归约梯度时，检查 r4–r7 谁先偏离正常进度。<b>竖看</b>，跨超节点归约对应梯度分片时，r2 与 r6 互相依赖。比较两行相同操作的最晚就绪进度和组内离散程度，再查异常行。两行只能看差异，需健康历史判定哪行异常。</p>
+<h2>怎样验证 r6</h2>
+<p>假设同一步同一微批，其他成员相对各自设备步起点约 100 ms 就绪，r6 用了 140 ms。先确认起点可比，否则只能说 r6 本地进度慢。若 r6 负责的专家收到更多 token，先和历史相近负载比较。若时间花在上游等待，沿前一条依赖继续查。即使 r2 等得最久，也不能据此判 r2 故障。</p>
+<p>按层和实际专家并行组核对专家归属，按优化器矩阵分配核对 Muon 负责人。长序列还要匹配注意力分块和重算策略。若同机多个不同组的成员都出现本地计算退化，再核对异机对照和设备降频、错误记录。缺少独立证据时保留候选范围。</p>
+<h2>把示意图换成真实作业</h2>
+<ol><li>读取最终生效训练配置、启动参数和 world size，核对分片、复制、专家并行及其他实际启用的维度。模型结构参数无法确定 rank 排列。</li><li>从框架已有建组记录取得组用途、组 ID、有序成员和适用层。按作业、拓扑版本、rank 关联调度快照中的主机、NPU、超节点及网络路径。每次重启或重分配后重新核对。缺建组记录时只标推测关系。</li><li>复用已有日志周期，按更新、微批、组、操作序号对齐样本。只保存实际成员关系，避免构造全量 rank 两两组合。缺输入就绪点时止于受影响组。新增事件默认关闭，验证吞吐、尾延迟和资源预算后才可组内同步抽样，不增加同步、通信或阻塞写盘。</li></ol>
+</html>

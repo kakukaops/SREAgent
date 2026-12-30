@@ -1,0 +1,1019 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>夜莺 v9.4.0 与 SREAgent｜现场部署与客户系统对接手册</title>
+<style>
+*{box-sizing:border-box}html{scroll-padding-top:14px}body{margin:0;background:#f1f5f7;color:#163148;font:16px/1.8 system-ui,"Microsoft YaHei",sans-serif;overflow-wrap:anywhere}
+main{max-width:1120px;margin:24px auto;padding:0 14px}header,section{border-radius:14px;background:white;padding:clamp(16px,4vw,42px);margin-bottom:18px;border:1px solid #dce6ed}
+header{color:white;background:#102f48;border-top:6px solid #15a59b}header p{margin:0;color:#b2ece6;letter-spacing:.07em}
+h1{font-size:clamp(26px,4vw,40px);line-height:1.38;margin:14px 0}h2{font-size:25px;line-height:1.4;margin:0 0 20px;border-bottom:2px solid #12847d;padding-bottom:13px}
+h3{color:#086864;margin:28px 0 6px;font-size:19px}nav{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+nav a{padding:8px 12px;border-radius:5px;background:#edf5f7;text-decoration:none}a{color:#065d84}a:hover{text-decoration:underline}
+table{border-collapse:collapse;width:100%;font-size:15px}th,td{padding:10px 12px;text-align:left;border:1px solid #d6e1e9;vertical-align:top}
+th{background:#e0edf3}tr:nth-child(even){background:#f6f9fb}td:first-child{min-width:105px}#p14 table td:last-child{width:56%}
+pre{white-space:pre-wrap;background:#102f48;color:#e5f6fb;padding:16px;border-radius:9px;line-height:1.55;word-break:break-word}
+code{font: .91em/1.6 ui-monospace,Consolas,monospace}p code,li code,td code{background:#e9f2f3;color:#075b60;padding:1px 3px}
+blockquote{margin:16px 0;border-left:4px solid #c68718;padding:1px 16px;background:#fff6df}li{margin-bottom:6px}
+.flow{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;text-align:center}.flow b{grid-column:1/-1;background:#133854;color:white;padding:12px;border-radius:8px}
+.flow div{background:#e8f6f5;padding:14px;border:1px solid #b7e0dd;border-radius:9px}.flow span,.flow strong{display:block}.flow span{color:#086864;font-size:14px}
+.top{display:block;text-align:right;font-size:14px;margin-top:16px}
+@media(max-width:740px){nav,.flow{grid-template-columns:1fr}table{display:block;overflow:auto}td,th{min-width:116px}td{padding:7px}main{padding:0 6px;margin:6px auto}}
+@media print{@page{size:A4;margin:14mm}body{background:white;font-size:10pt}main,header,section{padding:0;margin:0;border:none}section[id]{break-before:page}h2,h3{break-after:avoid}tr,.flow,blockquote{break-inside:avoid}header,header p,pre,.flow b{background:white;color:#102f48}table{font-size:9pt}pre{border:1px solid #ccc;font-size:9pt;padding:7px}td,th{padding:5px}.top{display:none}a{text-decoration:none}}
+</style><main><header><p>现场实施手册　/　2026-12-29　/　离线版</p><h1>夜莺 v9.4.0 与 SREAgent<br>现场部署与客户系统对接</h1>Prometheus　·　Elasticsearch　·　Kubernetes　·　MindCluster　·　告警与模型</header>
+<section id="toc"><h2>操作目录</h2><nav><a href="#assist">现场助手与分批对接</a><a href="#p01">01　现场实施路线</a><a href="#p02">02　进场前向客户收集什么</a><a href="#p03">03　交付组出包与现场安装</a><a href="#p04">04　配置 .env、证书和启动顺序</a><a href="#p05">05　Kubernetes 与 MindCluster 接入</a><a href="#p06">06　夜莺页面、模型与工具发现</a><a href="#p07">07　Prometheus 对接和指标映射</a><a href="#p08">08　Elasticsearch 对接和日志分级验收</a><a href="#p09">09　建立试点计划与只读预检</a><a href="#p10">10　发布、发起巡检与下载报告</a><a href="#p11">11　扩大覆盖与手动巡检</a><a href="#p12">12　可选专项与灰色故障交接</a><a href="#p13">13　现场验收与常见故障</a><a href="#p14">14　备份、回退与交接单</a></nav><a class="top" href="#toc">返回操作目录 ↑</a></section><section id="p01"><h2>01　现场实施路线</h2>
+<p><strong>首轮交付目标</strong>　用一个授权账号、一个真实作业、一个已知异常窗口，跑通“夜莺提问 → 工具取证 → 复核原始数据 → 下载报告”。再用正常窗口和无权限账号做对照。先启用 <code>cluster_inspection</code>。客户已有监控体系继续运行，无需迁移历史数据库或改训练作业。</p>
+<div class="flow"><b>现场 SRE　→　认证入口　→　定制夜莺 v9.4.0 · Nightingale AI</b><div><span>交互查询</span><strong>夜莺数据源</strong>Prometheus / Elasticsearch<br>按账号查询和人工复核</div><div><span>计划巡检</span><strong>tools → 夜莺原生代理</strong>按数据源 ID 查指标和日志<br>批量对账 → 证据和报告</div><div><span>作业核实</span><strong>tools → kubectl</strong>K8s API / MindCluster<br>Job、Pod、Events</div><b>按需增加　客户夜莺告警读取 / 单事件回调 / ClusterOps 专项诊断</b></div>
+
+<p><strong>新试点在定制夜莺只登记一次 Prometheus 和 Elasticsearch 的地址、认证与 TLS。</strong> 交互查询使用夜莺内置工具，批量巡检经夜莺原生代理读取原始响应。两条路径分别验收。巡检侧仅绑定夜莺数据源 ID、资产及字段规则。缺少 nightingale 字段的旧计划保留原先直连行为。K8s 工具通过另一个只读身份访问 API。固定计划不会自动扫描 K8s 生成全量库存。</p>
+<table>
+<thead>
+<tr>
+<th>阶段</th>
+<th>操作与负责人</th>
+<th>可以进入下一阶段的证据</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>准备</td>
+<td>客户平台、监控、训练负责人和实施工程师完成第 2 节</td>
+<td>授权范围、身份对照、样本、时间、回退人齐全</td>
+</tr>
+<tr>
+<td>安装</td>
+<td>交付组按第 3～4 节安装</td>
+<td>离线校验通过，夜莺可登录，三服务稳定</td>
+</tr>
+<tr>
+<td>单源</td>
+<td>监控、容器平台和模型管理员完成第 5～8 节</td>
+<td>已知指标、事件与 Job 能从对应容器读到，工具可调用</td>
+</tr>
+<tr>
+<td>试点</td>
+<td>实施工程师按第 9～10 节预检并发起固定计划</td>
+<td>小范围报告和客户原始记录对得上，越权测试被拒绝</td>
+</tr>
+<tr>
+<td>扩展</td>
+<td>逐项开启第 11～12 节所需能力</td>
+<td>每种新增来源都有独立验收记录，缺口已标注</td>
+</tr>
+<tr>
+<td>移交</td>
+<td>按第 13～14 节签收</td>
+<td>保存证据、版本、负责人及同版恢复记录</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p><strong>适用边界</strong>　单机 Docker Compose 离线部署，单个 tools 实例，单命名空间和一种作业类型。客户 K8s 是被查询的集群。若要求将系统本身装进客户 K8s，需要另行交付和验证工作负载、持久卷、服务与网络策略。单机方案没有高可用切换承诺。</p>
+</blockquote>
+<h3>谁在调用工具</h3>
+<p>只需在 Nightingale AI 配置一个支持工具调用的主模型。夜莺自带的 Agent 加载 training-inspection Skill，调用已注册工具，读取结果、补查证据并解释诊断结论。定制 Go 适配器负责把工具接入夜莺，Python tools 服务执行批量查询、规则判定、关联、任务状态和报告生成。保留 tools 容器，无需部署独立的对话 Agent。</p>
+<p>告警回调和定时任务可在无人在线时直接运行同一套巡检程序。之后由夜莺 Agent 调用 list_cluster_inspections、get_inspection_summary、get_inspection_diagnosis 和 get_inspection_evidence 复核。默认使用规则补证，model_selector 保持关闭，SRE_INSPECTION_MODEL_URL、SRE_INSPECTION_MODEL、SRE_INSPECTION_MODEL_TOKEN 均留空。</p>
+<a class="top" href="#toc">返回操作目录 ↑</a></section><section id="p02"><h2>02　进场前向客户收集什么</h2>
+<p>把本表发给各负责人。工单只记录凭据保管位置和有效期，密钥经客户指定渠道交接。示例域名和标识均须替换。</p>
+<table>
+<thead>
+<tr>
+<th>责任方</th>
+<th>需要提供的资料</th>
+<th>现场交叉核对</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>平台运维</td>
+<td>Linux CPU 架构、Docker Engine 与 Compose 插件版本、离线导入办法、目录配额、DNS、授时、代理、CA 链、入口域名和备份位置</td>
+<td>镜像与 kubectl 同架构。确认镜像展开、日志、任务库和备份空间，记录可用容量和增长告警线</td>
+</tr>
+<tr>
+<td>监控团队</td>
+<td>Prometheus 兼容读地址含租户路径、认证方式、抓取间隔、保留期、限流、分片和降采样策略</td>
+<td>发一条脱敏原始序列，保留标签、时间、值、单位、健康极性。另给同指标健康和异常样本</td>
+</tr>
+<tr>
+<td>日志团队</td>
+<td>ES 版本、只读入口、实际索引、映射、日期类型、时区、保留期、字段脱敏与查询上限</td>
+<td>提供设备事件和应用日志各一条脱敏 JSON，保留 _index、_id、_source 结构，确认哪些键可精确过滤和聚合</td>
+</tr>
+<tr>
+<td>容器平台</td>
+<td>授权的 kubeconfig、命名空间、作业类型、API 版本、Job 名及 UID、Pod 归属、可用事件时间</td>
+<td>确认凭据轮换、API 地址从工具容器可达，确认作业是否由中间控制器创建 Pod</td>
+</tr>
+<tr>
+<td>资产与训练团队</td>
+<td>独立资产快照、采集能力、节点 UID 与名称、芯片编号、交换机/端口、训练作业尝试与分配历史</td>
+<td>提供同一时刻的集群 ID、节点 UID、设备 ID、Job UID、Pod UID、attempt 和设备分配起止时间</td>
+</tr>
+<tr>
+<td>夜莺与模型管理员</td>
+<td>夜莺用户、业务组 ID、数据源 ID、规则 ID、已知告警、模型服务地址、模型 ID、认证、上下文和工具调用能力</td>
+<td>确认允许送给模型的证据字段和数据留存策略。确认是否接客户已有夜莺</td>
+</tr>
+<tr>
+<td>值班负责人</td>
+<td>正常、异常、缺数三个历史窗口及人工结论、验收时限、允许并发、变更与回退窗口</td>
+<td>各窗口记录含时区的起止时间及 Unix 毫秒，确认日志已入库、未过期</td>
+</tr>
+</tbody>
+</table>
+<h3>网络开通单</h3>
+<table>
+<thead>
+<tr>
+<th>来源</th>
+<th>目的与协议</th>
+<th>约束</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>获准终端 → 认证反向代理</td>
+<td>HTTPS → 部署机 127.0.0.1:17086</td>
+<td>默认仅本机访问。跨主机代理需调整受控监听与防火墙，支持登录、流式会话和报告下载</td>
+</tr>
+<tr>
+<td>nightingale 容器</td>
+<td>tools:8086、redis:6379，客户模型、Prom、ES 的实际 HTTPS 端口</td>
+<td>前两项只在 Compose 私网。模型请求及交互查询走对应授权路径</td>
+</tr>
+<tr>
+<td>tools 容器</td>
+<td>私网 nightingale:17086 与客户 K8s API。仅兼容直连时需要访问 Prom、ES</td>
+<td>按 kubeconfig.server 核对 API，常见 6443 或 443。不要把容器的 localhost 填成宿主机</td>
+</tr>
+<tr>
+<td>tools 可选出站</td>
+<td>客户夜莺 API、补证模型、ClusterOps</td>
+<td>分开批准，只开放所需目标和方法</td>
+</tr>
+<tr>
+<td>告警系统可选入站</td>
+<td>专用 HTTPS 代理 → 私网 tools:8086/inspections/alert</td>
+<td>仅允许指定 POST 路径和来源。默认配置未向宿主机发布 8086</td>
+</tr>
+</tbody>
+</table>
+<p>在夜莺数据源配置后端 Basic 认证、自定义 Header、TLS 等，使用限定租户和索引的只读身份。不能直通的 SSO 或特殊鉴权先由客户网关转换。夜莺原生代理也可用于其他查询，巡检客户端的只读路径约束只作用于本程序。对外发布时按客户既有策略限制访问范围。主动读取客户告警另见第 11 节。</p>
+<a class="top" href="#toc">返回操作目录 ↑</a></section><section id="p03"><h2>03　交付组出包与现场安装</h2>
+<h3>构建机操作 · 已有合格离线包可跳过</h3>
+<p>使用独立干净的夜莺 v9.4.0 源码、匹配前端归档、同架构 Go 环境、kubectl、Python 3.11+ 和 Docker。下列命令在本项目仓库根目录执行。前端安装脚本校验固定摘要。仅在构建区获取依赖，现场不拉公网镜像。</p>
+<pre><code class="language-bash">export N9E_SOURCE=/build/nightingale-9.4.0
+export RELEASE=9.4.0-sre.9
+python3 modules/assistant/src/nightingale/install_overlay.py --offline &quot;$N9E_SOURCE&quot;
+bash modules/assistant/src/nightingale/install_frontend.sh \
+  &quot;$N9E_SOURCE&quot; /build/n9e-fe-v9.4.0.tar.gz
+(
+  cd &quot;$N9E_SOURCE&quot; &amp;&amp;
+  go test -run '^(TestSRE|TestInspection|TestDsProxy)' ./center/router &amp;&amp;
+  go build -ldflags &quot;-X github.com/ccfos/nightingale/v6/pkg/version.Version=v9.4.0-sre.9&quot; \
+    -o sreagent-n9e ./cmd/center
+)
+# 确认上述步骤全部成功后再执行
+./deploy/package.sh &quot;$RELEASE&quot; /delivery \
+  &quot;$N9E_SOURCE/sreagent-n9e&quot; &quot;$N9E_SOURCE/etc&quot; /build/kubectl
+cd /delivery
+sha256sum -c &quot;sreagent-$RELEASE.tar.gz.sha256&quot;
+</code></pre>
+<p>本版是 Linux/amd64 单机发行包，附 kubectl v1.36.3，进场前确认与客户 API Server 的版本兼容性。其他架构需要单独构建。离线构建禁用夜莺周期性 GitHub 版本检查，单机配置使用 127.0.0.1 作为本实例心跳地址，关闭依赖公网出口探测的 Ibex 远程执行调度器。巡检任务仍由 tools 执行。部署主机若已有全部所需基础镜像，可在打包命令前加 SRE_PACKAGE_OFFLINE=1 跳过 Redis 拉取。</p>
+<p>打包脚本调用 <code>python</code>，预先确认该命令是 Python 3.11+。使用新的发行号和空输出目标，核实 etc 不含现场密钥或演示外连配置。交付源码版本、镜像清单、归档及通过可信渠道提供的外层摘要。先在同架构干净主机试装。使用本版构建的定制二进制和 tools 配套镜像。</p>
+<h3>现场主机操作 · 首次安装</h3>
+<p>下文除特别注明外，在包含 <code>compose.yaml</code> 的解包根目录操作。每条命令成功后再继续。升级时沿用原 Compose 项目名，避免切到空卷。</p>
+<pre><code class="language-bash">umask 077
+export RELEASE=9.4.0-sre.9
+uname -m
+docker version
+docker compose version
+df -h .
+sha256sum -c &quot;sreagent-$RELEASE.tar.gz.sha256&quot;
+tar -xzf &quot;sreagent-$RELEASE.tar.gz&quot;
+cd &quot;sreagent-$RELEASE&quot;
+sha256sum -c SHA256SUMS
+cat images.txt
+docker load -i images.tar
+test -f .env || cp env.example .env
+chmod 600 .env
+mkdir -p input/inspection
+</code></pre>
+<p>核查 <code>sreagent/nightingale</code>、<code>sreagent/tools</code>、<code>redis:7.4.2-alpine</code> 和架构。随包自带夜莺 SQLite、工具 SQLite 和专用 Redis，无需客户交付 DB 或 Redis。<code>input/</code> 只读挂进 tools，放发布后的配置及证据。禁止把任意客户目录挂为容器根目录。</p>
+<a class="top" href="#toc">返回操作目录 ↑</a></section><section id="p04"><h2>04　配置 .env、证书和启动顺序</h2>
+<p>保留模板内由发行包写入的 <code>SRE_RELEASE</code>，逐项编辑已有键，避免重复。首轮只开巡检。下面的域名和令牌占位值必须替换。可用 <code>openssl rand -hex 32</code> 在受控终端生成独立工具令牌。用单引号保护含 $ 的字面值，按 Compose 语法处理引号。不要把完整环境、调试头或令牌贴进工单。</p>
+<pre><code class="language-ini">COMPOSE_PROJECT_NAME=sreagent_site01
+SRE_HTTP_BIND=127.0.0.1
+SRE_HTTP_PORT=17086
+SRE_DIAGNOSIS_MODULES=cluster_inspection
+SRE_TOOLS_USERS=sre-pilot
+SRE_TOOLS_NAMESPACE=training
+SRE_TOOLS_JOB_KIND=ascendjob
+SRE_TOOLS_TOKEN='REPLACE_RANDOM_SECRET'
+SRE_INSPECTION_TENANT=site01
+SRE_INSPECTION_REGISTRY=
+SRE_INSPECTION_QUERY_URL=http://nightingale:17086
+SRE_INSPECTION_N9E_TOKEN=
+SRE_CLUSTEROPS_URL=
+</code></pre>
+<ul>
+<li><code>SRE_INSPECTION_QUERY_URL</code> 默认指向同机 Compose 私网。跨主机使用 HTTPS 根地址。<code>SRE_INSPECTION_N9E_TOKEN</code> 按第 6 节决定是否填写。Prometheus 和 ES 的后端凭据只在夜莺维护。</li>
+<li><code>SRE_TOOLS_USERS</code> 是夜莺登录用户名，多个用逗号分隔。它限制工具发现。巡检计划还按 <code>users</code> 授权，任务和报告再校验所有者。K8s 工具使用共同的命名空间身份，不能靠计划 users 隔离不同项目。</li>
+<li><code>SRE_INSPECTION_TENANT</code> 选用短小写标识，影响巡检状态库文件名，保持稳定。它不会自动替上游接口加租户头。不同权限域建议分不同实例、凭据、卷、项目名和端口。</li>
+<li>首次留空登记路径，防止自动调度抢先启动。先按第 5 节放好 kubeconfig。<code>SRE_TOOLS_URL=http://tools:8086</code>、<code>KUBECONFIG=/input/kubeconfig</code>、<code>SRE_TOOLS_DATABASE=/state/tools.sqlite3</code> 已由 Compose 设置。</li>
+<li>若使用企业 CA，先准备含所需公共根及企业 CA 的 PEM 信任包。下例保存为 <code>compose.override.yaml</code>，与主文件同目录。默认执行 <code>docker compose</code> 会合并。使用显式 -f 时必须同时带上覆盖文件。K8s API 的 CA 单独由 kubeconfig 管理。</li>
+</ul>
+<pre><code class="language-yaml">services:
+  tools:
+    volumes:
+      - ./certs/site-bundle.pem:/etc/sre-ca.pem:ro
+    environment:
+      SSL_CERT_FILE: /etc/sre-ca.pem
+  nightingale:
+    volumes:
+      - ./certs/site-bundle.pem:/etc/sre-ca.pem:ro
+    environment:
+      SSL_CERT_FILE: /etc/sre-ca.pem
+</code></pre>
+<p>核对证书链、有效期、SAN 和容器文件权限，分别用实际客户端验证。自带信任设置的插件需单独核实。也可由交付组在构建时安装客户 CA。不要以跳过 TLS 校验作为验收手段。</p>
+<pre><code class="language-bash">docker compose config -q
+docker compose up -d
+docker compose ps
+docker compose logs --tail=80 nightingale tools redis
+curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:17086/
+</code></pre>
+<p>预期 Redis 为 healthy，tools、nightingale 持续运行，页面能跳转登录或显示入口。先检查夜莺启动日志中的脚本沙箱能力。现场只导入经过核验的 Skill，缺少隔离能力时不要执行不受信任的脚本。首次仅本机登录，使用发行交接的初始化方式更改管理员密码、创建专用用户、收紧权限，再开放批准的入口。日志仅在受控终端查看。若 tools 重启，先查环境值、计划校验和卷权限。修改 .env 后用 <code>docker compose up -d --force-recreate tools nightingale</code>，仅 restart 不会注入新环境。</p>
+<a class="top" href="#toc">返回操作目录 ↑</a></section><section id="p05"><h2>05　Kubernetes 与 MindCluster 接入</h2>
+<p>由平台方创建只读身份并交付专用 kubeconfig。部署前将其保存为 <code>input/kubeconfig</code>，权限 600，确认当前上下文唯一且指向目标集群，证书内联或引用容器内可读路径。检查 server 地址和 DNS，清理宿主机专属路径。本版 tools 自带 kubectl，不保证有客户云厂商 exec 登录插件。需要插件时先审查来源并由交付组构建验证，或由平台提供兼容的受限身份。</p>
+<table>
+<thead>
+<tr>
+<th>SRE_TOOLS_JOB_KIND</th>
+<th>kubectl 资源</th>
+<th>API 与 Kind</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ascendjob</td>
+<td>ascendjobs.mindxdl.gitee.com</td>
+<td>mindxdl.gitee.com/v1 · AscendJob</td>
+</tr>
+<tr>
+<td>volcanojob</td>
+<td>jobs.batch.volcano.sh</td>
+<td>batch.volcano.sh/v1alpha1 · Job</td>
+</tr>
+<tr>
+<td>batch</td>
+<td>jobs.batch</td>
+<td>batch/v1 · Job</td>
+</tr>
+</tbody>
+</table>
+<h3>交给平台管理员的 RBAC 示例</h3>
+<p>仅供平台管理员确认后按流程创建。示例使用 AscendJob，替换命名空间和服务账号。Volcano 改为组 <code>batch.volcano.sh</code>、资源 <code>jobs</code>，原生 Job 改为组 <code>batch</code>、资源 <code>jobs</code> 并移除 ConfigMap 规则。可选 RankTable 规则只允许读取已批准的具体名称。</p>
+<pre><code class="language-yaml">apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: sre-inspector
+  namespace: training
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: sre-job-reader
+  namespace: training
+rules:
+  - apiGroups: [&quot;mindxdl.gitee.com&quot;]
+    resources: [&quot;ascendjobs&quot;]
+    verbs: [&quot;get&quot;]
+  - apiGroups: [&quot;&quot;]
+    resources: [&quot;pods&quot;, &quot;events&quot;]
+    verbs: [&quot;list&quot;]
+  - apiGroups: [&quot;&quot;]
+    resources: [&quot;configmaps&quot;]
+    resourceNames: [&quot;rings-config-train-a&quot;]
+    verbs: [&quot;get&quot;]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: sre-job-reader
+  namespace: training
+subjects:
+  - kind: ServiceAccount
+    name: sre-inspector
+    namespace: training
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: sre-job-reader
+</code></pre>
+<p>该 Role 不包含 Secrets、exec、Pod 日志或写操作。Pod 和 Events 的 list 能读到该命名空间内其他对象，必须由客户确认授权。另核查账户是否继承其他授权。若不能给 list，作业归属和事件证据会受限，应记录缺口。平台按集群策略签发并轮换凭据，创建 ServiceAccount 后仍需交付可用 kubeconfig。</p>
+<h3>从 tools 容器核实真实权限</h3>
+<pre><code class="language-bash">docker compose exec -T tools kubectl config current-context
+docker compose exec -T tools kubectl -n training auth can-i get ascendjobs.mindxdl.gitee.com
+docker compose exec -T tools kubectl -n training auth can-i list pods
+docker compose exec -T tools kubectl -n training auth can-i list events
+docker compose exec -T tools kubectl -n training auth can-i get configmaps/rings-config-train-a
+docker compose exec -T tools kubectl -n training get ascendjobs.mindxdl.gitee.com train-a \
+  -o 'custom-columns=API:.apiVersion,KIND:.kind,UID:.metadata.uid'
+docker compose exec -T tools kubectl -n training auth can-i delete pods
+</code></pre>
+<p>最后一项期望 no，命令可能返回非零。不要实际删除 Pod。将上面的资源、命名空间和作业名替换后执行。若自查 API 受限，可由平台核对实际 RBAC 并用授权的只读 get 验证。</p>
+<p>向夜莺发出“调用 get_training_context 查询 train-a，只列出作业 UID、所属 Pod、节点和执行状态，再用 query_k8s 核对事件，禁止提交诊断”。与客户控制台逐一核对。代码按 Pod ownerReferences 的 UID 过滤，原生 Job 还按 controller-uid 标签筛选。中间控制器、同名重建、事件过期均可能造成缺证。MindCluster 路径尝试读取 <code>rings-config-作业名</code>，403/404 可降级。当前 RankTable 只作候选，不能还原事故时的物理绑定。工具内 kubectl 请求超时 4 秒，进程超时 5 秒，大命名空间要实测。</p>
+<a class="top" href="#toc">返回操作目录 ↑</a></section><section id="p06"><h2>06　夜莺页面、模型与工具发现</h2>
+<ol>
+<li>在部署机打开 <code>http://127.0.0.1:17086/nightingale-ai</code> 或客户批准的 HTTPS 入口。管理员创建专用用户和业务组，在数据源管理中分别增加 Prometheus 时序源和 Elasticsearch 日志源。使用夜莺容器能访问的地址，填写实际 ES 节点、版本、认证及 TLS 设置。保存后向试点用户授予目标范围的查询权限。不要运行仓库的演示数据源初始化脚本。</li>
+<li>在本次发布的 Nightingale AI 模型配置中登记客户批准的服务商/兼容协议、服务地址、模型 ID、密钥和上下文限制。按提供商区分基础地址和完整请求路径。若管理员已预置，选择该模型即可。要求支持工具调用，确认工具返回的字段可以发给该模型。先测试普通对话，再测试一次真实工具往返。</li>
+<li>以 <code>sre-pilot</code> 登录，新建会话。让助手执行 <code>list_datasources</code>，记录两项数据源的 ID 和名称。分别通过 <code>query_prometheus</code>、<code>query_log</code> 查询第 7～8 节的同窗样本。若手工页面有数据但助手没有，核对当前用户、数据源权限、时间范围和工具调用记录。</li>
+<li>确认 <code>training-inspection</code> 技能可加载，按第 5 节核对作业。若只有普通对话，查模型是否支持工具、定制 overlay 是否生效、用户名白名单、模块开关与共享令牌。登记文件启用前看不到计划巡检工具属预期。</li>
+<li>用未列入白名单的普通账号重新登录，确认没有定制工具可用。内置数据源权限另查。模型不可用时可继续本地预检和单源验证，不能签收智能体闭环。</li>
+</ol>
+<p>例如客户使用 OpenAI 兼容网关时，选择 openai，Base URL 可填写客户确认的完整 <code>https://llm.example.invalid/v1/chat/completions</code>，Model 填客户实际发布的模型名，API Key 使用专用密钥。若网关使用特别路径，先查服务端实际收到的路径。核实工具定义、工具调用 ID、参数和下一轮工具结果均被模型接受，不能只凭一条文本回答判断成功。</p>
+<blockquote>
+<p><code>SRE_INSPECTION_MODEL_URL</code> 仅供可选的工作流补证选择器，不配置夜莺主对话模型。先保留规则模式。用户登录身份与工具间共享密钥也须分开管理。</p>
+</blockquote>
+<h3>使用夜莺原生数据源代理</h3>
+<p>在夜莺页面核实两个数据源可用，记录各自的正整数 ID。第 9 节计划中直接填 <code>"nightingale": {"prom": 7, "es": 9}</code>，7 和 9 换成现场值。确认两项数据源的 HTTP 地址可由夜莺代理访问，尤其核实 ES 的 HTTP URL。无需额外分组或登记查询执行人。</p>
+<p>查本版构建所用的 etc/config.toml，按现场夜莺现有设置选择。安装脚本不改变匿名查询开关。</p>
+<table>
+<thead>
+<tr>
+<th>原生配置</th>
+<th>tools 侧配置与验收</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>[Center.AnonymousAccess] PromQuerier=true</code></td>
+<td>v9.4.0 上游样例默认如此。原生代理允许匿名查询，SRE_INSPECTION_N9E_TOKEN 留空。仅在客户允许且已限制入口的环境使用。此时不应期待夜莺按登录用户隔离查询。</td>
+</tr>
+<tr>
+<td><code>PromQuerier=false</code> 且 <code>[HTTP.TokenAuth] Enable=true</code>，默认令牌头</td>
+<td>将夜莺签发的有效用户令牌原值填入 <code>SRE_INSPECTION_N9E_TOKEN</code>，不加 Bearer。更新 .env 后重建 tools。夜莺原生中间件负责认证。用无效令牌在隔离环境验证拒绝。</td>
+</tr>
+<tr>
+<td>其他认证代理、定制令牌头或仅支持浏览器会话</td>
+<td>先确认服务端访问方式。当前工具客户端只支持省略认证或发送默认 X-User-Token。不要通过放开匿名访问解决认证失败。</td>
+</tr>
+</tbody>
+</table>
+<p>同一个 tools 实例的批量查询共用上述原生身份，不模拟发起人的会话。计划所属人仍用于任务和报告归属。夜莺认证不会自动提供逐用户、逐索引权限，数据源账号应具备获批范围内的只读权限。本版构建在夜莺认证后、后端认证前移除来访的 X-User-Token，避免把平台令牌传给后端。使用其他版本接入前应先核实这一点。夜莺审计可能记录查询条件，按客户要求保护日志。若在原 ID 下更换后端，请更新登记版本避免复用旧报告。</p>
+<a class="top" href="#toc">返回操作目录 ↑</a></section><section id="assist"><h2>现场操作　从客户导出到分批巡检</h2>
+<p>9.4.0-sre.9 起随包提供 <a href="../site-assist.sh">site-assist.sh</a> 和 <a href="../site-assist/site.json">site.json 示例</a>。完成第 3～6 节后，从解包目录执行。命令使用现有 tools 容器，自带 Python。Prometheus 与 ES 地址、凭据只在夜莺维护。助手只读查询并生成本地候选文件，不写客户 ES，不发布计划。</p>
+<div class="flow"><b>现场 SRE　→　夜莺选源　→　确认真实数据口径　→　发布前验收</b><div><span>01　发现</span><strong>discover 或 match</strong>对照 162 个目录项和 ES 字段</div><div><span>02　准备</span><strong>build 与 logs</strong>核实资产 UID，转换日志样本，计算覆盖缺口</div><div><span>03　验证</span><strong>probe 与预检</strong>单节点 → 指定批次 → 全量，独立验收每一阶段</div></div>
+<h3>第一步　用随包样例做离线自检</h3>
+<pre>umask 077
+cp -R -T --no-clobber deploy/site-assist input/field-demo
+bash deploy/site-assist.sh match field-demo demo-fields
+bash deploy/site-assist.sh logs field-demo demo-logs
+bash deploy/site-assist.sh build field-demo demo-one pilot
+bash deploy/site-assist.sh build field-demo demo-rack rack
+bash deploy/site-assist.sh build field-demo demo-all all</pre>
+<p>仅使用随包 synthetic 样本。每个输出都是 input 下的新目录。重复执行须改输出名。退出码 2 时查看终端和 summary.json，保留部分结果。未生成 candidate.json 时不能发布。部署机工作目录和 HTML 含现场标识，按客户证据管理。不要将模拟文件改成 customer_observed。</p>
+<table><tr><th>文件</th><th>预期结果与排错</th></tr>
+<tr><td>demo-fields/mapping.html、fields.html</td><td>逐项核对名称、身份标签、规则、疑似后缀和 ES 字段类型。演示中内存字段只匹配后缀，刻意不启用。</td></tr>
+<tr><td>demo-logs/summary.json</td><td>三台主机共 9 条独立心跳和 1 条 OOM，拒绝 0 条。心跳来自输入文件，转换器不补造。</td></tr>
+<tr><td>各阶段 coverage.html、gaps.jsonl</td><td>资产分母统一为 18 对。单机、指定批次、全量分别计划 6、12、18 对；未映射 1、2、3 对，未计划 12、6、0 对。全量仍有缺口。未出现的计数按 0 读。</td></tr></table>
+<h3>第二步　准备独立客户目录和指标清单</h3>
+<pre>mkdir -m 700 input/field
+cp deploy/site-assist/site.json input/field/site.json
+# 编辑 input/field/site.json，换成真实来源、数据源 ID 和窗口后再查
+bash deploy/site-assist.sh discover field field-meta</pre>
+<p>只复制设置结构。替换 source 为 customer_observed，填写 namespace、cluster_id、revision、plan_id、users 和 nightingale.prom、nightingale.es。start_ms 和 end_ms 为已知事故时间窗，最多一小时。discovery_selector 使用真实标签名和值限定单一集群。raw_index 只填一个获准的具体索引，暂不接 ES 时删去该项。inspect_metrics 最多列 16 个真实指标名，首轮可设为空数组，取得名称再分批核对标签。</p>
+<p>通过夜莺原生代理读取 Prometheus 指标名称及选中指标的标签集合，ES 只读指定索引的 _mapping。每次响应上限 4 MiB，超时 10 秒。查看 field-meta/discovery.json 中 issues。查询被拒或规模超限时缩小范围，或将客户导出的名称与字段类型按<a href="../site-assist/discovery.json">离线格式</a>存入 input/field/discovery.json，执行 <code>bash deploy/site-assist.sh match field field-local</code>。离线格式还可增加 labels 对象，如 <code>{"site_chip_fault":["cluster","instance","die","origin"]}</code>。名称清单不证明每台主机都有采样。</p>
+<p>在 mapping.html 中按名称搜索。对照<a href="../../docs/system/inspection-rule-sources.html#metrics">规则及单位台账</a>确认每个 profile 应有的指标，写入 profiles，保留该有但没采到的项。确认原始名称、单位、极性及预期归属后才在 metrics 填映射。健康位必须显式给 healthy=0 或 1。读写时延累计值和 PSI 支持正数 scale，毫秒转秒填 0.001。其余量纲需在上游统一。名称后缀相似不自动启用。labels 指明规范键对应的现场标签名。实际返回序列仍要有集群和数据来源标识，缺少时先请平台补齐。</p>
+<h3>第三步　取得库存及事故时的身份</h3>
+<p>两种来源二选一。优先采用客户提供的事故时库存，按 <a href="../site-assist/nodes.csv">nodes.csv</a> 放置 node_uid、name 和 ip。另一种方式是导入 K8s NodeList。以下命令仅适用于现场已允许读取节点列表和对应命名空间，且当前快照可代表目标时段的情况。第 5 节的命名空间 Role 本身不包含集群节点列表权限。无权限时由平台导出。Pod 清单仅保留名称、UID、命名空间、绑定节点，避免复制容器环境。</p>
+<pre>set -o pipefail
+docker compose exec -T tools kubectl get nodes -o json | docker compose exec -T tools python -c '
+import json,sys
+d=json.load(sys.stdin)
+for o in d["items"]:
+    m=o["metadata"]
+    o.update(metadata={k:m[k] for k in ("uid","name")},status={"addresses":o["status"]["addresses"]})
+    o.pop("spec",None)
+print(json.dumps(d))' &gt; input/field/nodes.json
+docker compose exec -T tools kubectl get pods -n training -o json | docker compose exec -T tools python -c '
+import json,sys
+d=json.load(sys.stdin)
+d["items"]=[dict(metadata={k:o["metadata"][k] for k in ("uid","name","namespace")},
+                 spec={"nodeName":o["spec"].get("nodeName")}) for o in d["items"]]
+print(json.dumps(d))' &gt; input/field/pods.json</pre>
+<p>命名空间 training 换为实际值。先核实命令成功并在平台侧核对条数。总量过大时由平台导出完整的脱敏清单。不能用重建后的同名对象补齐历史。binding.from_ms 至 binding.until_ms 左闭右开，必须覆盖本次窗口和使用别名的历史比较时段。重启、IP 复用或部署关系变化时拆窗。node_key 选 uid、name 或 ip。只有 IP 模式可填 instance_suffix，例如 :9100。主机名、IP 不能一对多。同一计划须使用相同的主机键和端口规则，不同采集器端口不一致时拆分计划或先统一标签。此转换仅作用于 Prometheus 的节点值，日志输出仍使用 UID。</p>
+<p>按 <a href="../site-assist/assets.csv">assets.csv</a> 导入 CMDB，第一列 profile，后续列为对应身份键。host 可填已知主机名、UID 或 IP。每行只填所需字段。node_profile 可自动生成每台主机的检查项。Die 使用真实 vdie_id。磁盘和网卡用 device，挂载用 mountpoint，交换端口用 switch_uid、port。每种 profile 的指标应共用相同的身份键，同一对象合并成一个 profile。交换机、作业等无 node_uid 的对象仅在全量阶段纳入。工具无法发现完全遗漏的 CMDB 资产，务必与客户独立清单对账。</p>
+<details><summary>可选　复用 MindCluster RankTable 的已核实分配观测</summary>
+<p>参照 modules/cluster_inspection/examples/history/capture.json 准备 input/field/capture.json，填写实际作业 UID、身份、Rank 集、选择器和容器内 inventory_file。核实分配令牌、物理卡和 exporter_vdie_id。当前作业的 RankTable 不覆盖集群所有空闲卡。</p>
+<pre>docker compose exec -T tools python -B -m modules.cluster_inspection.src.history capture /input/field/capture.json /tmp/field-observation.json
+docker compose cp tools:/tmp/field-observation.json input/field/observation.json</pre>
+<p>设置 roster_profile 为 Die profile 名称，例如 die。需同时提供 pods.json。程序核对观测摘要、来源、集群、命名空间、库存版本、观测有效期和 Pod 所在主机。不要把同一批卡同时写入 assets.csv。此步骤仅导入设备清单。作业归属还需第 11 节的有效分配时段，不能从单次快照推断历史。</p></details>
+<h3>第四步　处理客户原始日志</h3>
+<p>将获准的脱敏样本保存为 input/field/raw.jsonl，每行一个 JSON 或一个含 _source 的 ES 命中。参考<a href="../site-assist/raw.jsonl">样例</a>。每批最多 10 万行，每行最多 262144 字符。配置 normalize.fields，左边是标准字段，右边是原始路径。支持扁平键与嵌套对象。</p>
+<table><tr><th>客户字段或条件</th><th>处理办法</th></tr>
+<tr><td>@timestamp、host.name、kubernetes.pod.uid</td><td>UTC 毫秒整数或带时区时间。由清单将 host 解析为 node_uid。提供 Pod 时用 UID 校验，只有名称无法确认。</td></tr>
+<tr><td>message、event.action、event.id、maintenance</td><td>phrases 使用区分大小写的字面子串匹配唯一模板。原始事件 ID 必须稳定，expected 必须是明确的布尔值。恢复和计划事件留给巡检引擎单列。默认不输出消息原文。短语匹配规则可通过 retain_phrases 仅保留批准的固定短语。</td></tr>
+<tr><td>cluster_id、source、namespace、log_source、role、stage、load、sampling</td><td>优先逐条映射。仅当整条流的归属和采样已验证且一致，才可设置 normalize.verified_stream=true，并在 normalize.stream 填这些已核实的常量。与原记录冲突时拒绝。禁止用流常量补造事件身份、动作、心跳或维护标记。</td></tr>
+<tr><td>type → kind</td><td>普通事件 log、投递心跳 heartbeat、独立请求 request、设备事件 a3_resource_event。缺 type 时只按普通日志处理。请求按节点、Pod、日志源及原始请求 ID 在批内去重。频率验收另核实跨批去重。</td></tr></table>
+<pre>bash deploy/site-assist.sh logs field field-logs</pre>
+<p>检查 summary.json 的 rejected、missing_node_streams 和 complete，再核对 normalized.jsonl。node_logs 为同一类节点生成目标，cohort 必须符合真实负载。需不同角色、Pod 或端口时用完整 log_scan。心跳按三段核对，缺少分母或心跳时不能把零命中作为健康。只有 message、时间和主机时，先保留夜莺原文检索能力，向采集链路补齐证据。没有结构化设备事件时填 logs=null，没有可验证的主动日志流时移除 node_logs。</p>
+<p>转换过程只写本地文件。由客户采集平台核对生成的 index-mapping.json，将同等转换部署到获准的新索引或视图，保留原始索引。先在夜莺验证已知时间窗，再按第 8 节验收。主动扫描与设备事件是两条独立路径。转换器不能替代长期采集或自动建立索引。</p>
+<h3>第五步　生成候选计划并分批验收</h3>
+<pre>bash deploy/site-assist.sh build field field-one pilot
+bash deploy/site-assist.sh probe field-one field-probe</pre>
+<p>先把 stages.pilot 改成单一真实节点，stages.rack 改成选定故障域主机列表。build 只生成文件。用 inventory.html、coverage.html 和 gaps.jsonl 对账。probe 在客户授权后通过夜莺查询单节点当前窗口，最多 16 次已映射指标请求及一次设备事件请求，不执行主动日志扫描、历史比较或诊断。probe.html 会列出原始返回是否完整和归一末值。验证初期 verified_prom=false 可出现未决，须按第 7 节核实完整性。探针成功也不代表日志和作业已验收。</p>
+<pre>test ! -e input/pilot.next.json &amp;&amp; cp input/field-one/candidate.json input/pilot.next.json
+# 接第 9 节预检与第 10 节发布。计划 ID 为 plan_id 加上阶段名，例如 site-pilot。
+# 单节点签收后再按需执行，不会自动替换生产登记。
+bash deploy/site-assist.sh build field field-rack rack
+bash deploy/site-assist.sh build field field-all all</pre>
+<p>先核实预期、已计划、未映射、未查询和可判定数量，再核对实际请求预算、时延与已知故障样本。仅全量阶段允许直接传入 log_scan、workload、workflow 和 alert_scan。跨阶段不得覆盖其他登记，按第 14 节保留回退副本。客户原始导出、节点名单和报告均留在现场。</p>
+<a class="top" href="#toc">返回操作目录 ↑</a></section>
+
+<section id="p07"><h2>07　Prometheus 对接和指标映射</h2><p>9.4.0-sre.9 的<a href="../../docs/system/ascend-sre-brief.html#appendix">判定规则附录</a>覆盖指标、日志与人工复核资料。所有 162 个目录项都有程序判据或证据检查。先核对目标清单及字段映射，已有现场策略和双基线优先。芯片频率阈值需在 baseline.members 登记对应节点与 Die 的有效绑定及已核实的活跃负载。规则版本更新会生成独立任务，切换前按授权留存原报告。</p>
+<h3 id="reference-groups">可选历史查询与同组比较</h3>
+<p>参考<a href="../../modules/cluster_inspection/examples/reference-groups.json">六节点模拟计划</a>。在 plan 增加 reference_groups，复用夜莺数据源 ID、标签、单位与库存。先预检再小范围验证。</p>
+<ol><li>每组指定 metric、objects、cohort、revision。对象使用库存完整标签，比例指标同时登记分母，光模块温度和电压还须登记在位指标。同一指标不与旧 baseline 混用。</li>
+<li>确认规格、角色、活跃负载、阶段、采样和对象绑定一致后才设 verified=true。按节点 UID、交换机 UID、Rank、尝试或运行 ID 识别独立代表。每组同一个代表只选一个对象，至少 6 个代表。不能用同机多个盘充当多台主机。</li>
+<li>valid_from_ms 至 valid_to_ms 为绑定有效期，左闭右开，覆盖历史和当前时段。from_ms 至 until_ms 是已核实可比的历史范围，含两端，须早于事故窗且不超过 1 小时。exclude 填维护、已知故障等毫秒闭区间列表。不会自动认定健康。滚动计划须保证整个有效期可比，过期后更新登记。</li>
+<li>period_ms 是采样间隔，plan.max_gap_ms 不能低于该值。tolerance_ms 默认 0，可设小于半个周期的非负整数。按真实时间差计算速率。当前以事故结束时刻、历史以 until_ms 为锚点。选择与抓取时刻对齐的窗口。比值分子分母必须同刻。</li>
+<li>direction 为 high 或 low，minimum_change 使用原值、每秒速率或增量比值对应的正数。读时延为秒/次。当前末三点与至少 20 个独立参考段及其他 5 个代表比较。原值每段 3 点，速率与比值每段 4 点，最多 128 段。不能把重复抓取的同一业务事件当作多次完成。</li>
+<li>核对预检 history_request_cap 和 history_request_shortfall。当前指标及重试优先，历史使用剩余请求数和时限。摘要 baseline.history_requests 为实际历史请求数。预算不足、采样错位或无分母时查 baseline 证据。</li></ol>
+<p>旧的纯固定计划可在与 plan 同级的位置加 cross_checks=true 启用联合分析。常规工作流、带日志、告警或自动历史的任务默认开启，可用 false 关闭新增组合提示。移除 reference_groups 和新增日志库登记即可恢复原查询范围。</p>
+<p><b>首次使用全量规则。</b> 在 plan 登记 max_gap_ms。窗内变化规则至少需要 23 个连续有效采样点，相邻增量、速率和比值需要 24 点。15 秒采样要为 24 点预留至少 345 秒并考虑抖动。首批可先预检查询量。窗口过短时保持未决，不应为凑点数增加训练负担。</p>
+<p><a href="../../docs/system/a3-inspection-review.html">A3 核心评审</a>列出各域可用条件。按实际采样周期和适用资产确定检查范围。K8s 按事故时 UID 映射，节点条件需区分 condition 与 status，PVC 确认驱动支持。4 项训练日志归一指标须显式映射，重复抓取同一次保存不能用于计算持续偏移。examples/a3-log-incident.json 为合成计划，现场需替换索引、模板、对象、告警绑定和投递心跳。</p>
+<p>模板名以 _X 结尾时在库存中给出 link 或 lane 的非负十进制编号。程序按编号分批，将 X 替换为数字，或使用映射后的统一序列及对应编号标签。up 按 job 和 instance 归属，作业阶段按 namespace、run_id、rank 和 phase 归属。非设备对象不发起伪造的设备日志查询。最近完成时间为 Unix 秒，延迟线由 progress_limit_ms 给定。</p>
+<p>原模拟字段只在合成输入中可直接查询。客户现场需显式映射同义指标并确认单位，两个派生回放状态不接现场。每条判据的条件、来源与局限见<a href="../../docs/system/inspection-rule-sources.html#metrics">规则台账</a>。</p>
+<p><strong>先核对客户原始值。</strong> 选取一个具体物理节点、一个芯片、一个有连续样本的 5 分钟历史窗口。在客户查询台和夜莺使用同一查询时间。下例与试点模板一致，实际名称来自客户样本。</p>
+<pre><code class="language-text">site_chip_fault{cluster=&quot;replace-cluster&quot;,host_uid=&quot;replace-node&quot;,die=&quot;0&quot;}
+site_network_ok{cluster=&quot;replace-cluster&quot;,host_uid=&quot;replace-node&quot;,die=&quot;0&quot;}
+</code></pre>
+<p>在真实回包中检查 <code>origin="customer_observed"</code>。若查询能命中但只有 IP、instance 或 Pod 名，先取得事故时的 UID 对照。有多个副本或采集器时确认同一身份只产生一条序列。不要取 max 抹掉冲突。若缺稳定标签，由客户侧规则、受控适配层或已批准的物化视图补齐，并验证历史窗口是否已有这些标签。</p>
+<table>
+<thead>
+<tr>
+<th>标准语义</th>
+<th>本模板中的现场键</th>
+<th>验收方法</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>cluster_id / node_uid / vdie_id / source</td>
+<td>cluster / host_uid / die / origin</td>
+<td>身份值逐字匹配，芯片编号用字符串，节点名称不能直接当 UID。source 的值必须与计划一致</td>
+</tr>
+<tr>
+<td>npu_chip_info_health_status</td>
+<td>site_chip_fault，healthy=0</td>
+<td>用已知好、坏样本确认 0 正常、1 异常，客户相反时改配置</td>
+</tr>
+<tr>
+<td>npu_chip_info_network_status</td>
+<td>site_network_ok，healthy=1</td>
+<td>同样验证两种状态，其他枚举不可硬套二值</td>
+</tr>
+<tr>
+<td>采样连续性</td>
+<td>max_gap_ms 示例 60000</td>
+<td>按客户实际采样周期和容忍缺口确定，核对停采与下采样</td>
+</tr>
+<tr>
+<td>单位转换</td>
+<td>scale</td>
+<td>磁盘累计读写时长和 CPU、内存、I/O 压力等待累计时长支持正数比例转换，毫秒到秒为 0.001。其他语义变化先转换再接入</td>
+</tr>
+</tbody>
+</table>
+<p>夜莺代理将表单 POST 到 <code>基础地址/api/v1/query</code>，传入区间选择器和结束时间，要求成功的 matrix 回包。五分钟闭区间对应 <code>[300001ms]</code>，time 为 Unix 秒含毫秒。只开放 query_range 会失败。标签映射是键名一对一转换，不会重写任意标签值或执行现场自定义 PromQL。source 在回包中核验，租户隔离必须由上游执行。</p>
+<p>先保留 <code>verified_prom=false</code>，预期可能显示 <code>unverified_backend</code>。确认网关没有静默截断、缺分片、错误降采样或丢失标签，已与已知样本和独立清单对账后，才由负责人决定是否改为 true。该开关本身不能修复缺测或错误映射。</p>
+<a class="top" href="#toc">返回操作目录 ↑</a></section><section><h3>可选 A3 厂商判据</h3>
+<p>见<a href="../../docs/system/inspection-rule-sources.html#vendor">来源与判据台账</a>。离线包内 modules/cluster_inspection/examples/vendor-a3.json 为合成示例。选择与已核实作业相符的 profile、source_ref 和额定值，登记频率、温度、实际 AI Core 利用率与功耗。仅同型号、同策略的已核实目标共用一个额定值。旧计划无需改动。缺少额定值时使用工具回退值并单列来源。核对时不要混用时钟、利用率和温度单位。</p>
+<p>网络复核仅处理已导出的单端口 JSON。按现场版本、单位和端口映射核证后，在解包根目录以本机已经加载的工具镜像执行下例，文件换成实际的核实输入。程序不登录设备。</p>
+<pre>docker run --rm --network none -v "$PWD/modules/cluster_inspection/examples:/evidence:ro" --entrypoint python sreagent/tools:9.4.0-sre.9 -m modules.cluster_inspection.src.vendor_rules /evidence/vendor-ber.json</pre></section>
+<section id="p08"><h2>08　Elasticsearch 对接和日志分级验收</h2><p><b>可选规则库。</b> 参考<a href="../../modules/cluster_inspection/examples/extended-logs.json">扩展日志计划</a>。在 log_scan.sources 的数据源内设置 library。使用真实的 name、index、scope、targets、verified 和字段映射。变更时更新登记版本。</p>
+<pre>{"library":{"name":"bmc.sel","product_version":"lab-v1"}}</pre>
+<p>bmc.sel、bmc.current 用 node，组件 BMC。switch.active 用 port，组件 SWITCH。上游按库名归一 code_family，code 使用 0x 前缀与大写十六进制，保留前导零和原长度。要求精确版本与 raise 动作。lab-v1 仅供模拟。核实码表对应版本后再启用，不能将同值驱动码直接转为 BMC 码。</p>
+<p>频率库 network-retry、storage-read-retry 用 node，hccl-retry、data-read-retry 用 pod。使用同名 template 和 retry 动作。library.rate 指定分母、最少次数、最小增幅、倍数及对照数。history_offsets_ms 在源上登记。每请求口径需去重请求流，按分钟口径需稳定采样。示例有 4 个刻意缺少分母的未决项。预检核对 ES 预算。告警绑定未登记时显示未知。</p><p>每请求频率规则可在 rate 中配置正整数 min_requests。低于该门槛的当前窗口标记未决，相关历史窗口和同伴也不参与比较。省略时只要求分母大于零。Pod 历史比较需要覆盖各个历史窗口的真实作业成员分段，仅有本次窗口成员时请勿假定历史可比。</p>
+<table>
+<thead>
+<tr>
+<th>目的</th>
+<th>必备条件</th>
+<th>缺失时怎样交付</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>夜莺交互查日志</td>
+<td>授权索引、正确时间字段、可搜索的正文和对象条件</td>
+<td>先以已知原文和时间核对。可用于人工复核</td>
+</tr>
+<tr>
+<td>固定计划设备事件</td>
+<td><code>site_mapping.logs</code> 及结构化 <code>a3_resource_event</code></td>
+<td>尚未标准化时明确填 <code>"logs": null</code>，保留日志未覆盖状态</td>
+</tr>
+<tr>
+<td>主动异常日志检查</td>
+<td>独立 <code>log_scan</code>、库存、目标、规则和完整性证据</td>
+<td>缺少来源、心跳、计划标记或统计分母时，只签收已验证的能力</td>
+</tr>
+</tbody>
+</table>
+<h3>在客户授权的 ES 查询控制台先验一条</h3>
+<p>把下面的索引、字段名、标识、时间换成客户提供的值。示例针对直接 keyword 字段。若字符串精确字段在 .keyword 子域，应修改 term 的键名，_source 仍选原字段。只取必要字段，不导出日志全文。</p>
+<pre><code class="language-text">POST /replace-device-events/_search?allow_partial_search_results=false
+{
+  &quot;size&quot;: 1, &quot;track_total_hits&quot;: true,
+  &quot;_source&quot;: [&quot;cluster&quot;,&quot;host_uid&quot;,&quot;origin&quot;,&quot;event_time&quot;,&quot;event_kind&quot;,&quot;ns&quot;],
+  &quot;query&quot;: {&quot;bool&quot;: {&quot;filter&quot;: [
+    {&quot;term&quot;: {&quot;cluster&quot;: &quot;replace-cluster&quot;}},
+    {&quot;term&quot;: {&quot;host_uid&quot;: &quot;replace-node&quot;}},
+    {&quot;term&quot;: {&quot;origin&quot;: &quot;customer_observed&quot;}},
+    {&quot;term&quot;: {&quot;event_kind&quot;: &quot;a3_resource_event&quot;}},
+    {&quot;range&quot;: {&quot;event_time&quot;: {&quot;gte&quot;: 1767225600000, &quot;lte&quot;: 1767225900000, &quot;format&quot;: &quot;epoch_millis&quot;}}},
+    {&quot;bool&quot;: {&quot;minimum_should_match&quot;: 1, &quot;should&quot;: [
+      {&quot;term&quot;: {&quot;ns&quot;: &quot;training&quot;}},
+      {&quot;bool&quot;: {&quot;must_not&quot;: {&quot;exists&quot;: {&quot;field&quot;: &quot;ns&quot;}}}}
+    ]}}
+  ]}}
+}
+</code></pre>
+<h3>设备事件样本</h3>
+<p>工具请求 <code>POST /具体索引/_search?allow_partial_search_results=false</code>。以客户已存在的一条事件验证，不向生产写测试数据。下面展示与模板一致的脱敏 _source 形状。</p>
+<pre><code class="language-json">{
+  &quot;cluster&quot;: &quot;replace-cluster&quot;, &quot;host_uid&quot;: &quot;replace-node&quot;,
+  &quot;origin&quot;: &quot;customer_observed&quot;, &quot;event_kind&quot;: &quot;a3_resource_event&quot;,
+  &quot;event_time&quot;: &quot;2026-01-01T00:02:00Z&quot;,
+  &quot;ns&quot;: &quot;training&quot;, &quot;module&quot;: &quot;driver&quot;, &quot;event_id&quot;: &quot;ev-01&quot;
+}
+</code></pre>
+<ul>
+<li>字段映射须为扁平字段。<code>keyword_suffix</code> 统一选空字符串（字段本身为 keyword）或 <code>.keyword</code>（存在该子字段）。日期字段支持 epoch_millis 范围检索，返回的 _source 时间须为带时区的 ISO 8601 字符串。命中保留 _id 和 _source。</li>
+<li>设备事件映射使用小写字母、数字、下划线和短横线的单一索引名，首字符为小写字母或数字。工具校验回包 _index，滚动别名、跨日通配及含点的索引有兼容风险。需要时由客户发布经过核验的兼容读视图或适配服务。设备事件接受同命名空间或不带命名空间的共享设备记录，后者不直接归属某个作业。</li>
+<li>在客户 ES 控制台用同一索引、时间范围、cluster、origin、event_kind、host_uid 过滤，记录命中数及一条 _id。核查 timed_out=false、失败分片 0、成功分片等于总数、hits.total.relation=eq。多页时提供稳定、唯一、可排序的 event_id。不能用其他窗口的空结果验证接入成功。</li>
+</ul>
+<h3>普通日志怎样进入自动检查</h3>
+<p>参考随包 <code>modules/cluster_inspection/examples/log-incident.json</code> 的 log_scan。每个来源单独登记 name、index、scope、targets、fields、keyword_suffix、rules、verified。来源名称须对应日志的 log_source。支持 node、pod、switch、port。Pod 还需 namespace、job_uid、attempt_id、pod_uid 和有效分配。现场日志必须先与标准目标、角色 role、阶段 stage、负载 load、采样 sampling 对齐。</p>
+<p>同一窗口按三段检查 <code>kind=heartbeat</code>，异常记录使用 <code>kind=log</code>，可用 <code>kind=request</code> 提供请求分母。<code>expected</code> 需为布尔值，用于区分计划事件。<code>origin_id</code> 用于同源归并。规则可选择 message 短语、template 或 code，代码需配套 code_family、component、product_version。频率异常要核实可比样本。设备事件映射不会自动代理这些字段。若客户只有多行自由文本，先在现有日志处理管道补齐可证实字段，不能伪造心跳或把未知维护状态一律标成 false。</p>
+<a class="top" href="#toc">返回操作目录 ↑</a></section><section id="p09"><h2>09　建立试点计划与只读预检</h2><p>使用<a href="#assist">现场助手</a>生成候选文件后，可跳过本节复制试点模板的操作，直接执行只读预检。下文的 pilot-a3-01、training 替换成实际 ID 与命名空间。</p><h3>规则库和配置后台</h3>
+<p>每个计划只需声明已接入的指标及目标。程序自动加载 9 项直接信号和 16 项内置候选中适用的部分。候选规则需提供采样间隔上限 max_gap_ms。算法需要的分母、活跃负载或比较样本仍须具备。无统一阈值的设备规格可以在现场通用策略中维护一次，个别计划可覆盖。所有规则均不会自动扩展已登记的查询范围。</p>
+<p>可选后台沿用 admin.compose.yaml。只查看巡检规则库时使用随包空目录即可。需要导入 Profile 时再设置 SRE_ADMIN_CAPTURE_DIRECTORY 指向已有采集目录。在部署目录执行以下操作。</p>
+<pre>mkdir -p input/inspection input/profiles
+docker compose -f compose.yaml -f admin.compose.yaml up -d</pre>
+<p>直接打开 http://127.0.0.1:18090/inspection.html，按类型搜索规则并查看每个计划匹配结果。无后台登录，任何可访问者都能修改配置，保持回环监听。高级设置用于导入登记草稿、调整现场标准、核验查询量和发布版本。示例 modules/cluster_inspection/examples/builtin-registry.json 可用于离线预检，不可直接作为客户计划。</p>
+<p><b>选择一种登记路径。</b> 使用后台时先导入现有登记并发布，确认 input/inspection/registry.json 存在，设置 SRE_INSPECTION_REGISTRY=/input/inspection/registry.json。后续命令中的正式文件路径也相应替换。纯文件方式继续使用下面的 input/registry.json。</p>
+
+<p>先选一个客户能独立确认的历史窗口。下面的配置只针对一个芯片、两项健康指标、一个设备事件索引。试点不覆盖主动日志统计、作业分配、告警或自动触发。首次安装时复制模板到候选路径。</p>
+<pre><code class="language-bash">umask 077
+test ! -e input/pilot.next.json &amp;&amp; cp deploy/site-pilot.example.json input/pilot.next.json
+</code></pre>
+<ol>
+<li>编辑 <code>input/pilot.next.json</code>。namespace 与环境一致，users 使用登录名。将 cluster_id、时间、资产、源字段、索引替换为客户实值。时间为 Unix 毫秒，固定窗口大于零且不超过 1 小时。样例日期为 2026-01-01 UTC，不可原样验收。</li>
+<li><code>plan.groups</code> 是准备查的对象和指标。<code>snapshot</code> 必须从客户独立资产库存及该型号适用能力清单生成，不能从 Prometheus 实际返回对象倒推。两者的 cluster_id、source、起止时间必须一致。资产编号为字符串。当前示例健康极性是假设值。</li>
+<li><code>site_mapping</code> 与 plan 同级，字段更名修改 revision。labels 必须恰好覆盖所用身份键和 source。指标只能选本版支持的目录项，缺映射会留下未查询记录。日志尚未接通时把 logs 改成 null 并在签收单列缺口。</li>
+<li>试点结束后按实际设备能力分组扩容。以同一事故窗口对比预期、计划、已取数、可判断数量。先限定少量节点，再扩到同一故障域和全集群。每批调整请求上限前与客户确认并发和总时限。</li>
+</ol>
+<h3>随包模板全文 · 使用本版工具镜像与夜莺原生代理</h3>
+<pre><code class="language-json">{
+  &quot;namespace&quot;: &quot;training&quot;,
+  &quot;plans&quot;: [{
+    &quot;users&quot;: [&quot;sre-pilot&quot;],
+    &quot;nightingale&quot;: {&quot;prom&quot;: 7, &quot;es&quot;: 9},
+    &quot;verified_prom&quot;: false,
+    &quot;budget&quot;: {
+      &quot;size&quot;: 1, &quot;prom_workers&quot;: 1, &quot;es_workers&quot;: 1,
+      &quot;prom_requests&quot;: 2, &quot;es_requests&quot;: 1, &quot;seconds&quot;: 30
+    },
+    &quot;plan&quot;: {
+      &quot;inspection_id&quot;: &quot;pilot-a3-01&quot;,
+      &quot;cluster_id&quot;: &quot;replace-cluster&quot;,
+      &quot;source&quot;: &quot;customer_observed&quot;,
+      &quot;start_ms&quot;: 1767225600000,
+      &quot;end_ms&quot;: 1767225900000,
+      &quot;max_gap_ms&quot;: 60000,
+      &quot;groups&quot;: [{
+        &quot;inventory&quot;: [{&quot;node_uid&quot;: &quot;replace-node&quot;, &quot;vdie_id&quot;: &quot;0&quot;}],
+        &quot;metrics&quot;: [&quot;npu_chip_info_health_status&quot;, &quot;npu_chip_info_network_status&quot;]
+      }]
+    },
+    &quot;snapshot&quot;: {
+      &quot;revision&quot;: &quot;cmdb-v1&quot;,
+      &quot;cluster_id&quot;: &quot;replace-cluster&quot;,
+      &quot;source&quot;: &quot;customer_observed&quot;,
+      &quot;start_ms&quot;: 1767225600000,
+      &quot;end_ms&quot;: 1767225900000,
+      &quot;capabilities&quot;: {
+        &quot;chip&quot;: [&quot;npu_chip_info_health_status&quot;, &quot;npu_chip_info_network_status&quot;]
+      },
+      &quot;assets&quot;: [{&quot;profile&quot;: &quot;chip&quot;, &quot;labels&quot;: {&quot;node_uid&quot;: &quot;replace-node&quot;, &quot;vdie_id&quot;: &quot;0&quot;}}]
+    },
+    &quot;site_mapping&quot;: {
+      &quot;revision&quot;: &quot;site-v1&quot;,
+      &quot;labels&quot;: {&quot;cluster_id&quot;: &quot;cluster&quot;, &quot;node_uid&quot;: &quot;host_uid&quot;, &quot;vdie_id&quot;: &quot;die&quot;, &quot;source&quot;: &quot;origin&quot;},
+      &quot;metrics&quot;: {
+        &quot;npu_chip_info_health_status&quot;: {&quot;name&quot;: &quot;site_chip_fault&quot;, &quot;healthy&quot;: 0},
+        &quot;npu_chip_info_network_status&quot;: {&quot;name&quot;: &quot;site_network_ok&quot;, &quot;healthy&quot;: 1}
+      },
+      &quot;logs&quot;: {
+        &quot;index&quot;: &quot;replace-device-events&quot;,
+        &quot;keyword_suffix&quot;: &quot;&quot;,
+        &quot;fields&quot;: {
+          &quot;cluster_id&quot;: &quot;cluster&quot;, &quot;source&quot;: &quot;origin&quot;, &quot;node_uid&quot;: &quot;host_uid&quot;,
+          &quot;kind&quot;: &quot;event_kind&quot;, &quot;@timestamp&quot;: &quot;event_time&quot;, &quot;namespace&quot;: &quot;ns&quot;,
+          &quot;component&quot;: &quot;module&quot;
+        }
+      }
+    }
+  }]
+}
+</code></pre>
+<h3>不访问后端的预检</h3>
+<p>在已启动 tools 的部署机执行。命令中的 training 和 pilot-a3-01 以及下方探针中的计划 ID 要与登记一致。示例用 tools 镜像里的完整运行模块。输入目录对容器只读，遗漏清单写容器 /tmp 后导出。每次使用新路径。若预检失败先修复，勿发布候选文件。</p>
+<pre><code class="language-bash">umask 077
+GAPS=&quot;omissions-$(date +%s).jsonl&quot;
+docker compose exec -T tools python -B -m modules.cluster_inspection.src.preflight \
+  /input/pilot.next.json training pilot-a3-01 &quot;/tmp/$GAPS&quot; &amp;&amp;
+docker compose cp &quot;tools:/tmp/$GAPS&quot; &quot;./$GAPS&quot; &amp;&amp;
+chmod 600 &quot;./$GAPS&quot; &amp;&amp; wc -l &quot;./$GAPS&quot;
+</code></pre>
+<p>原模板的预期输出为 <code>scope=snapshot</code>、<code>planned_queries={"prom":2,"es":1}</code>、<code>expected_pairs=planned_pairs=2</code>、遗漏 0 行。变更后按实际清单重算。scope=plan_only 表示仅能核对计划内覆盖。遗漏文件含资产信息，按内部证据管理。预检通过只说明结构和预算可检查。</p>
+<a class="top" href="#toc">返回操作目录 ↑</a></section><section id="p10"><h2>10　发布、发起巡检与下载报告</h2>
+<p>进入变更窗口，确认已保存旧报告和登记副本，无在办任务。把已通过验证的候选文件在同一目录内替换为正式文件。<strong>初装首次发布</strong>可执行以下命令，已有登记时先按第 14 节备份，切勿覆盖其他获批计划。</p>
+<pre><code class="language-bash">test ! -e input/registry.json &amp;&amp; mv input/pilot.next.json input/registry.json
+# 编辑 .env，将原有空值改为 SRE_INSPECTION_REGISTRY=/input/registry.json
+docker compose config -q
+docker compose up -d --force-recreate tools nightingale
+docker compose ps
+docker compose logs --tail=60 tools nightingale
+</code></pre>
+<p>两端同时需要登记路径环境值。夜莺据此开放工具，tools 读取 JSON。后续同路径登记变更会触发校验刷新，计划内容变化可能使旧任务失去访问资格。每次修改保留版本和上线时间。修改环境值或证书挂载时重建对应容器。</p>
+<h3>发布试点后从 tools 经过夜莺各查一次</h3>
+<p>执行前将下方 pilot-a3-01 替换为实际计划 ID。</p>
+<p>以下命令只适用于上面无 workflow、单目标的已发布计划。使用正式客户端发出一个指标请求和一个设备事件请求，不打印令牌、原文或标签。获客户查询授权后执行。不要对着默认示例地址反复尝试。</p>
+<pre><code class="language-bash">docker compose exec -T tools python -B - &lt;&lt;'PY'
+import os, time
+from modules.cluster_inspection.src import service, batch, fleet, nightingale
+item = service.registry(os.environ[&quot;SRE_INSPECTION_REGISTRY&quot;], os.environ[&quot;SRE_TOOLS_NAMESPACE&quot;])[&quot;pilot-a3-01&quot;][0]
+fetch = nightingale.reader(item)
+plan, site = item[&quot;plan&quot;], item[&quot;site_mapping&quot;]
+base, jobs, _, _ = fleet.prepare(plan, 1)
+base.update(_site=site, namespace=os.environ[&quot;SRE_TOOLS_NAMESPACE&quot;])
+keys, targets, names = jobs[&quot;prom&quot;][0]
+name = names[0]
+query = batch.metric_request(site[&quot;metrics&quot;][name][&quot;name&quot;], keys, targets,
+                             plan[&quot;start_ms&quot;], plan[&quot;end_ms&quot;], site[&quot;labels&quot;], site.get(&quot;node_aliases&quot;))
+body, status, reason = batch.request(fetch, &quot;prom&quot;, &quot;/api/v1/query&quot;, query, time.monotonic()+6)
+if body is not None:
+    rows, status, reason = batch.parse_metric(body, name, keys, targets, plan[&quot;start_ms&quot;],
+        plan[&quot;end_ms&quot;], item[&quot;verified_prom&quot;], plan[&quot;source&quot;], site)
+    print(&quot;points&quot;, len(rows))
+print(&quot;Prom&quot;, status, reason)
+field, targets = jobs[&quot;es&quot;][0]
+logs = batch.read_logs(base, field, targets, fetch, time.monotonic()+6)
+print(&quot;ES&quot;, logs[&quot;query_status&quot;], logs[&quot;reason&quot;], &quot;events&quot;, len(logs[&quot;events&quot;]))
+PY
+</code></pre>
+<p>已知样本应有 points，核对数量和预期采样间隔。默认可能显示 unknown / unverified_backend。已知事件窗口需有 events 且核查完整性。0 条记录时先查客户源、实际索引、命名空间、时间和映射。脚本退出成功也须阅读输出的状态。该探针未查第二个指标，全部数据以正式任务复核。</p>
+<p>批量查询走 <code>POST /api/n9e/proxy/7/api/v1/query</code> 和 <code>POST /api/n9e/proxy/9/具体索引/_search?allow_partial_search_results=false</code>。核对夜莺侧 log_query_access 审计与上游查询量。拒绝请求或故障时保留失败，禁止自动切换直连。</p>
+<h3>在 Nightingale AI 中输入</h3>
+<blockquote>
+<p>使用 training-inspection，执行已授权计划 pilot-a3-01。先返回任务 ID、来源、起止时间、库存版本、映射版本和计划请求数。完成后列出预期、实查、异常、缺测和未查范围，展示一条指标证据及一条设备事件引用，给出可下载报告。不要启动专项诊断或修改生产系统。</p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th>核验顺序</th>
+<th>工具及输入</th>
+<th>现场要记录的结果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td><code>start_cluster_inspection({"plan_id":"pilot-a3-01"})</code></td>
+<td>task_id、cluster_id、source、时间窗、mapping_revision、missing_metric_mappings、logs_mapped、planned_queries 和 request_caps</td>
+</tr>
+<tr>
+<td>2</td>
+<td><code>get_inspection_status</code>，传 task_id</td>
+<td>终态、进度、incomplete_batches 与 first_gap_ref。重复提交可能复用同一用户同一版本任务</td>
+</tr>
+<tr>
+<td>3</td>
+<td><code>get_inspection_summary</code>，传 task_id</td>
+<td>库存对账、metric_checks、已启用的 log_checks、查询失败和 report_path</td>
+</tr>
+<tr>
+<td>4</td>
+<td><code>get_inspection_evidence</code>，传 task_id、返回的 ref、position=0</td>
+<td>按返回引用点查。指标可用 metric-checks，批次可用返回的 prom 或 es 引用。与原始值和时间对账</td>
+</tr>
+<tr>
+<td>5</td>
+<td>当前任务所有者登录后打开返回的 report_path</td>
+<td>相对路径形如 <code>/api/n9e/sre-inspections/任务ID/report</code>。保存 HTML，断网打开，核实范围、证据和缺项</td>
+</tr>
+</tbody>
+</table>
+<p>换一个没有计划授权的用户尝试启动，再用另一用户访问已知报告路径，均应拒绝。不要将 tools 端口直接交给浏览器。若需复查变化后的数据，先确认任务是否复用。按审批登记独立的新计划 ID 和真实窗口，保留旧版本证据。</p>
+<a class="top" href="#toc">返回操作目录 ↑</a></section><section id="p11"><h2>11　扩大覆盖与手动巡检</h2>
+<p>随包的 <code>modules/cluster_inspection/examples/</code> 均为演示材料，不能把 synthetic 数据标为真实观测。每次只增加一种能力，先预检再开通。两个计划不能重用同一 inspection_id。</p>
+<table>
+<thead>
+<tr>
+<th>能力</th>
+<th>参考文件</th>
+<th>必须替换或核验</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>全量库存与策略</td>
+<td>inventory-registry.json、policy-registry.json、metric-incident.json</td>
+<td>节点、设备、交换机端口、适用目录、单位、阈值、连续点数、告警规则关联与版本</td>
+</tr>
+<tr>
+<td>作业归属</td>
+<td>workload-registry.json、history/</td>
+<td>按事故时分配和有效期生成 segments，校验 job_uid、attempt_id、pod_uid、节点和设备。当前 K8s 快照不能替代历史</td>
+</tr>
+<tr>
+<td>主动查告警</td>
+<td>alert-registry.json</td>
+<td>endpoint、业务组、数据源、标签、历史回看、页数、规则读取权限</td>
+</tr>
+<tr>
+<td>日志与联合报告</td>
+<td>log-incident.json、joint-incident.json</td>
+<td>对照第 8 节，使用同一设备和窗口，复核告警、异常指标、日志是否同源或属于其他作业</td>
+</tr>
+<tr>
+<td>手动按作业调查</td>
+<td>workflow-registry.json</td>
+<td>先删除不需要的自动入口和演示时间，填写数据源 ID 与自动任务归属，绑定独立 snapshot</td>
+</tr>
+</tbody>
+</table>
+<h3>固定计划和工作流共用原生代理</h3>
+<p>在每个新计划的 users 同级填写 <code>"nightingale":{"prom":7,"es":9}</code>。从旧直连示例迁移时移除 workflow.datasource，保留该字段将导致预检拒绝。人工调查、告警、定时任务都走上述原生代理。automation_user 用于自动任务与报告归属。首次开通定时任务前先验收人工查询。服务重启时夜莺可能尚未就绪，检查首个周期有无失败，必要时登记补查。</p>
+<p>只有启用主动告警读取时才需另配以下客户夜莺 API 账号。该账号仅用于告警接口。</p>
+<pre><code class="language-ini">SRE_INSPECTION_TRAINING_N9E_URL=https://n9e.example.invalid
+SRE_INSPECTION_TRAINING_N9E_TOKEN='REPLACE_N9E_USER_TOKEN'
+</code></pre>
+<ul>
+<li><strong>人工调查</strong>　workflow 必须有 window_seconds、token_budget、max_steps 及同级 snapshot。配置 job_name 时要同时提供 workload。调用 <code>investigate_training_job</code>，传 job_name、end_ms、可选 start_ms 和 symptom。重名时先从获授权的候选中确认 plan_id。通过 <code>list_cluster_inspections</code> 看历史，<code>get_inspection_diagnosis</code> 查看补证、停止原因和联合解释。</li>
+<li><strong>仅限手动。</strong>不配置定时器和入站告警触发。已有旧版本应先清除调度配置、巡检回调和周期巡查清单。</li>
+<li><strong>可选模型补证</strong>　默认关闭。启用 model_selector 时给 tools 配 <code>SRE_INSPECTION_MODEL_URL</code>（完整聊天接口）、<code>SRE_INSPECTION_MODEL</code>、<code>SRE_INSPECTION_MODEL_TOKEN</code>。核对 choices[0].message.content 和 usage.total_tokens。max_steps 上限 12。补证预算不能替代夜莺聊天总用量限制，另记录端到端模型累计 token、峰值上下文、耗时和失败情况。</li>
+</ul>
+<h3>主动查询客户夜莺告警</h3>
+<p><code>alert_scan.sources[].endpoint="TRAINING"</code> 对应上面的 N9E 两个变量。使用 <code>X-User-Token</code> 访问客户夜莺，不填 Bearer 前缀。按实际版本核实下列 v9.4.0 路径。通过受信 HTTPS 入口访问，直接使用 <code>http://nightingale:17086</code> 不符合此客户端的远程地址校验。</p>
+<pre><code class="language-text">GET /api/n9e/alert-cur-events/list
+GET /api/n9e/alert-his-events/list
+GET /api/n9e/busi-groups/alert-rules   （启用 rules 时）
+</code></pre>
+<p>以已知活跃和恢复事件各一条，对比业务组、数据源、标签、事件时间与规则、分页数量。组 ID 和数据源 ID 来自被查夜莺。验证前保留 verified=false。遇到截断、权限不足或服务失联，报告告警覆盖未知，仍单独检查指标和日志。没有告警不构成设备正常的证明。</p>
+<h3>现场缺少交换机、应用指标或日志源</h3><p>先核实资产范围，再按<a href="../../modules/cluster_inspection/docs/domain-refactor.html#setup">分领域接入示例</a>配置。无 ES 时可只登记 nightingale.prom；已存在但没有监控的组件保留应查分母。按<a href="../../modules/cluster_inspection/docs/domain-matrix.html">依赖矩阵</a>检查仍可执行的判据。</p><h3>手动巡检</h3><p>告警查询作为取证步骤保留，不注册自动巡检回调。生产巡检入口限定在夜莺智能体，告警页保留 AI 分析。使用含本次前后端修改的 9.4 构建。夜莺和工具服务均需配置 SRE_INSPECTION_REGISTRY，工具进程必须能读取登记文件。演示环境进入 Nightingale AI 的新建会话，点击 10 分钟或 15 分钟巡检卡。两张卡提交后由夜莺工具桥自动跟踪，.env 中的 SRE_INSPECTION_POLL_SECONDS 默认为 10，可配置为 1 至 120 的整数秒。修改后按原 Compose 参数重建 nightingale 服务。两张卡固定模拟集群，客户现场请在原生对话中明确指定已登记的客户范围与时间，勿用模拟卡验收现场。先验证历史报告可读、查看不新增任务，再验证一次受控巡检。参见<a href="../../modules/cluster_inspection/docs/workflow.html">巡检运行指南</a>。</p><a class="top" href="#toc">返回操作目录 ↑</a></section><section id="p12"><h2>12　可选专项与灰色故障交接</h2>
+<h3>ClusterOps / FaultDiag</h3>
+<p>首轮留空 SRE_CLUSTEROPS_URL。本版桥接的是 MindCluster 26.2.0 ClusterOps /diag。现场先确认协议、诊断影响、数据保留、权限和审批。配置受控 HTTPS 根地址，不加 /diag、账号或查询串，客户端自行追加该路径。桥接代码未提供任意鉴权头配置，有额外认证要求时先通过受控网关完成身份验证。<strong>调用会提交诊断任务</strong>，不能用它做连通性探针。</p>
+<p>只有客户批准、K8s 已证实失败并重新核实归属的 Pod，才用 <code>start_faultdiag</code> 提交 job_name 和 pod_uid，再以 task_id 调 <code>get_faultdiag_result</code>。记录实际覆盖及原始工具来源。作业级诊断不外推到单卡。未开通时保留 K8s 和日志调查能力。</p>
+<blockquote>
+<p><strong>排除演示结果</strong>　未配置 ClusterOps 时，ascendjob 与 volcanojob 的 FaultDiag 提交不可用。batch 类型保留 CPU 演示的合成诊断分支。即使返回成功，也不能算作真实硬件诊断。真实验收须核对来源为 clusterops、客户侧任务、实际时间和覆盖范围。</p>
+</blockquote>
+<h3>慢 Step 交接</h3>
+<p>训练仍在推进而巡检证据不足时，移交 cluster_id、namespace、run_id、attempt_id、step_id、事故时刻、受影响作业和证据引用。完全 Hang、进程退出或节点离线走中断调查。独立的监控信号不能证明灰障节点，也不能把纯等待节点当作自身退化。</p>
+<p>如交付范围包括第二模块，先核验已有阶段证据、执行依赖、工作量和事故时 Rank → Pod → 节点 → 物理设备绑定。<code>input/topology/集群/命名空间/run/attempt/全局rank.json</code> 提供历史绑定，<code>input/profiles</code> 用于已有制品。缺少关键证据时只记录缺口。现场不默认开启新增采集或重度 Profiling。</p>
+<table>
+<thead>
+<tr>
+<th>按需环境键</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SRE_DIAGNOSIS_MODULES=cluster_inspection,step_trace</td>
+<td>开通两模块。只改此值不会生成训练证据</td>
+</tr>
+<tr>
+<td>SRE_DIAGNOSIS_PROMETHEUS_URL、SRE_DIAGNOSIS_STEP_METRIC</td>
+<td>指定训练指标读端和 Step 指标，默认指标 sre_training_step_duration_seconds</td>
+</tr>
+<tr>
+<td>SRE_DIAGNOSIS_ELASTICSEARCH_URL、SRE_DIAGNOSIS_ES_INDEX</td>
+<td>训练执行证据读端及索引，默认 sre-training-evidence-v1</td>
+</tr>
+<tr>
+<td>SRE_DIAGNOSIS_RESOURCE_PREFIX、SRE_DIAGNOSIS_DEVICE_EVENT_INDEX</td>
+<td>资源指标前缀及设备事件索引，默认 sre_、sre-a3-device-evidence-v1</td>
+</tr>
+</tbody>
+</table>
+<p>此路径使用独立客户端和训练数据契约，不继承巡检的 site_mapping 或 Bearer 凭据。先确认可授权的只读入口及实际字段。对接包内 <code>deploy/docs/昇腾训练慢 Step 现场对接与验收指南.md</code> 给出专项数据清单。需要单独验证时，在解包根目录用 Python 3.11+ 执行下列步骤，先按已获批范围填写配置。tools 端口没有映射到宿主机，未提供受控内部路径时不要启用可选工具回调检查。</p>
+<pre><code class="language-bash">test -f a3-acceptance.json || cp deploy/a3-integration.example.json a3-acceptance.json
+# 编辑 a3-acceptance.json，替换作业、证据、时间、端点和检查项
+python3 -m deploy.check_a3_integration a3-acceptance.json \
+  --output &quot;a3-result-$(date +%s).json&quot;
+</code></pre>
+<p>返回码 0 为所选必检项通过，1 为失败，2 为未完成。该结果单独签收，不代替第一模块巡检验收，也不证明生产低开销采集已成立。</p>
+<a class="top" href="#toc">返回操作目录 ↑</a></section><section id="p13"><h2>13　现场验收与常见故障</h2>
+<h3>按客户已知样本逐项签收</h3>
+<table>
+<thead>
+<tr>
+<th>编号</th>
+<th>测试动作</th>
+<th>通过条件</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A01 安装</td>
+<td>核校验值、版本、重启和卷</td>
+<td>服务稳定，专用账号可登录，历史记录保留</td>
+</tr>
+<tr>
+<td>A02 身份</td>
+<td>对照真实 Job、Pod、资产和有效期</td>
+<td>所有者 UID、尝试、节点和采样标签相符。无法证明的历史归属单列</td>
+</tr>
+<tr>
+<td>A03 指标</td>
+<td>已知异常和正常窗口各查一次</td>
+<td>夜莺与巡检的数值、极性、目标和窗口一致，列出未覆盖对数</td>
+</tr>
+<tr>
+<td>A04 日志</td>
+<td>核对已知设备事件，另验已登记日志规则</td>
+<td>事件 ID 和时间可复查，规则命中与人工口径一致。未标准化的来源单列</td>
+</tr>
+<tr>
+<td>A05 缺证</td>
+<td>使用授权的缺数历史窗口或隔离样本</td>
+<td>显示未查询、缺测、失败、截断或未知，不得给出全健康结论</td>
+</tr>
+<tr>
+<td>A06 报告与权限</td>
+<td>所有者下载，非授权用户尝试启动和读取</td>
+<td>下载可离线阅读，越权访问被拒，证据中无凭据</td>
+</tr>
+<tr>
+<td>A07 手动触发边界</td>
+<td>仅接收告警、恢复通知、刷新页面、等待多个周期</td>
+<td>以上动作均不产生巡检任务，人工明确发起后才有任务记录</td>
+</tr>
+<tr>
+<td>A08 规模与时效</td>
+<td>从试点扩大至批准库存</td>
+<td>记录预期、计划、可判断和缺口，查询峰值、从发起到有效结论的耗时和 token 符合双方约定</td>
+</tr>
+<tr>
+<td>A09 恢复</td>
+<td>隔离环境同版恢复</td>
+<td>数据、权限与报告可读，未误触发对生产的回调或定时查询</td>
+</tr>
+</tbody>
+</table>
+<p>现场结论按“通过 / 部分通过 / 未通过 / 未启用”记录。<strong>任务结束、HTTP 200、空结果和预检通过都不能单独证明健康或全覆盖。</strong> 不为验收向生产制造故障。规模和 SLA 由客户确认，以现场实测为准。</p>
+<h3>从现象定位到检查位置</h3>
+<table>
+<thead>
+<tr>
+<th>现象</th>
+<th>先检查</th>
+<th>处理和复验</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>页面可查，Agent 无数据</td>
+<td>夜莺原生认证配置、数据源 ID、启用状态、HTTP URL、容器 DNS</td>
+<td>第 10 节从 tools 复测。401/403 核对原生认证，404 查代理路径，502 查后端和认证，不要凭页面结论签字</td>
+</tr>
+<tr>
+<td>transport_error 或认证错误</td>
+<td>CA、证书域名、代理、地址前缀、302、401/403</td>
+<td>区分 Bearer 与 X-User-Token。检查租户和令牌有效期。不要打印认证头</td>
+</tr>
+<tr>
+<td>invalid_configuration_or_response</td>
+<td>URL、缺环境值、网关返回 HTML、请求方法</td>
+<td>去掉查询串或重复 API 路径，确认非回环 HTTPS，认证无需浏览器跳转</td>
+</tr>
+<tr>
+<td>wrong_source、outside_inventory、ambiguous_series</td>
+<td>来源值、UID 键、同身份重复时序</td>
+<td>核实源数据、标签与独立库存，保留争议项，重新选已授权样本</td>
+</tr>
+<tr>
+<td>日志为空、invalid_event 或 incomplete_search</td>
+<td>实际 _index、keyword 后缀、日期、kind、分片、总数</td>
+<td>先用已知 _id 和窗口对照，再检查 ES 映射与命名空间</td>
+</tr>
+<tr>
+<td>K8s 403、404 或无 Pod</td>
+<td>上下文、资源组、命名空间、Job UID、ownerReferences</td>
+<td>复查第 5 节，区分权限不足、重建、事件过期和中间控制器</td>
+</tr>
+<tr>
+<td>计划工具不见或找不到任务</td>
+<td>是否同版构建、白名单、登记路径、users、任务所有者、计划版本</td>
+<td>核验两容器和当前登录名，检查登记文件校验、租户和旧版本留存</td>
+</tr>
+<tr>
+<td>429、deadline、truncated</td>
+<td>源站限流、并发、返回大小、日志页数和总预算</td>
+<td>先缩小对象与窗口，核对未覆盖范围。与客户协商后分批扩容</td>
+</tr>
+<tr>
+<td>重启后像全新安装</td>
+<td>Compose 项目名、挂载卷、租户后缀</td>
+<td>停止新写入，核实原卷和备份，再按同版恢复</td>
+</tr>
+</tbody>
+</table>
+<a class="top" href="#toc">返回操作目录 ↑</a></section><section id="p14"><h2>14　备份、回退与交接单</h2>
+<h3>旧计划迁移与兼容回退</h3>
+<p>对已有直连计划先保存报告、环境与登记版本。创建单独的试点 ID，在同一库存、事故窗口和规则下将连接改成 nightingale 数据源 ID，工作流删除原 datasource 字段。对比指标值、时间、告警关系、日志总数、分页、分片异常、未覆盖项和报告，实测响应时间、并发及夜莺资源。固定计划和工作流逐一切换。确认没有直连计划后撤销 tools 对监控后端的访问及旧凭据。</p>
+<p>若需要回退，先恢复获批直连权限和原版本环境，再恢复无 nightingale 字段的旧登记。旧固定计划读取 <code>SRE_INSPECTION_PROM_URL</code>、<code>SRE_INSPECTION_ES_URL</code> 与对应 TOKEN，旧工作流恢复 workflow.datasource=TRAINING 并使用 <code>SRE_INSPECTION_TRAINING_PROM_URL</code>、<code>SRE_INSPECTION_TRAINING_ES_URL</code> 和对应 TOKEN，不回退至固定组。直连只支持 HTTPS 或回环 HTTP，使用可选 Bearer。不要靠删除字段解决代理授权失败。</p>
+<h3>停机与恢复</h3>
+<ol>
+<li><strong>变更前</strong>　暂停上游回调与新提交，确认当前任务已结束。导出需留存的报告。记录发行号、镜像 ID、项目名、配置和映射版本。若只需停止新巡检，可清空 SRE_INSPECTION_REGISTRY 并重建两服务。此时授权报告入口也会关闭。K8s 等其他工具仍需独立控制。</li>
+<li><strong>一致性备份</strong>　执行下列命令核实真实卷名，再停服务。由客户备份系统对三个已停止写入的卷做一致性快照，连同 .env、证书、input、Compose 文件、发布包和 SHA256SUMS 分级加密留存。凭据按客户密钥管理要求单独保管和轮换。</li>
+<li><strong>回退</strong>　配置错误优先恢复已验证的登记与环境版本。涉及数据库或镜像变更时，在隔离环境新卷恢复同一恢复点的三卷和对应配置，先禁出站、回调与调度，验证登录、权限、历史任务和报告。确认原实例停止后再切回正式入口，逐项恢复自动化。不要把旧二进制直接指向未经验证的新库。</li>
+<li><strong>移交</strong>　记录存储容量阈值、日志轮换、数据保留期、证书及凭据到期日、值班人和复验日。每次变更库存、规则、认证或指标语义后，重跑对应试点和负例。</li>
+</ol>
+<pre><code class="language-bash">docker compose ps
+docker compose config --volumes
+for service in nightingale redis tools; do
+  docker inspect --format '{{range .Mounts}}{{println .Name .Destination}}{{end}}' \
+    &quot;$(docker compose ps -q &quot;$service&quot;)&quot;
+done
+# 以下为批准停机窗口操作，完成备份和决策后再启动
+docker compose stop
+# 同版本原地恢复服务时执行
+docker compose up -d
+docker compose ps
+</code></pre>
+<p>卷逻辑名为 nightingale-data、redis-data、tools-data。不要运行 <code>docker compose down -v</code> 或清理卷。若停止 PoC，先停回调和调度，撤销凭据、回收入口，按客户策略移交或处置敏感证据。</p>
+<h3>现场记录 · 可打印填写</h3>
+<table>
+<thead>
+<tr>
+<th>登记项</th>
+<th>现场记录</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>客户 / 集群 / 命名空间 / 上线窗口</td>
+<td>　</td>
+</tr>
+<tr>
+<td>版本 / 镜像摘要 / 主机架构 / 项目名</td>
+<td>　</td>
+</tr>
+<tr>
+<td>数据源 ID / 业务组 / 授权人 / 到期日</td>
+<td>　</td>
+</tr>
+<tr>
+<td>模型 / 工具用户 / 允许发送的字段</td>
+<td>　</td>
+</tr>
+<tr>
+<td>作业 UID / attempt / 窗口 / 资产及映射版本</td>
+<td>　</td>
+</tr>
+<tr>
+<td>计划 ID / 任务 ID / 报告保管位置</td>
+<td>　</td>
+</tr>
+<tr>
+<td>指标预期、已查、可判断、缺测 / 日志与告警覆盖</td>
+<td>　</td>
+</tr>
+<tr>
+<td>耗时 / token / 现场基准 / 审批阈值</td>
+<td>　</td>
+</tr>
+<tr>
+<td>A01～A09 逐项结果 / 未决项 / 负责人 / 期限</td>
+<td>　</td>
+</tr>
+<tr>
+<td>备份位置 / 恢复结果 / 回退负责人</td>
+<td>　</td>
+</tr>
+<tr>
+<td>客户验收人 / 实施人 / 日期</td>
+<td>　</td>
+</tr>
+</tbody>
+</table>
+<h3>接口依据</h3>
+<p>本手册以随包 compose.yaml、env.example、tools 客户端、登记校验器及夜莺 v9.4.0 overlay 为准。以下外部规范用于核对接口，离线阅读无需联网。</p>
+<ul>
+<li><a href="https://kubernetes.io/docs/reference/access-authn-authz/rbac/">Kubernetes 命名空间角色与绑定</a></li>
+<li><a href="https://prometheus.io/docs/prometheus/latest/querying/api/">Prometheus HTTP 查询接口</a></li>
+<li><a href="https://www.elastic.co/docs/api/doc/elasticsearch/operation/operation-search">Elasticsearch 搜索接口</a></li>
+</ul><a class="top" href="#toc">返回操作目录 ↑</a></section></main></html>

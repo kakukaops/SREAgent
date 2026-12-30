@@ -1,4 +1,4 @@
-"""Publish diagnostic host states and native Nightingale v9.3 dashboard definitions."""
+"""Publish diagnostic host states and native Nightingale v9.4 dashboard definitions."""
 import argparse
 import json
 from pathlib import Path

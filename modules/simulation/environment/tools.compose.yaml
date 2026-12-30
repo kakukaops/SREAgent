@@ -1,10 +1,17 @@
 services:
+  nightingale:
+    environment:
+      SRE_INSPECTION_POLL_SECONDS: ${SRE_INSPECTION_POLL_SECONDS:-10}
+      SRE_INSPECTION_REGISTRY: /sre-demo/manual-inspection.json
   tools:
     image: sreagent/tools:${SRE_RELEASE:-admin-smoke}
     pull_policy: never
     network_mode: host
     restart: unless-stopped
     environment:
+      SRE_INSPECTION_REGISTRY: /manual-inspection.json
+      SRE_INSPECTION_QUERY_URL: http://127.0.0.1:17086
+      SRE_INSPECTION_N9E_TOKEN: ${SRE_INSPECTION_N9E_TOKEN:-}
       KUBECONFIG: /state/kubeconfig
       SRE_TOOLS_TOKEN: ${SRE_TOOLS_TOKEN:?set SRE_TOOLS_TOKEN}
       SRE_TOOLS_DATABASE: /state/tasks.sqlite3
@@ -19,8 +26,6 @@ services:
       SRE_DIAGNOSIS_STEP_METRIC: ${SRE_DIAGNOSIS_STEP_METRIC:-sre_sim_training_step_duration_seconds}
       SRE_DIAGNOSIS_RESOURCE_PREFIX: ${SRE_DIAGNOSIS_RESOURCE_PREFIX:-sre_sim_}
       SRE_DIAGNOSIS_DEVICE_EVENT_INDEX: ${SRE_DIAGNOSIS_DEVICE_EVENT_INDEX:-sre-a3-device-evidence-v1}
-      SRE_FAULT_PATROL_MANIFEST: /diagnosis-replay/dataset-a3-wired/manifest.json
-      SRE_FAULT_PATROL_INTERVAL_SECONDS: ${SRE_FAULT_PATROL_INTERVAL_SECONDS:-300}
       SRE_LIVE_DIAGNOSIS_PROMETHEUS_URL: http://127.0.0.1:${SRE_REPLAY_PROM_PORT:-29090}
       SRE_LIVE_DIAGNOSIS_ELASTICSEARCH_URL: http://127.0.0.1:${SRE_REPLAY_ES_PORT:-29200}
       SRE_RANK_VISUALIZATION_URL: ${SRE_RANK_N9E_BASE:-http://127.0.0.1:17086}
@@ -28,6 +33,8 @@ services:
       SRE_LIVE_DIAGNOSIS_TOPOLOGY: /live-evidence/topology
     volumes:
       - tools-state:/state
+      - "../../:/opt/sreagent/modules:ro"
+      - "${SRE_DEMO_STATE:?set SRE_DEMO_STATE}/manual-inspection.json:/manual-inspection.json:ro"
       - "${SRE_DEMO_STATE:?set SRE_DEMO_STATE}/diagnosis-replay:/diagnosis-replay:ro"
       - "${SRE_REPLAY_DATA:-${SRE_DEMO_STATE:?set SRE_DEMO_STATE}/a3-replay}/live-evidence:/live-evidence:ro"
 volumes:

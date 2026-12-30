@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>慢 Step 发生后，哪些节点可以交给 SRE 复核？｜生产就绪评审</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f6f8;color:#1b3747;font:16px/1.75 system-ui,"Noto Sans CJK SC","Microsoft YaHei",sans-serif}
+header{background:#112f44;color:#fff;border-bottom:5px solid #39b9a6}.wrap,main,nav{width:min(1100px,94%);margin:auto}.wrap{padding:38px 0 28px}header small,header strong{color:#98ebd7}h1,h2,h3{line-height:1.4;text-wrap:pretty}h1{font-size:clamp(27px,4vw,39px);margin:.4em 0}header p{max-width:880px;font-size:18px}nav{display:flex;gap:8px 24px;flex-wrap:wrap;padding:17px 0}a{color:#056961;text-underline-offset:4px}nav a{font-weight:650;font-size:14px}
+section{padding:26px 30px;margin:0 0 21px;background:white;border:1px solid #dce6ec;border-radius:14px}h2{margin:0 0 .65em;font-size:24px;color:#13354d}h2 span{color:#08736b;margin-right:.6em}h3{margin:1.3em 0 .55em;font-size:18px}p{margin:.7em 0}small,.note,figcaption{font-size:14px;color:#526b79}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.grid article{border-radius:9px;padding:15px;background:#edf5f9}.grid b{display:block;color:#134760;font-size:17px}.grid article:first-child{background:#e1f4ed}.grid article:last-child{background:#fff0de}
+figure{margin:20px 0 12px}figcaption{margin-top:7px}.wide{overflow:auto}svg{display:block;width:100%;min-width:740px}svg text{fill:#17384b;font-size:16px;text-anchor:middle}svg .bold{font-weight:700;font-size:18px}svg .white{fill:white}svg .left{text-anchor:start}table{border-spacing:0;border-collapse:collapse;font-size:15px;width:100%;min-width:675px}td,th{padding:11px 13px;vertical-align:top;text-align:left;border-bottom:1px solid #dce5ea}th{background:#e6f2f3;color:#16394c}td:first-child{font-weight:650;width:19%}tr:nth-child(even){background:#f7f9fb}code,pre{font: .91em/1.65 ui-monospace,monospace;overflow-wrap:anywhere}pre{background:#102f44;color:#e5f5fa;padding:17px;border-radius:9px;overflow:auto}aside{border-left:4px solid #d48126;background:#fff4e5;padding:13px 16px;margin:14px 0}aside.ok{border-color:#0b8778;background:#e9f7f3}.flag{color:#a53e24;font-weight:bold}li+li{margin-top:8px}details{padding:10px 0}summary{cursor:pointer;color:#06665e;font-weight:bold}
+.calc{border:1px solid #cbdde3;background:#f5fafb;border-radius:12px;padding:15px;display:flex;gap:12px 22px;flex-wrap:wrap;align-items:center}label{font-size:15px}input{font:inherit;width:88px;padding:4px 7px;border:1px solid #7796a6;border-radius:5px;background:white;color:#0c514d}output{width:100%;font-weight:650;color:#065e57}.chart{display:grid;grid-template-columns:135px repeat(12,1fr) 88px;gap:6px;min-width:705px;align-items:center;text-align:center;font-size:14px;padding:12px 0}.chart i{background:#e9eff2;border-radius:5px;padding:6px;font-style:normal}.chart i.hit{background:#126f67;color:#fff}.chart i.one{background:#f9d496;color:#58370a}.chart b:first-child{text-align:left}
+@media(max-width:770px){section{padding:18px 14px}.grid{grid-template-columns:1fr}h2{font-size:21px}ul,ol{padding-left:22px}body{font-size:15px}}
+@media print{@page{size:A4;margin:12mm}*{print-color-adjust:exact}body{font-size:10pt;line-height:1.5;background:white}.wrap,main{width:100%}.wrap,section{padding:12px 0}header .wrap{padding:16px}nav{display:none}section{border:0}h2,h3{break-after:avoid}figure,article,tr,aside,.calc{break-inside:avoid}svg,table,.chart{min-width:0}.chart{grid-template-columns:102px repeat(12,1fr) 64px;font-size:10pt;gap:3px}table,small,.note,figcaption{font-size:9pt}td,th{padding:6px}.wide{overflow:visible}pre{white-space:pre-wrap}h1{font-size:20pt}h2{font-size:15pt}}
+</style></head><body>
+<header><div class="wrap"><small>生产就绪评审　 /　 Xing4.1 · 昇腾 A3　 /　 2026-12-22 工作区快照</small>
+<h1>慢 Step 发生后，哪些节点可以交给 SRE 复核？</h1><p><a href="requirements.html#r20">R20 · 适用范围</a>　聚焦仍能推进的慢 Step，含极慢后完成的步。超时保留未决，完全 Hang、进程退出和节点离线由独立路线诊断。</p>
+<p><strong>P0.1 开发前快照　尚未达到生产验收条件。</strong> 已能确认部分慢步、筛查 Rank、关联设备及共享路径。现有实现仍可能漏掉第二台节点、停在过期结论，或把单步好转当作恢复。下一轮应先交付限时、可更新的节点清单。</p></div></header>
+<nav><a href="ablation.html">P0.6 最小采集集</a><a href="acceptance.html">P0.5 规模化盲测</a><a href="handoff.html#recovery-guide">P0.4 恢复核验</a><a href="handoff.html">P0.3 处置交接</a><a href="../../../archive/step_trace/versions/rolling.html">P0.2 告警滚动复判</a><a href="node-scope.html">P0.1 多节点定界验收</a><a href="#status">能力边界</a><a href="#risks">缺陷与反例</a><a href="#budget">时限推算</a><a href="#handoff">SRE 交接</a><a href="#next">任务与验收</a><a href="#docs">文档核对</a><a href="#proof">复现实验</a></nav>
+<main><aside class="ok"><b>后续进展</b>　<a href="node-scope.html">P0.1 多节点定界验收</a> 已覆盖候选遮挡、节点合并和有限查询。以下图表和行号保留原评审时的行为。<a href="../../../archive/step_trace/versions/rolling.html">P0.2 告警滚动复判</a> 已验证晚到与跨步刷新。<a href="handoff.html">P0.3 处置交接</a> 支持人工核验和回执登记。<a href="handoff.html#recovery-guide">P0.4 恢复核验</a> 已支持跨运行尝试回放，旧版单步恢复结论已取消。生产 SLA 仍待实测。</aside>
+<section id="status"><h2><span>01</span>已有能力分别解决了哪些问题</h2>
+<div class="grid"><article><b>已有验证 · 离线解释</b>1024 卡候选分组可做局部对照。独立的 8192 Rank 模拟可复放延迟、等待与掩盖。</article><article><b>部分实现 · 在线筛查</b>已具备告警入口、作业基线、同角色筛查、事故时拓扑查询与资源旁证。可提供调查线索。</article><article><b>尚缺验收 · 按节点处置</b>缺少完整节点集合、同一事故的持续复判、换机前校验及跨重启的稳定恢复证明。</article></div>
+<figure><div class="wide"><svg viewBox="0 0 990 258" role="img" aria-label="当前在线路径到 Rank 候选和人工复核，离线有多轴诊断。待接入的目标是按节点交接并验证持续恢复。">
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#538393"/></marker></defs>
+<g fill="#e6f1f6"><rect x="108" y="8" width="237" height="64" rx="9"/><rect x="379" y="8" width="255" height="64" rx="9"/><rect x="670" y="8" width="310" height="64" rx="9"/></g>
+<g fill="#dcf3ec"><rect x="108" y="93" width="237" height="64" rx="9"/><rect x="379" y="93" width="255" height="64" rx="9"/><rect x="670" y="93" width="310" height="64" rx="9"/></g>
+<g fill="#fff0db" stroke="#c28439" stroke-dasharray="5 4"><rect x="108" y="178" width="237" height="72" rx="9"/><rect x="379" y="178" width="255" height="72" rx="9"/><rect x="670" y="178" width="310" height="72" rx="9"/></g>
+<g stroke="#538393" stroke-width="2" marker-end="url(#arrow)"><path d="M346 40H374"/><path d="M635 40H665"/><path d="M346 125H374"/><path d="M635 125H665"/><path d="M346 214H374"/><path d="M635 214H665"/></g>
+<g class="bold"><text x="48" y="46">在线</text><text x="48" y="131">离线</text><text x="48" y="220">待开发</text></g>
+<text x="226" y="34">告警带目标 Step</text><text x="226" y="57">时序与事件对齐</text><text x="506" y="34">作业确认 · Rank 初筛</text><text x="506" y="57">目标步阶段与通信</text><text x="825" y="34">Rank 或通信组候选</text><text x="825" y="57">资源证据 · 恢复复核状态</text>
+<text x="226" y="119">候选布局与局部窗口</text><text x="226" y="142">多轴分组比较</text><text x="506" y="119">依赖与负载对照</text><text x="506" y="142">设备与物理域分析</text><text x="825" y="119">各专题独立验证</text><text x="825" y="142">未整体接入在线调用链</text>
+<text x="226" y="207">同一事故滚动复判</text><text x="226" y="232">到期报告未决范围</text><text x="506" y="207">按节点 UID 聚合</text><text x="506" y="232">分开先慢、被动与共享</text><text x="825" y="207">SRE 复核后执行既有迁移流程</text><text x="825" y="232">新运行轮次验证有效进度</text>
+</svg></div><figcaption>图 1　按调用路径划分能力。离线专题可以提供算法与反例，线上不应等待完整 Trace 或器件根因。</figcaption></figure>
+<p>本轮复跑 5 个模块的 <b>135 项单元测试，全部通过</b>。另查到 1536 Rank 合成盲测脚本，已检查候选集合、同机和等待者等场景，部分断言明确要求仅有时序线索。本轮没有重跑依赖外部服务的盲测、真实告警投递、客户训练、节点驱逐或恢复演练。</p>
+<p class="note">范围依据　<code>modules/assistant/src/tools.py:77–96</code> → <code>fault_isolation/src/observed_window.py:275–344,429–458</code> → <code>fault_isolation.py:239–278</code>。对照 <code>observability/src/xing_*.py</code> 与 <code>simulation/src/blind_replay_acceptance.py:43–92</code>。下文模块路径均相对 modules/。</p>
+</section>
+<section id="risks"><h2><span>02</span>四项会改变值班决策的缺口</h2>
+<h3>① 两台节点同时有异常线索，候选里可能只剩一台</h3>
+<figure><div class="wide"><svg viewBox="0 0 980 244" role="img" aria-label="R0 早到并等待，节点 b 的 R1 晚到，节点 c 的 R2 独立计算慢且有旁证。当前只输出 R1。">
+<rect width="980" height="244" rx="12" fill="#f5f8fa"/><path d="M210 40V213M410 40V213M530 40V213" stroke="#9baeb9" stroke-dasharray="4 4"/>
+<text x="210" y="28">0 ms</text><text x="410" y="28">50</text><text x="530" y="28">80</text><text x="770" y="28" class="bold">实际 candidates 输出</text>
+<g><text x="103" y="77">R0 · 同组早到</text><text x="103" y="134">R1 · 节点 b</text><text x="103" y="202">R2 · 节点 c</text></g>
+<g fill="#cfe1eb"><rect x="210" y="53" width="200" height="35" rx="5"/><rect x="210" y="110" width="200" height="35" rx="5"/><rect x="210" y="178" width="200" height="35" rx="5"/></g>
+<rect x="410" y="53" width="120" height="35" fill="#e5e9ed"/><rect x="410" y="110" width="120" height="35" fill="#f1bc72"/><rect x="410" y="178" width="120" height="35" fill="#ec9c89"/>
+<text x="310" y="77">输入就绪</text><text x="470" y="77">可能等待</text><text x="310" y="134">就绪时间</text><text x="470" y="134">晚 30 ms</text><text x="310" y="202">健康计算耗时</text><text x="470" y="202">增加 30 ms</text>
+<g stroke="#648899" stroke-width="2"><path d="M543 70H598M543 127H598M543 195H598"/></g>
+<rect x="600" y="51" width="352" height="39" rx="6" fill="#e5e9ed"/><rect x="600" y="108" width="352" height="39" rx="6" fill="#fce5c1"/><rect x="600" y="176" width="352" height="39" rx="6" fill="#fbcfc6"/>
+<text x="776" y="77">未列入 · 保留等待者身份</text><text x="776" y="134">列入 · 只有迟到时序</text><text x="776" y="202">遗漏 · 计算退化及同卡频率旁证</text>
+</svg></div><figcaption>图 2　内存合成窗口，未附可选 Rank 初筛。上两行比较到达时间，末行展示独立的阶段耗时。移除通信记录后 R2 单独进入候选并获得旁证支持。该实验验证线索丢失，不能证明两机均应驱逐。</figcaption></figure>
+<p><code>fault_isolation/src/fault_isolation.py:160–181,252–267</code> 优先采用通信迟到集合，集合为空才采用阶段退化。另一路初筛即使补回该 Rank，也只补时序线索。应保留两类证据并按依赖消除传播误判，分别判断每台节点能否交接。</p>
+<h3>② 短名单先截断，节点覆盖无法保证</h3>
+<div class="wide"><table><thead><tr><th>合成输入</th><th>初筛实际结果</th><th>对值班的影响</th></tr></thead><tbody>
+<tr><td>32 人中 9 人慢</td><td>计数 9，短名单仅 R0–R7</td><td>若前八人同机，第九人在另一台机，仅沿短名单查询会遗漏后者。</td></tr>
+<tr><td>4 人中 1 人慢</td><td>覆盖不足，最少需 8 人</td><td>小组不能直接照搬该筛查器。保留同角色历史与其他可比组。</td></tr>
+<tr><td>32 人全慢 40%</td><td>无局部离群点</td><td>作业仍可能整体退化。另查负载和共享域，严禁按健康结案。</td></tr>
+</tbody></table></div>
+<p>初筛每个 Rank 只有一组对照身份。资源查询还按绑定取前 32 项，纯迟到成员未进入这一路的 <code>affected_ranks</code>。建议用已缓存的事故拓扑先按 UID 去重，再按节点分配有限查询预算。超限显式返回未查范围、覆盖分母和缺失原因，保留原有上限。</p>
+<p class="note"><code>rank_screening.py:8–28,55–93</code> · <code>observed_window.py:302–319,334–369</code>。初筛限制不等同于其他证据通道的硬上限。</p>
+<h3>③ 首次告警早于数据到达，同一事故可能不再复判</h3>
+<p>首次查询返回 <code>not_found</code>，任务即以 <code>completed / evidence_gap</code> 结束。相同指纹、开始时间和运行身份，15 秒后重报同一步得到重复任务，改报下一步则抛出 <code>same alert points to a different Step</code>。已有后端不可用重试和恢复事件复查，仍缺持续告警期间的有界刷新。</p>
+<p>在线基线要求同配置和 tokens 至少 5 个健康步，连续 3 步高于健康中位数的 1.10 倍和 P95 才确认。第一次处于 <code>pending</code> 时尤其需要推进。告警需指向权威成功更新，保留事件时间、入库时间和查询截止时间。ES 步事件与 Prometheus 毫秒时间未对齐时保留缺口，禁止用最近点代填。</p>
+<p class="note"><code>investigations.py:40–62,121–192,246–264</code> · <code>fault_isolation.py:35–75</code> · <code>observed_window.py:213–238</code>。演示规则里的固定目标步见 <code>simulation/src/provision_live_diagnosis.py:68–81</code>。</p>
+<h3>④ 复核条件与恢复状态还不能支撑结案</h3>
+<aside><b>合成反例</b>　删除节点绑定，保留计算退化。将检查点、备机、放置兼容、人工批准四项置真。健康 100 ms，异常 140 ms，单个同负载恢复步 102 ms，超额耗时改善 (140−102)/(140−100)＝95%。节点为空且只有时序证据，仍得到 <code>eligible_for_operator_review</code> 和 <code>recovery_verified</code>。<b>实际执行标志为 false，未发生驱逐。</b></aside>
+<p>作业连续三步慢并不保证同一节点重复退化。当前阶段与通信分析聚焦目标步，复核状态缺少节点证据门槛。恢复查询沿用原 attempt，单点改善不能排除重启回退、短暂好转或随后复发。应拆分节点是否可交接、SRE 是否执行、作业是否稳定恢复三个独立状态。</p>
+<p class="note"><code>fault_isolation.py:220–251</code> · <code>investigations.py:65–92,174–193</code> · <code>observed_window.py:191–266</code>。</p>
+</section>
+<section id="budget"><h2><span>03</span>从第一个慢步到稳定恢复，需要多长时间</h2>
+<figure><div class="wide"><svg viewBox="0 0 992 162" role="img" aria-label="依次记录首慢步、告警送达、节点交接、批准执行、首次成功更新和稳定恢复">
+<path stroke="#92acbd" stroke-width="5" d="M65 72H923"/><path stroke="#108577" stroke-width="5" d="M65 72H407"/><path stroke="#da8630" stroke-width="5" d="M407 72H579"/>
+<g fill="#173e55"><circle cx="65" cy="72" r="7"/><circle cx="236" cy="72" r="7"/><circle cx="407" cy="72" r="7"/><circle cx="579" cy="72" r="7"/><circle cx="751" cy="72" r="7"/><circle cx="923" cy="72" r="7"/></g>
+<text x="65" y="34">t0 首慢步完成</text><text x="236" y="34">t1 告警送达</text><text x="407" y="34">t2 节点交接</text><text x="579" y="34">t3 开始处置</text><text x="751" y="34">t4 首次成功更新</text><text x="923" y="34">t5 稳定恢复</text>
+<rect x="65" y="99" width="342" height="42" rx="6" fill="#dcf3ec"/><rect x="411" y="99" width="164" height="42" rx="6" fill="#ffebce"/><rect x="579" y="99" width="344" height="42" rx="6" fill="#e5eef4"/>
+<text x="236" y="126">发现、送达与定界</text><text x="493" y="126">SRE 审核</text><text x="751" y="126">迁移、重启、稳定性验证</text>
+</svg></div><figcaption>图 3　建议的统一计时口径，图宽不代表耗时。演练另记故障注入时间，分开统计到首慢步的延迟。没有成功更新时进入停步流程，不等三个慢步。</figcaption></figure>
+<p>定界预算 B 需从总恢复 SLA 中扣除人工审核、调度、检查点恢复和稳定观察的预留时间。客户尚未给出 B、误驱容忍度或稳定窗口 N。不能用一次分析函数的执行时长替代 t2−t0，更不能由此宣称 t5−t0 达标。</p>
+<h3>12 次采样机会，能覆盖几次同一故障位置</h3>
+<figure><div class="wide"><div class="chart" aria-label="每列为一个独立持续异常位置，格内数字为对应采样计划的命中次数">
+<b>注入位置</b><b>01</b><b>02</b><b>03</b><b>04</b><b>05</b><b>06</b><b>07</b><b>08</b><b>09</b><b>10</b><b>11</b><b>12</b><b>至少两次</b>
+<b>固定观察</b><i class="hit">12</i><i>0</i><i>0</i><i>0</i><i>0</i><i>0</i><i>0</i><i>0</i><i>0</i><i>0</i><i>0</i><i>0</i><b>1 / 12</b>
+<b>轮转观察</b><i class="one">1</i><i class="one">1</i><i class="one">1</i><i class="one">1</i><i class="one">1</i><i class="one">1</i><i class="one">1</i><i class="one">1</i><i class="one">1</i><i class="one">1</i><i class="one">1</i><i class="one">1</i><b>0 / 12</b>
+</div></div><figcaption>图 4　复核 <a href="capability.html">客户定界全景图</a> 的 trials 数据。每列一次独立持续异常，2 个 Rank × 3 个微批 × 2 层，每种计划每例 192 个模拟事件。轮转可以首次命中全部位置。此图只衡量观察机会，不能当作现场节点召回率。</figcaption></figure>
+<h3>推算第二次命中的等待时间</h3>
+<div class="calc"><label>每隔 <input id="stride" type="number" min="1" max="10000" step="1" value="20"> 步采一次</label>
+<label>轮转位置数 <input id="sites" type="number" min="1" max="10000" step="1" value="1"></label>
+<label>每步秒数 <input id="seconds" type="number" min="0.001" max="3600" step="any" value="1"></label>
+<output id="delay" for="stride sites seconds" aria-live="polite">同一位置每 20 步可见一次。第二次命中还需 20–39 个步间隔，示例为 20–39 秒。</output></div>
+<p>假设故障持续、目标在计划中、每次命中有效、基线已足够，且步长稳定。设同一位置重访周期 P＝采样间隔 × 位置数。从首慢步完成开始，第一次命中需再等 0 至 P−1 步，第二次需再等 P 至 2P−1 步。每 20 步轮换 12 个位置时为 <b>240–479 步</b>。这是假设继续轮转的推算，尚未计入上报、查询与复核时间。固定观察范围以外或短暂异常可能永远无法命中。</p>
+<aside>若预算小于等到第二个样本的最短时间，就无法靠这条路径在时限内复核。优先使用已有连续信号与事故前缓存。到期仍缺证则交付已知范围和缺口，不加密采集、不以等得最久的成员代替故障节点。</aside>
+</section>
+<section id="handoff"><h2><span>04</span>建议值班页先回答能否处置，再给出细节</h2>
+<p>以下是拟议输出，尚未接入生产。<b>节点复核</b>需要在可比工作量下重复出现本地先慢，能解释作业受影响，有同机或异机对照及独立的同资源旁证，且身份有效。无需等到离线查明具体器件故障。缺失或冲突项单列，保留已证明的证据。</p>
+<div class="wide"><table><thead><tr><th>交接栏目</th><th>示例内容（虚构的另一事故）</th><th>值班动作</th></tr></thead><tbody>
+<tr><td>事件与版本</td><td>作业 J，尝试 A，更新 41–43，拓扑 v7，结论第 3 版。列出查询截止、过期时间、预期人数与实际覆盖。</td><td>仅处理最新有效版本。缺口、超时、未查域必须醒目展示。</td></tr>
+<tr><td>可复核节点</td><td>UID-A 的 R2、R3 同机先慢，UID-B 的 R16 独立退化。两机均有重复分支影响和独立设备旁证，列出原始证据引用。</td><td>交接两台，逐台说明排除负载、传播和共享路径的依据。确认能否同时替换。</td></tr>
+<tr><td>受影响成员</td><td>R0、R1 仅在等上游，其他同类计算正常。</td><td>不把被动等待者加入换机清单。</td></tr>
+<tr><td>共享或未决</td><td>其他组共同变慢且缺少双端路径证明，影响边界未闭合。</td><td>转网络、存储或训练团队并行复核。不得把端口邻接当作实际转发证明。明确部分结果无法保证一次恢复。</td></tr>
+</tbody></table></div>
+<h3>交接之后</h3>
+<ol><li><b>处置前</b>　SRE 复查当前集群、节点 UID、Pod UID、运行尝试及放置与事故时记录一致，核对检查点可用性、替代容量、拓扑兼容、其他作业影响和回退方案。身份变化或条件不满足时冻结旧建议并重算。</li>
+<li><b>处置中</b>　由 SRE 通过既有调度流程执行隔离、迁移和续训。记录批准人、实际节点集合、操作 ID 和时间，重复告警不触发第二次操作。封存相关日志和拓扑供离线查因。</li>
+<li><b>处置后</b>　由操作 ID 和检查点连接新旧 attempt。记录首个成功更新，跳过预热后核对连续 N 个同负载成功更新、有效 tokens/s、进度是否越过回退点、告警是否复发。记录重算损失。未恢复则重新定界并升级，禁止沿旧列表继续扩大驱逐。</li></ol>
+</section>
+<section id="next"><h2><span>05</span>下一轮开发与验收顺序</h2>
+<aside class="ok"><b>第一项提交</b>　先把第 02 节反例写成自动化回归测试，定义事件级返回结构和限时验收器。输入现有观测窗口，输出按 node_uid 去重的复核清单、受影响成员、共享域、未决范围、证据引用、覆盖率和有效期。先跑只读模式。</aside>
+<div class="wide"><table><thead><tr><th>顺序</th><th>改动范围</th><th>必须证明的行为</th></tr></thead><tbody>
+<tr><td>P0.1 · 集合</td><td>fault_isolation、rank_screening、observed_window。保留各路候选，按节点汇合，再做有限查询和跨步复核。</td><td>单机多卡只出一机。两处独立故障能出两机。9 人分布 8+1 时保留第二台或显式报告覆盖缺口。无 UID、旁证冲突、纯等待和负载倾斜不得推荐驱逐。</td></tr>
+<tr><td>P0.2 · 刷新</td><td>investigations 和告警转接。固定事件身份，按已完整入库的最大更新号、数据修订和截止时间推进。限次退避，到期返回未定界。</td><td>晚到、重复、乱序、同一事故步号前进、队列饱和和数据源超时均有终态。旧结果不得覆盖新版本。短暂恢复后复发单独记录。</td></tr>
+<tr><td>P0.3 · 交接与恢复</td><td>值班页与调度审计记录，拆开证据、人工授权、执行回执与恢复验证。跨尝试保留关联。</td><td>绑定变更使旧清单失效。共享退化转相应团队。单步反弹、负载下降、跳步、回滚重算和仅告警解除均不能单独结案。</td></tr>
+<tr><td>P1 · 算法补齐</td><td>修正健康步提前完成的依赖判定。按证据接入多轴、同负载和物理对照。保留未知与冲突。</td><td>分别测试完全重叠、部分重叠、时钟误差、同组共同变化和跨机共因。未通过的分支不得升级为处置依据。</td></tr>
+<tr><td>上线前 · 现场验收</td><td>核对实际组表、角色、Rank 到物理节点和设备的时态绑定，锁定 B、N、总 SLA、容错与成本预算。先读样本，再影子运行和受控演练。</td><td>1024 与 8192 分别记录规模、并行配置、覆盖、数据延迟和版本。分开测训练扰动和后端查询耗时。未达到现场约定值不放行。</td></tr>
+</tbody></table></div>
+<h3>验收按事故计数，避免只统计有答案的样本</h3>
+<ul><li><b>限时整集命中率</b>　封存故障节点真值 G。到 B 时最新、有效且完整的交接集合 S 与 G 完全相等的事故数，除以所有有节点故障真值的事故数。超时、放弃、漏机与多报均计未命中。部分交接另列。</li>
+<li><b>误驱与漏驱</b>　分别统计多报节点 S∖G、遗漏 G∖S、节点精确率和召回率。正常、纯负载、共享及等待场景单列错误节点建议率。实际误驱按执行回执与真值核算，未执行时标“未验证”。未知真值不算正确。</li>
+<li><b>时延与恢复</b>　报告发现 t1−t0、有效交接 t2−t0 和稳定恢复 t5−t0 的 P50/P95/P99、样本量、超时数、未决率和复发率。分开报告首份部分结果。缺失时间戳单列，超时纳入 SLA 违约分母。</li>
+<li><b>成本与降级</b>　训练侧优先复用日志、调度快照和设施监控。新增交接状态由诊断服务按事故修订及操作事件记录，限制单事故版本数、保留期、查询并发和输出字节。UID、Step 与明细留在事件库，聚合监控只用有限状态与场景标签。服务过载时报告覆盖不足，禁止静默丢节点。</li></ul>
+<p class="note">生产约束沿用 <code>observability/docs/Xing4.1-A3.md</code> 和<a href="xing-collection.html#verify">采集验收</a>。未知开销默认关闭。可选设备事件仅在同镜像同负载交替开关通过后按组有界抽样，核对吞吐、Step P50/P99、CPU、HBM、队列、丢样与字节。异常时不升采样率，不强制同步、不新增集合通信、不阻塞写盘、不逐步回读张量。完整跟踪仅分析已有离线制品。</p>
+</section>
+<section id="docs"><h2><span>06</span>文档评审</h2>
+<p><b>原有材料适合解释方法，尚不足以独立指导生产换机。</b> 本轮核查重点是文档与仓内实现的一致性、事故处理和可复现性。未逐项认证客户镜像、外部工具版本或实际采集可用性。</p>
+<div class="wide"><table><thead><tr><th>页面</th><th>核对结论</th><th>仍需补齐</th></tr></thead><tbody>
+<tr><td><a href="xing-diagnosis.html">诊断全解</a> · <a href="xing.html">六阶段目录</a></td><td>10 张可放大示意图，包含传播、重叠和物理域。明确候选拓扑、模拟样本及现场迁移限制。</td><td>区分公式推演与已支持分支。95 ms 示例的健康结果在 85 ms 已可用，现有算法却要求消费不晚于完成，得到 invalid_order。原图已补注。</td></tr>
+<tr><td><a href="requirements.html">需求</a> · <a href="../../../archive/step_trace/versions/plan.html">计划</a> · <a href="../../../archive/step_trace/versions/index.html">回放</a></td><td>原 R1–R14、P1–P9 侧重模拟与证据边界。R4 保守停止多因归属。8192 模拟布局与 1024 候选布局分开。</td><td>应保留无法分离的多因冲突，另支持多台独立异常。新增限时、整集、重启与复发验收见本页。真实结果需后续回填。</td></tr>
+<tr><td><a href="xing-collection.html">采集手册</a> · <a href="capability.html">定界全景图</a></td><td>110 组采集条目，涵盖来源、频率、成本和降级。证据组合说明具备核验前提，无法据此得出实际命中率。</td><td>核实目标步如何进入告警、数据延迟分布、时钟误差及覆盖。避免用静态示例步号、采样次数或检查项数量宣称现场达标。</td></tr>
+</tbody></table></div>
+<p class="note">交付注意　评审时 <code>git ls-files modules/step_trace</code> 为空，当前目录及多项 Xing 源码仍在工作区未跟踪。发布前确认源文件、测试、模板、配置和离线页面在干净检出中可复现。本次未暂存或提交文件。</p>
+</section>
+<section id="proof"><h2><span>07</span>如何复核本次结果</h2>
+<p>在仓库根目录运行。step_trace 23 项、observability 53 项、fault_isolation 16 项、simulation 39 项、topology 4 项。下方附加探针不计入这 135 项。</p>
+<pre>for m in step_trace observability fault_isolation simulation topology
+do
+  python3 -m unittest discover -s "modules/$m" -t . || exit 1
+done</pre>
+<details><summary>展开附加探针 · 复制到本地 Python 3 运行，使用合成数据和临时数据库</summary>
+<p>第 02 节保留修复前结果。P0.1 之后运行时，mixed 会同时保留 R1 和 R2，新增 node_scope 字段。独立筛查默认仍展示 8 人，在线另保留有限候选池。P0.2 后 gap 会排队重查，后续同一步新截止时间与新步号依次进入第 2、3 版。探针仅在本地运行，不连接集群。场景中的节点名称、频率旁证与恢复步均为构造输入。</p>
+<pre id="probe">import json
+from tempfile import TemporaryDirectory
+from modules.step_trace.tests.test_fault_isolation import replay_window
+from modules.step_trace.src.isolation.fault_isolation import analyze_window
+from modules.step_trace.src.screening.rank_screening import screen_ranks
+from modules.step_trace.src.investigation.investigations import Investigations,summarize
+from modules.step_trace.lab.xing.xing_dependency import example, trace
+
+w=replay_window()
+s=w['steps'][-1]
+s['collectives']=[dict(group_id='dp',sequence_id='8:0',members=[0,1],ready_ms={'0':50,'1':80},clock_error_ms=1,clock_alignment_ref='fixture',healthy_arrival_skew_ms=5,transfer_ms=20,healthy_transfer_ms=20,same_operation_and_bytes=True)]
+w['topology']['2']=dict(node='c',physical_npu='c0')
+s['rank_phases']=[dict(phase='compute',rank=2,comparable=True,duration_ms=80,healthy_ms=50)]
+s['resource_evidence']=[dict(phase='compute',metric='npu_clock_hertz',asset={'node':'c','device':'c0'},relation='supports')]
+print('mixed',analyze_window(w)['diagnosis'])
+s['collectives']=[]
+print('phase only',analyze_window(w)['diagnosis'])
+w['recovery']=dict(checkpoint_valid=True, spare_capacity=True, compatible_placement=True,operator_approved=True,verified_recovery_step_ms=102,same_workload_verified=True)
+w['topology']={}
+res=analyze_window(w)
+print('unbound',res['diagnosis']['candidates'],res['recovery'],summarize(dict(status='available', report=res)))
+def screen(n,anomalies):
+    series=[{'metric':dict(rank=i,group_id='g',role='r'),'values':[(t,.14 if t&gt;5 and i in anomalies else .10) for t in range(1,9)]}for i in range(n)]
+    r=screen_ranks([dict(group_id='g',role='r',members=list(range(n)))],list(range(n)),[dict(step_id=str(i)) for i in range(1,6)],[6,7,8],{i:i*1000 for i in range(1,9)},series)
+    print('screen',n,len(anomalies),r['status'],r['candidate_count'],[i['rank'] for i in r['shortlist']])
+for n,an in [(4,[0]),(32,range(9)),(32,range(32))]:screen(n,an)
+with TemporaryDirectory() as folder:
+    t=Investigations(folder+'/check.db','training',lambda arg:dict(status='not_found'))
+    base=dict(w['identity'],fingerprint='incident1',status='firing',starts_at='2026-12-22T00:00:00+08:00',event_time='2026-12-22T00:00:00+08:00')
+    a=t.submit_alert(base);t.run_one()
+    print('gap',t.get(a['task_id'])['status'],t.get(a['task_id'])['result']['state'])
+    print('same step',t.submit_alert(dict(base,event_time='2026-12-22T00:00:15+08:00')))
+    print('moved step',t.submit_alert(dict(base,step_id='9',event_time='2026-12-22T00:00:16+08:00')))
+cfg=json.load(open('modules/step_trace/fixtures/xing/config.json'))
+
+batch=example(cfg)
+for sample in batch['windows'][0]['steps']:
+    for row in sample['rows']:
+        if row['rank']==10:
+            row.update(need_ms=95,release_ms=max(95,row['release_ms']))
+            row['upstream_wait_ms']=row['release_ms']-95
+print('overlap',trace(cfg,batch)['paths'][0])
+with open('modules/step_trace/docs/capability.html') as page:
+    trials=json.JSONDecoder().raw_decode(page.read().split('const trials=')[1])[0]
+for mode in ['fixed','rotate']:
+    print(mode,[len(row[mode]['hits']) for row in trials])
+</pre></details>
+<p><a href="xing.html">六阶段目录</a>　<a href="xing-collection.html">采集手册</a>　<a href="../../../archive/step_trace/versions/index.html">回放验收</a>　<a href="#status">返回结论 ↑</a></p>
+</section></main>
+<script>
+const inputs=['stride','sites','seconds'].map(id=>document.getElementById(id));
+function estimate(){
+ const out=document.getElementById('delay');
+ if(inputs.some(el=>!el.value||!el.validity.valid)){out.textContent='请填写有效的正数，间隔和位置数须为整数。';return}
+ const [stride,sites,seconds]=inputs.map(el=>Number(el.value));
+ const p=stride*sites,fmt=n=>Number(n.toFixed(3));
+ out.textContent='同一位置每 '+p+' 步可见一次。第二次命中还需 '+p+'–'+(2*p-1)+' 个步间隔，示例为 '+fmt(p*seconds)+'–'+fmt((2*p-1)*seconds)+' 秒。';
+}
+inputs.forEach(el=>el.addEventListener('input',estimate));estimate();
+</script></body></html>
