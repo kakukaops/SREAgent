@@ -128,6 +128,9 @@ class References(TestCase):
                             sample=series(key,False,name)
                             delta=sample[1]-sample[0]
                             n=84 if end==HISTORY//1000 else 30
+                            if key==catalog_checks.LAST_STEP:
+                                row["values"]=[[end-10*i,str(end-10*i)] for i in reversed(range(n))]
+                                continue
                             row["values"]=[[end-10*(n-1-i),str(sample[0]+(i*delta if key in batch.METRICS and
                                             (batch.METRICS[key].kind=="累计" or key in rules.PRESSURE or
                                              key in rules.DENOMINATORS or key in catalog_checks.COUNTERS or

@@ -7,6 +7,7 @@ from tempfile import NamedTemporaryFile
 from urllib.request import Request, urlopen
 
 from modules.simulation.src import live_rank_replay
+from modules.common.step_timing import StepHistory, SUSTAINED
 
 RUN = "a3-live"
 INDEX = "sre-synthetic-live-training"
@@ -56,13 +57,15 @@ def build_episode(template, start, end, now, namespace):
     for step in range(1, 6):
         stamp = fired + 2 * (step - 5)
         add_step(step, stamp, duration(elapsed + stamp - fired, "healthy"), baseline=True)
+    detector = StepHistory([ms for _,ms in samples])
     confirmed = False
     for step in range(6, TARGET + 1):
         stamp = fired + 2 * (step - 5)
         if stamp > now or (cleared is not None and stamp >= cleared):
             break
         add_step(step, stamp, duration(elapsed + stamp - fired, start["fault"]))
-        if step == TARGET:
+        timing = detector.observe(step, samples[-1][1])
+        if step == TARGET and timing["run"] >= SUSTAINED:
             confirmed = True
             for phase in target.get("rank_phases", []):
                 event(step, stamp, "rank_phase", **phase)

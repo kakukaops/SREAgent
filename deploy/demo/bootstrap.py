@@ -31,13 +31,16 @@ def request(url, data=None, token=None):
 
 
 def wait(url):
-    for _ in range(120):
+    print(f"[init] 等待 {url}",flush=True)
+    for attempt in range(120):
         try:
             with urlopen(url, timeout=4) as r:
                 if r.status==200:
+                    print(f"[init] 已就绪 {url}",flush=True)
                     return
-        except OSError:
-            pass
+        except OSError as error:
+            if attempt%5==0:
+                print(f"[init] {url} 第 {attempt+1}/120 次未就绪 · {type(error).__name__} {getattr(error,'code','')}",flush=True)
         time.sleep(2)
     raise TimeoutError(url)
 
@@ -104,11 +107,16 @@ def seed_history():
     templates=list(inspection_live.documents(now,"healthy",[],history=True))
     rate_sources={uid.rsplit("-",2)[0] for uid,doc in templates if doc["kind"]=="request"}
     events=[]
+    written=0
     def flush():
+        nonlocal written
         payload="".join(events)
         result=inspection_live.send("/_bulk",payload)
         if result["errors"]:
             raise RuntimeError("Synthetic ES history rejected")
+        written+=len(events)
+        if written%20000==0 or len(events)<2000:
+            print(f"[init] 已写入 {written:,} 条模拟历史记录",flush=True)
         events.clear()
     # Seed rate denominators every ten seconds; heartbeat every minute.
     # The live publisher replaces the same five-second ring slots as time advances.
@@ -197,6 +205,7 @@ def main():
             "http://tools:8086/tools/submit_nightingale_fault_alert",os.environ["SRE_TOOLS_TOKEN"])
     if not (CONFIG/"registry.json").exists():
         save(CONFIG/"registry.json",assistant_registry.build(ids["prom"],ids["es"]))
+    print("[init] 正在准备训练拓扑与回放数据",flush=True)
     if not (FIX/".ready").exists():
         snapshot=topology()
         save(FIX/"topology.json",snapshot)

@@ -10,6 +10,7 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 from modules.step_trace.src.investigation.rolling import detail_pages
+from modules.step_trace.src.detection.baseline import bucket, usable
 from modules.common.training_identity import IDENTITY, profile_identity
 from modules.step_trace.src.isolation.fault_isolation import analyze_window, baseline, collective_evidence, step_key
 from modules.step_trace.src.isolation.node_scope import ASSET_FIELDS, BINDING_LIMIT, different_nodes_first
@@ -222,7 +223,7 @@ def build_window(identity, scope, start, end, events, durations, topology_lookup
     seen_recovery = False
     for key, kinds in sorted(by_step.items(), key=lambda pair: int(pair[0])):
         records = kinds["step"]
-        if len(records) != 1:
+        if not records or any(other != records[0] for other in records[1:]):
             raise ValueError("missing or duplicate Elasticsearch Step")
         row = records[0]
         observed = timestamp(row["@timestamp"])
@@ -244,12 +245,13 @@ def build_window(identity, scope, start, end, events, durations, topology_lookup
             duration = None
         item = {field: row[field] for field in ("step_id", "stage", "config", "tokens")}
         item.update(duration_ms=duration, event_time=row["@timestamp"])
-        if "valid_tokens" in row:
-            item["valid_tokens"] = row["valid_tokens"]
+        for field in ("valid_tokens","workload_key","skipped","warmup","checkpoint","maintenance"):
+            if field in row:
+                item[field] = row[field]
         if duration is not None:
             timestamps[int(key)] = millis
         if row["baseline"] is True:
-            if int(key) < int(target) and duration is not None:
+            if int(key) < int(target) and duration is not None and usable(item):
                 healthy.append(item)
             continue
         if int(key) > int(target):
@@ -295,8 +297,7 @@ def build_window(identity, scope, start, end, events, durations, topology_lookup
         detail_steps = slow_steps[-3:]
         if "rank_layout" in row:
             if rank_progress and slow_steps:
-                history = [sample for sample in healthy if all(sample[field] == item[field]
-                           for field in ("stage", "config", "tokens"))]
+                history = [sample for sample in healthy if bucket(sample) == bucket(item)]
                 try:
                     series = rank_progress()
                     item["rank_screening"] = screen_ranks(row["rank_layout"], expected_ranks, history,

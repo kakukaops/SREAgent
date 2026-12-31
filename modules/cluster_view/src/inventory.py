@@ -3,13 +3,14 @@ from collections import defaultdict
 from functools import lru_cache
 from hashlib import sha256
 import json
+import os
 
 from modules.simulation.src import inspection_fabric as fabric
 from modules.topology.src.fabric_links import link_id
 
 
 class Inventory:
-    def __init__(self, links, ports, nodes, hosts):
+    def __init__(self, links, ports, nodes, hosts, logical_hosts=32):
         self.hosts = dict(zip(nodes, hosts, strict=True))
         self.nodes = {h: n for n, h in self.hosts.items()}
         if len(self.nodes) != len(nodes) or len(self.hosts) != len(nodes):
@@ -67,15 +68,31 @@ class Inventory:
         if not self.sample <= self.endpoints.keys() or set(self.access) != {
                 f"{h}/npu-{i}" for h in hosts for i in range(8)}:
             raise ValueError("incomplete inventory")
+        # Logical group membership is a job property. Never change physical wiring.
+        if logical_hosts not in (2,4,8,16,32):
+            raise ValueError("logical group must span 2, 4, 8, 16 or 32 physical hosts")
+        self.logical = {}
+        for n,h in self.hosts.items():
+            position = fabric.ALL.index(h) % 32
+            self.logical[n] = f"{self.pods[n]}/group-{position//logical_hosts+1:02}"
+        from .dual import Dual
+        self.dual = Dual(self, os.getenv("SRE_SIM_DIE_LEAF","same"))
         identity = [self.hosts, self.links, sorted(self.sample)]
+        if logical_hosts != 32:
+            identity.append(self.logical)
+        if self.dual.policy != "same":
+            identity.append(self.dual.policy)
         self.version = sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()[:20]
-        self.overview = dict(nodes=[dict(id=n, host=h, leaf=self.leaves[n], pod=self.pods[n])
+        self.overview = dict(nodes=[dict(id=n, host=h, leaf=self.leaves[n], pod=self.pods[n],
+                                       logical=self.logical[n],rank_start=fabric.demo_rank(h,0))
                                   for n, h in self.hosts.items()],
                              spines=sorted({s for group in self.uplinks.values() for s in group}),
-                             chips=list(self.chips.values()),
+                             logical_hosts=logical_hosts, chips=list(self.chips.values()),
                              uplinks={k:self.edge(k) for keys in self.bundles.values() for k in keys},
                              bundles=[dict(pod=pod, spine=spine, keys=keys)
                                       for (pod,spine),keys in self.bundles.items()],
+                             dual=dict(dies=len(self.dual.dies),sio=len(self.dual.by_card),
+                                       links=len(self.dual.links),policy=self.dual.policy),
                              links=len(self.links), sampled=len(self.sample))
 
     @staticmethod
@@ -83,7 +100,7 @@ class Inventory:
         return f'{endpoint["device"]}/chip-{endpoint["chip"]}'
 
     def edge(self, key):
-        item = self.links[key]
+        item = self.links.get(key) or self.dual.links[key]
         def side(name):
             ep = item[name]
             return dict(ep, sampled=(ep["device"], ep["port"]) in self.sample,
@@ -92,6 +109,14 @@ class Inventory:
                     left=side("left"), right=side("right"))
 
     def locate(self, obj):
+        if obj in self.dual.links:
+            edge = self.dual.links[obj]
+            die = edge["left"]["device"]
+            return dict(pod=edge["superpod"],node=self.dual.dies[die]["node"],
+                        devices=[die,edge["right"]["device"]],plane=edge["plane"])
+        if obj in self.dual.dies:
+            die = self.dual.dies[obj]
+            return dict(pod=self.pods[die["card"]], node=die["node"], devices=[obj],plane=None)
         if obj in self.links:
             edge = self.links[obj]
             a, b = edge["left"]["device"], edge["right"]["device"]
@@ -105,4 +130,5 @@ class Inventory:
 
 @lru_cache(maxsize=1)
 def inventory():
-    return Inventory(fabric.links(), fabric.ports(), fabric.NODES, fabric.HOSTS)
+    return Inventory(fabric.links(), fabric.ports(), fabric.NODES, fabric.HOSTS,
+                     int(os.getenv("SRE_SIM_LOGICAL_HOSTS","32")))

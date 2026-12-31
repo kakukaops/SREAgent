@@ -6,12 +6,15 @@ def binding(inv, labels, fallback):
     if switch:
         port = labels.get("port")
         if port:
-            return inv.endpoints.get((switch,port)), [switch,port]
+            return inv.endpoints.get((switch,port)) or inv.dual.endpoints.get((switch,port)), [switch,port]
         return (switch if switch in inv.by_device else None), None
     node = labels.get("node_uid",fallback)
     if node not in inv.hosts:
         return None, None
     if "vdie_id" in labels:
+        die = inv.dual.by_label.get((node,str(labels["vdie_id"])))
+        if die:
+            return die,None
         card = inv.hosts[node]+"/npu-"+str(labels["vdie_id"])
         return (card if card in inv.access else None), None
     return node, None
@@ -25,7 +28,7 @@ def inspection(inv, data, ok, identity):
     if data.get("view_identity") != identity:
         result["title"]="报告身份或拓扑版本不符 · 仅可下载原报告"
         return result
-    result.update(coverage=data["coverage"], counts=data["by_node"],
+    result.update(extra_ports=data.get("extra_ports",[]),coverage=data["coverage"], counts=data["by_node"],
                   gaps=data["joint"].get("gaps",{}))
     for fact in data["facts"]:
         for e in fact["evidence"]:

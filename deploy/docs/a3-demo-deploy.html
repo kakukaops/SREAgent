@@ -3,7 +3,7 @@
 <style>
 *{box-sizing:border-box}body{margin:0;font:16px/1.75 system-ui,"Microsoft YaHei",sans-serif;color:#153049;background:#f2f6f9;overflow-wrap:anywhere}header{background:#112e45;color:white;border-top:6px solid #56cbb3}main,header>div,nav,footer{max-width:1060px;margin:auto;padding:22px clamp(15px,4vw,38px)}header>div{padding-block:36px}small{letter-spacing:.05em}header small{color:#9de5d7}h1,h2,h3{line-height:1.35}h1{font-size:clamp(28px,4.3vw,42px);margin:12px 0}h2{font-size:24px;margin-top:0}h3{font-size:18px}nav,.flow{display:flex;flex-wrap:wrap;gap:10px 20px}a{color:#006956;text-underline-offset:4px}section{background:white;border:1px solid #d9e3ea;padding:clamp(16px,3vw,28px);border-radius:14px;margin-bottom:18px}nav{padding-bottom:0}p{margin:10px 0}pre{background:#102d42;color:#ecf6ff;white-space:pre-wrap;overflow-wrap:anywhere;border-radius:8px;padding:15px;font:14px/1.65 ui-monospace,monospace}code{font-size:.93em}aside,.flow div{padding:14px 16px;border-left:4px solid #128776;background:#e9f6f3;border-radius:5px;margin:12px 0}.flow div{flex:1 1 180px;margin:0}.flow b{display:block}.warn{background:#fff3db;border-color:#cc8721}table{width:100%;border-collapse:collapse;font-size:15px}td,th{text-align:left;vertical-align:top;padding:10px;border-bottom:1px solid #d8e1e9}th{background:#eef4f7}td:first-child{width:25%}ol,ul{padding-left:1.3em}li{margin-bottom:6px}footer{color:#486073}@media print{body{background:white}section{border:0;padding:5px}header,pre{color:#102d42;background:white}nav{display:none}tr,pre,aside{break-inside:avoid}}@media(max-width:550px){td,th{padding:7px}td:first-child{width:31%}}
 </style></head>
-<body id="top"><header><div><small>客户演示手册　/　9.4.0-demo.4　/　Linux x86_64</small>
+<body id="top"><header><div><small>客户演示手册　/　9.4.0-demo.6　/　Linux x86_64</small>
 <h1>在客户机上运行 A3 千卡巡检演示</h1>
 <p>使用 Docker Compose 在单台服务器启动夜莺、巡检工具、管理后台、监控与模拟数据生成器。全部镜像随包交付，运行时无需从镜像仓库下载。</p></div></header><aside>本版保留 162 项指标和 33 条日志规则，包括交换机遥测和活动告警。升级原有演示卷前，请先使用 report.sh 导出需要留存的报告。初始化会备份旧登记、移除模拟计划中的 BMC 来源及节点大盘的带外列。登记变更后，旧任务可能无法再通过新版工具读取。历史 ES 数据和报告文件保留。</aside>
 <nav><a href="#start">安装</a><a href="#access">访问</a><a href="#show">演示步骤</a><a href="#ai">模型接入</a><a href="#ops">维护与迁移</a><a href="#fix">排障</a><a href="#check">验收清单</a></nav>
@@ -23,11 +23,13 @@ df -h .
 free -h
 ss -lnt | grep -E ':(17086|18090) ' || true</pre>
 <h3>复制压缩包和同名 .sha256 文件，在两者所在目录执行</h3>
-<pre>name=sreagent-a3-demo-9.4.0-demo.4-linux-amd64
+<pre>name=sreagent-a3-demo-9.4.0-demo.6-linux-amd64
 sha256sum -c "$name.tar.gz.sha256"
 tar -xzf "$name.tar.gz"
 cd "$name"
 bash install.sh</pre>
+<p>如需在隔离演示网从其他电脑直接访问，最后一行改用 <code>bash install.sh 192.168.1.100</code>，替换为服务器实际演示网 IPv4。脚本只绑定这个地址并保存到 .env。默认不传地址时沿用 .env，首次仅监听本机。后台允许操作模拟，勿向不受信网络开放。</p>
+<p>demo.6 将内部容器名称同时加入 NO_PROXY 和 no_proxy，保留终端传入的例外，不改 Docker 全局配置。安装时显示依赖等待和模拟历史写入数量。出现长时间 Waiting 可另开终端执行 <code>docker compose logs -f init</code>。升级时沿用原 Compose 项目名称、专用卷与原 .env，先备份，勿把 .env 放入待交付压缩包。</p>
 <p>第一步必须显示 OK。安装脚本校验包内清单，首次运行写入随机内部通信密钥到 .env，加载五个镜像，然后执行 <code>docker compose up -d --pull never</code> 和只读自检。预留几分钟等待冷启动。init 退出码 0 属于正常状态，其余八个服务应运行。</p>
 <aside>自检通过应看到 NPU 1024，采集目标 4/4，ES 文档数大于 0。启动与自检不创建巡检任务。首次运行会生成标识为 synthetic 的历史心跳和请求样本，用于统计分母。没有预置故障结论、历史巡检任务或真实客户数据。</aside>
 <p>如端口已占用，首次执行可设置 <code>N9E_PORT=27086 ADMIN_PORT=28090 bash install.sh</code>。成功后将相同的两个值写回 .env 再执行其他命令，端口变更后同步修改 SSH 转发。已有 .env 不会被安装脚本覆盖。不同机器请独立解压和初始化，不要复制已运行目录的 .env。</p>
@@ -55,7 +57,15 @@ bash check.sh</pre>
 <h3>下载原生卡片报告</h3>
 <p>在解压目录执行，输入当前夜莺 root 密码，将示例占位符换成卡片返回的 32 位任务 ID。报告文件保存在命令执行目录，可离线打开。</p>
 <pre>bash report.sh 这里替换成任务ID</pre>
-<p>demo.4 支持查看双端布线。总览 A、B 分数表示标记与实际接线数量，点开检查 Leaf 与 Spine 的每条上联。灵衢按 P0～P6 和 L2[0]～L2[15] 展示。选择芯片查看 32 条下联，点击服务器旁的 L1 查看 16 条光上联与 8 条电下联。模拟分组仅表示库存分组。路径的“单侧采样”“双侧采样”表示交换端点的配置范围，只有“本窗信号”代表巡检报告命中。</p>
+<h3>demo.6 · 双 Die 演练</h3>
+<p>集群仿真 → 服务器 → NPU → Die。每个模组两路 200G，按每路独立光模块演示。点击光模块可独立注入断链或光衰，点击 Die 可选择跨域双端借轨。预热后注入，再从故障模拟页手动生成 150 秒巡检。实况按预设展示故障和影响，巡检只显示窗口证据。单卡详情大盘 7 的双 Die 区域只在选点期间采样。完成演示后恢复并结束选点。</p>
+<p>每侧原口 144 Gbit/s，借轨后原口 0，备用口 176 Gbit/s，为演练流量。对端原口保持健康。灵衢电链路半宽时模拟单 Die 理论单向总容量从 196 降至 182 GB/s。页面平面 P0～P6 对应内部编号 1～7。</p>
+<p>默认 SRE_SIM_DIE_LEAF=same 使用同一 Leaf 不同端口。若演示需要分开接入，可在 .env 中改为 paired，再执行 <code>docker compose up -d --pull never</code>，让第二个 Die 使用同域相邻 Leaf。变更前先结束选点。切换后旧拓扑报告仅可下载。汇总卡级大盘和固定任务计划保留原卡级接入，逐 Die 路径请在两侧都指定 Die。该配置不代表客户实网。</p>
+<h3>demo.6 · 拓扑选点与任务卡复核</h3>
+<p>从管理后台的集群仿真进入，按上层 RoCE、中间主机和下层灵衢查看。点服务器、卡、Leaf、Spine、L2 芯片或具体端口箭头，在实况详情选择“健康预热”。等待至少 2 分钟后选故障并点击注入。一次只保留一个选点。动态新增的端口需先有采样，统计规则至少留足 23～24 个样本及基线。选择“恢复并保留采样”可继续核对原端口，结束后点“恢复并结束选点”。按需扩展使用后台 150 秒手动报告，固定夜莺计划只含原登记对象。</p>
+<p>新版 10／15 分钟巡检任务完成后，使用原有夜莺账号下载对应 HTML。仿真页点“打开任务卡报告”选择文件。在浏览器提取数据并向当前后台查对象 ID，不执行报告脚本或上传报告正文。只打开可信来源的原始文件。未带快照、拓扑版本不符或过大的报告直接用原文件查看。切回实况或巡检诊断退出。页面不会自动巡检。</p>
+<p>模拟物理域固定每域 32 台。可在 .env 设置 SRE_SIM_LOGICAL_HOSTS 为 2、4、8、16 或 32，重新执行 docker compose up -d --pull never。逻辑组只约束任务的候选路径，不改变布线。现场资料预检示例为 site-example.json。将脱敏清单放到当前目录的 site.json，执行 <code>docker compose run --rm --no-deps -T -v "$PWD/site.json:/site.json:ro" tools python -m modules.cluster_view.src.site_check /site.json</code>。检查两端连接和版本，不写现场设备，不替换演示库存。</p>
+<p>demo.6 支持查看双端布线。总览 A、B 分数表示标记与实际接线数量，点开检查 Leaf 与 Spine 的每条上联。灵衢按 P0～P6 和 L2[0]～L2[15] 展示。选择芯片查看 32 条下联，点击服务器旁的 L1 查看 16 条光上联与 8 条电下联。模拟分组仅表示库存分组。路径的“单侧采样”“双侧采样”表示交换端点的配置范围，只有“本窗信号”代表巡检报告命中。</p>
 <h3>查看集群仿真</h3><p>管理后台首页选择「集群仿真」，或打开同一地址的 /cluster-view.html。另开「故障模拟」页，启动模拟并选择 RoCE 共享上联拥塞。回到实况，点击“查看 01 → 04 预设通信”，对比两条候选路径，点击高亮箭头核对端口。选择灵衢多下联场景时，切换灵衢网络，选择 01 域的 P3。结束演示时回到模拟页恢复健康。默认前台每 5 秒刷新，后台容器环境变量 SRE_CLUSTER_VIEW_POLL_SECONDS 可设为 1 到 120 秒。</p><p>「巡检诊断」显示后台最近发布的 150 秒报告。请在模拟页手动生成。点击证据核对同窗原报告。暂停采集、恢复健康或切换场景均不会自动创建报告。旧版缺少拓扑绑定的快照只能下载。仿真实况、推测路径和已观测影响须分开解释。</p>
 <p>模拟后台的「手动巡检最近 150 秒并下载」是另一条测试入口，完成后更新模拟结果页及巡检大盘的判定摘要。30 秒补查不覆盖长窗。卡片任务独立保存，不会更新该摘要。大盘中依赖最新手工结果的面板可能在结果过期后空白，原始指标继续刷新。</p>
 <h3>第二组 · 慢 Step 与 Rank 拖尾</h3>

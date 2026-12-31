@@ -32,7 +32,7 @@ BUILTIN = {
     "node_filesystem_avail_bytes": dict(op="le", limit=0, consecutive=1),
     rules.HBM_USED: dict(op="ge", limit=100, consecutive=1),
 }
-SUPPORTED = RATIO | GAUGES | COUNTS | DELTAS | HOST_DELTAS
+SUPPORTED = (RATIO | GAUGES | COUNTS | DELTAS | HOST_DELTAS) - {checks.STEP_DURATION}
 
 
 def _id(value):

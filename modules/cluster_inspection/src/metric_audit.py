@@ -4,7 +4,7 @@ from itertools import chain
 import json
 
 from .evidence_pages import CHUNK, metrics as _pages
-from . import batch, inventory, policy, rules
+from . import batch, catalog_checks, inventory, policy, rules
 
 FINDINGS = {"signal", "candidate"}
 JUDGED = FINDINGS | {"normal_samples"}
@@ -28,7 +28,7 @@ class AlertIndex:
             for primary in ("node_uid", "switch_uid"):
                 self.events[event["source"], event["rule_id"], primary, tags.get(primary)].append((pos, event))
 
-    def match(self, name, labels, start, end):
+    def match(self, name, labels, start, end, *, discrete=False):
         bindings = self.rules.get(name)
         if not bindings or not self.complete:
             return {"alert": "unknown", "alert_reason": "no_mapping" if not bindings else "incomplete_scan"}
@@ -50,6 +50,16 @@ class AlertIndex:
                         or (event["status"] == "observed" and event["last_ms"] < start)):
                     uncertain = True
                     continue
+                if discrete:
+                    # Only the first and last log instants are retained. An
+                    # alert entirely between them is not proof of a match.
+                    until = event["recover_ms"]
+                    if until is None and event["status"] != "active":
+                        until = event["last_ms"]
+                    if not any(event["start_ms"] <= t and (until is None or t <= until)
+                               for t in (start, end)):
+                        uncertain = True
+                        continue
                 return {"alert":"matched", "alert_position":pos}
         if uncertain:
             return {"alert":"unknown", "alert_reason":"ambiguous_event"}
@@ -165,6 +175,8 @@ def decisions(db, task, item, scan):
                         result.update(baseline_direction=comparison["direction"],value=(row.get("reference_samples") or row.get("baseline_samples"))[-1], basis="baseline")
                     elif row.get("review",{}).get("status") == "candidate":
                         result.update(value=row["review"]["value"], basis=row["review"]["basis"])
+                        if name in (catalog_checks.LAST_STEP, catalog_checks.STEP_DURATION) and "reference_limit" in row["review"]:
+                            result.update(limit=row["review"]["reference_limit"],op="gt")
                     elif state == "candidate":
                         threshold = row["threshold"]
                         result.update(value=threshold["value"], basis=threshold.get("basis", "value"),
@@ -214,7 +226,7 @@ def save(db, task, item, summary):
         raise ValueError("inconsistent metric assessment denominator")
     audit = dict(scope="inventory" if "snapshot" in item else "plan", expected=count, observed=reads["observed"],
                  judged=sum(states[k] for k in JUDGED), outcomes=dict(states), readings=dict(reads),
-                 alerts=dict(matches), finding_nodes=len(nodes), examples=examples, ref="metric-checks", engine="v6")
+                 alerts=dict(matches), finding_nodes=len(nodes), examples=examples, ref="metric-checks", engine="v7")
     _pages.save_summary(db, task, audit)
     return audit
 

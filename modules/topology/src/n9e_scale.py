@@ -80,7 +80,7 @@ def build(source,admin_port=18090):
     arrange(overview["panels"])
     node["links"]+=[link(NAMES[i],f"/dashboards/{i}?node=${{node}}") for i in (7,4,6)]
     cards=panel("cards","八卡健康位 · 0 异常，点击查看单卡",
-                'npu_chip_info_health_status{'+SCOPE+',node_uid="$node"}',"卡 {{vdie_id}}",0,0,width=24,height=4,
+                'npu_chip_info_health_status{'+SCOPE+',node_uid="$node",vdie_id=~"[0-7]"}',"卡 {{vdie_id}}",0,0,width=24,height=4,
                 detail_url="/dashboards/7?node=${__field.labels.node_uid}&card=${__field.labels.vdie_id}")
     cards.update(datasourceValue=source)
     cards["options"]["thresholds"]["steps"]=[dict(value=1,color="#168376",type=""),dict(value=None,color="#cc503e",type="base")]
@@ -96,7 +96,7 @@ def build(source,admin_port=18090):
         b["links"]=[link("返回服务器","/dashboards/12?node=${node}"),link("千卡全景","/dashboards/11")]
         items=[deepcopy(original[k]) for k in keys.split()]
         if i==7:
-            v=variable("card","卡序号",'label_values(npu_chip_info_health_status{'+SCOPE+',node_uid="$node"},vdie_id)')
+            v=variable("card","卡序号",'label_values(npu_chip_info_health_status{'+SCOPE+',node_uid="$node",vdie_id=~"[0-7]"},vdie_id)')
             v["datasource"]["value"]=source
             b["var"].append(v)
             for p in items:

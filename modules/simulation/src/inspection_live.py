@@ -1,5 +1,6 @@
 """Local-only incident simulation. The only write target is the dedicated synthetic ES index."""
 from datetime import datetime
+from functools import lru_cache
 import logging
 import json
 import os
@@ -9,15 +10,38 @@ from time import time
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-from . import inspection_data as sim, inspect_live, inspection_results
+from . import inspection_data as sim, inspect_live, inspection_results, targets
 from .replay_control import ReplayControl
 from modules.cluster_inspection.src import log_scan, log_evidence
 
 ES = os.getenv("SRE_SIM_ES_URL", "http://127.0.0.1:19200").rstrip("/")
 
 
+def valid_channel(obj):
+    from modules.cluster_view.src.inventory import inventory
+    return obj in inventory().dual.links
+
+
 class Control(ReplayControl):
     faults = sim.SCENES
+    _key = staticmethod(targets.token)
+
+    def read(self):
+        # A rewired demo may retain duration counters and events for retired ports.
+        # Never rebind an obsolete key to a new physical endpoint.
+        state = super().read()
+        def retired(obj):
+            return bool(obj and "/die-" in obj and "|" in obj and not valid_channel(obj))
+        if retired(state.get("target")):
+            state.update(fault="healthy", target=None)
+        for field in ("fault_seconds","occurrences"):
+            if field in state:
+                state[field]={k:v for k,v in state[field].items() if not retired(k.partition(targets.SEP)[2])}
+        for event in state.get("events",[]):
+            for key,prefix in (("target",""),("previous_target","previous_")):
+                if retired(event.get(key)):
+                    event.update({key:None,prefix+"fault":"healthy"})
+        return state
 
     def pc_interval(self, seconds=None):
         """Persist a workstation-only scrape interval alongside the original controls."""
@@ -31,26 +55,41 @@ class Control(ReplayControl):
 
 
 
-def documents(stamp,fault,events, *, history=False):
+@lru_cache(maxsize=1)
+def target_slots():
+    return {src["name"]:{(t["uid"],t.get("port")):i for i,t in enumerate(src["targets"])}
+            for src in sim.sources()}
+
+
+def documents(stamp,fault,events, *, history=False,target=None):
+    focus=targets.resolve(target) if target else None
     # Rotating five-second slots bound the volume for heartbeat and request streams.
     slot=stamp//5000
-    for src in sim.sources():
+    for src in sim.sources(target):
         rate = any("rate" in rule for rule in src["rules"])
         # A 15 minute card reads three hourly baselines. Retain just over 3h15
         # for those sources, and one hour for the high-volume point events.
         slots = 2520 if rate else 720
         for i,t in enumerate(src["targets"]):
             if src["scope"]=="port":
-                port=sim.fabric.event_ports()[i]
-                case=fault if sim.fabric.hit(port,fault) else "healthy"
+                if focus:
+                    case=fault if any(p.identity==(t["uid"],t["port"]) for p in focus.affected) else "healthy"
+                else:
+                    port=sim.fabric.event_ports()[i]
+                    case=fault if sim.fabric.hit(port,fault) else "healthy"
             else:
-                case=sim.local(fault,i)
+                node_index=sim.NODES.index(t["uid"])
+                case=(fault if node_index in focus.nodes else "healthy") if focus else sim.local(fault,node_index)
             base=dict(cluster_id=sim.CLUSTER,source="synthetic",namespace=sim.NAMESPACE,
                       log_source=src["name"],**{k:v for k,v in t.items() if k!="uid"})
             base[log_scan.SCOPE[src["scope"]]]=t["uid"]
             if src["scope"]=="pod":
                 base.update(sim.JOB)
-            uid=f'{src["name"]}-{i}-{slot%slots}'
+            # Stable document keys even when supplemental targets are inserted.
+            position=target_slots()[src["name"]].get((t["uid"],t.get("port")))
+            if position is None:
+                position=t["uid"]+"-"+t.get("port","")
+            uid=f'{src["name"]}-{position}-{slot%slots}'
             yield uid+"-beat",dict(base,kind="heartbeat",**{"@timestamp":stamp})
             if rate:
                 yield uid+"-request",dict(base,kind="request",origin_id=f"request-{slot}",**{"@timestamp":stamp})
@@ -72,20 +111,29 @@ def documents(stamp,fault,events, *, history=False):
         at=int(datetime.fromisoformat(e["@timestamp"]).timestamp()*1000)
         if not 0<=stamp-at<=60000:
             continue
+        prev=targets.resolve(e["previous_target"]) if e.get("previous_target") else None
+        next_=targets.resolve(e["target"]) if e.get("target") else None
         for i,node in enumerate(sim.NODES):
-            before=sim.local(e["previous_fault"],i)
-            after=sim.local(e["fault"],i)
-            if before==after:
+            before=(e["previous_fault"] if i in prev.nodes else "healthy") if prev else sim.local(e["previous_fault"],i)
+            after=(e["fault"] if i in next_.nodes else "healthy") if next_ else sim.local(e["fault"],i)
+            if before==after and (before=="healthy" or prev==next_):
                 continue
             common=dict(cluster_id=sim.CLUSTER,namespace=sim.NAMESPACE,source="synthetic",
                         **{"@timestamp":e["@timestamp"]})
             if before=="roce-link":
-                direct=sim.fabric.access()[i,0]
-                port=next(t for s in sim.sources() if s["name"]=="network" for t in s["targets"]
+                direct=prev.affected[0] if prev else sim.fabric.access()[i,0]
+                port=next(t for s in sim.sources(e.get("previous_target")) if s["name"]=="network" for t in s["targets"]
                           if (t["uid"],t["port"])==direct.identity)
                 yield "up-"+e["event_id"],dict(common,kind="log",action="up",expected=False,template="link-state",
                     log_source="network",origin_id=e["event_id"],switch_uid=port["uid"],
                     **{k:v for k,v in port.items() if k!="uid"})
+            if next_ and next_.rail and after=="roce-link":
+                for k,die in enumerate(next_.rail[::2]):
+                    host=die.split("/")[0]
+                    yield f'rail-{k}-{e["event_id"]}',dict(common,kind="a3_resource_event",
+                        node_uid=sim.NODES[sim.fabric.HOSTS.index(host)],component="HCCL",
+                        severity="INFO",action="switch",scenario="rail-switch",
+                        body=f"synthetic HCCL rail switch {die} -> {next_.rail[2*k+1]}")
             yield f'change-{i}-{e["event_id"]}',dict(common,kind="a3_resource_event",node_uid=node,
                   component="simulation",severity="INFO" if after=="healthy" else "WARNING",
                   action="recovered" if after=="healthy" else "raise",scenario=after,previous=before)
@@ -116,7 +164,7 @@ class Publisher:
         self.lock=Lock()
         self.ready=False
 
-    def write(self,stamp,fault,events):
+    def write(self,stamp,fault,events,target=None):
         with self.lock:
             if not self.ready:
                 initialize()
@@ -125,7 +173,7 @@ class Publisher:
             if self.last==token:
                 return
             payload="".join(json.dumps({"index":{"_id":k}})+"\n"+json.dumps(v)+"\n"
-                            for k,v in documents(stamp,fault,events))
+                            for k,v in documents(stamp,fault,events,target=target))
             if send("/_bulk",payload)["errors"]:
                 raise ValueError("ES rejected simulation records")
             self.last=token
@@ -134,9 +182,9 @@ class Publisher:
 class InspectionSimulation:
     """Owned by the local demo admin. Reuse the original persistent control volume."""
 
-    def __init__(self, directory):
+    def __init__(self, directory, *, autostart=True):
         self.control = Control(directory)
-        if not self.control.state_file.exists():
+        if autostart and not self.control.state_file.exists():
             self.control.status(True)
         self.publisher = Publisher()
         self.report_lock = Lock()
@@ -145,14 +193,16 @@ class InspectionSimulation:
     def metrics(self):
         with self.control.locked():
             state = self.control.live_state()
-            counts = self.control.read().get("occurrences", {})
+            saved = self.control.read()
+            counts = saved.get("occurrences", {})
+            target = saved.get("target")
         if not state:
             return b""
         elapsed, fault, durations, events = state
         stamp = int(time()*1000)
-        body = sim.render(elapsed, fault, durations, counts, stamp)
+        body = sim.render(elapsed, fault, durations, counts, stamp, target)
         try:
-            self.publisher.write(stamp, fault, events)
+            self.publisher.write(stamp, fault, events, target)
             ok = 1
         except (OSError, ValueError, KeyError):
             logging.exception("Simulation event delivery failed")
@@ -163,18 +213,25 @@ class InspectionSimulation:
             logging.exception("Dashboard result projection failed")
             exported = inspection_results.line("last_run_ok",0)
         return (body + f"sre_inspection_log_delivery_ok {ok}\n" + inspection_results.line("delivery",ok)
-                + inspection_results.live_labels(fault) + exported).encode()
+                + inspection_results.live_labels(fault,target) + exported).encode()
 
     def update(self, action, data):
         if action == "sim-inject":
             fault = data.get("fault")
-            if not isinstance(fault, str):
+            if not isinstance(fault, str) or fault not in sim.SCENES:
                 raise ValueError("请选择巡检模拟场景")
-            state = self.control.inject(fault)
+            target = data.get("target")
+            if target is not None:
+                targets.validate(target,fault,data.get("version"))
+            state = self.control.inject(fault,target=target,title=targets.title(fault,target,sim.SCENES))
         else:
             state = self.control.status({"sim-status": None, "sim-start": True, "sim-stop": False}[action])
         recent = self.control.read().get("events", [])[-8:]
-        return dict(state, scenes=sim.SCENES, events=[
+        target=self.control.read().get("target")
+        scenes=dict(sim.SCENES)
+        if target:
+            scenes[state["fault"]]=targets.title(state["fault"],target,sim.SCENES)+" · "+target
+        return dict(state, scenes=scenes, events=[
             {"time": e["@timestamp"], "message": e["message"]} for e in reversed(recent)])
 
     def report(self, seconds):
@@ -185,7 +242,7 @@ class InspectionSimulation:
         try:
             end = int(time()*1000) - 4000
             config = sim.registry(end, seconds, int(os.getenv("SIM_PROM_ID", "2")),
-                                  int(os.getenv("SIM_ES_ID", "4")))
+                                  int(os.getenv("SIM_ES_ID", "4")),target=self.control.read().get("target"))
             _, html = inspect_live.run(config, end, "root",
                                        publish=self.results.save if seconds==150 else None)
             return html

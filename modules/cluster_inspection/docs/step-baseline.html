@@ -1,0 +1,37 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>训练慢步检测 · 历史基线方案与开发计划</title>
+<style>body{font:16px/1.7 system-ui;color:#1b384b;max-width:1080px;margin:auto;padding:3vw;background:#f3f7fa}a{color:#00685f}section,aside{background:white;padding:18px;margin:15px 0;border-radius:10px}aside{border-left:5px solid #187468}table{width:100%;border-collapse:collapse}th,td{border:1px solid #cbdde4;padding:9px;text-align:left;vertical-align:top}th{background:#dfeef0}code{overflow-wrap:anywhere}.flow{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.flow b{background:#e0f3ef;padding:10px;border-radius:6px}</style>
+<nav><a href="sampling-cadence.html#xing41">采样周期与 Xing4.1</a> · <a href="detection-algorithms.html">巡检算法</a> · <a href="../../step_trace/docs/node-review.html#log-audit">日志来源核对</a></nav>
+<h1>训练变慢时，如何选择可比的历史 Step？</h1>
+<aside id="current">2026-12-31　完成代码接入和离线回归。目标是筛查作业性能变化，异常设备的确认仍按独立证据和等待排除要求执行。</aside>
+<section><h2>一、已有实现与缺口</h2>
+<p>巡检的窗内偏移已有中位数、MAD 和连续三点，三个采样点可能重复上报同一步。灰障侧原先使用至少五个可比健康步的中位数、P95 与相对变化，已支持连续和间歇慢步。保留原状态、独立慢步证据与节点定界入口。原演示告警另有 120 ms 条件，原模拟进度使用 30 秒。改动限于作业级检测，不改变仿真步长、采样频率和巡检触发方式。</p>
+<p>复核项目留存的 MindFormers a4bca26 原件。<a href="https://github.com/mindspore-ai/mindformers/blob/a4bca260424a9d848abf191cd7758f83be80bc00/mindformers/trainer/trainer.py#L1478-L1518">Trainer</a> 在训练调用前执行步开始回调，在 global_step 递增后执行结束回调。<a href="https://github.com/mindspore-ai/mindformers/blob/a4bca260424a9d848abf191cd7758f83be80bc00/mindformers/callback/loss_callback.py#L96-L205">LossCallback</a> 使用主机时钟，截断为整数毫秒，默认日志间隔 1，按间隔筛选命中步。可复用步号、累计样本、全局批量和跳步字段。<a href="https://www.mindspore.cn/docs/en/r2.7.0/api_python/train/mindspore.train.Model.html">MindSpore 数据下沉</a>需要核实每次下沉覆盖的步数，不能将聚合耗时拆成独立步。<a href="https://gitcode.com/mindspore/mindformers/blob/master/configs/xing4/README.md">Xing4 指南</a>给出日志目录。已有<a href="../../step_trace/lab/xing_log_check.py">日志核验脚本</a>只读检查单轮次、单 Rank 文本。没有可信设备完成记录时仅作主机进度线索。</p></section>
+<section><h2>二、判定与证据边界</h2>
+<div class="flow"><b>同作业与重启轮次</b>→<b>独立步号去重</b>→<b>阶段、配置和工作量</b>→<b>仅用前序历史</b>→<b>异常分类与冻结</b></div>
+<p>共用纯统计函数，两个模块不互相调用业务实现。灰障入口沿用按作业、尝试分开的窗口。只对同一配置、同一可比工作量的训练更新计算。预热、保存、跳步、步号缺口及不可比记录中断连续性。相同记录只保留一次，同步号冲突不得择一。缺少步号的旧健康样本只用于原有兼容输入。</p>
+<p>设 M 为历史耗时中位数，MAD 为绝对偏差中位数。候选上界为 M + max(3 × MAD ÷ 0.6745，10% × M)。10% 为可校准的相对策略。短期看最近 5 个可比值，长期最多保留 100 个健康值。先判当前，再决定是否纳入历史。异常期冻结，不以当前异常抬高门限。</p>
+<table><tr><th>模式</th><th>首版判据及边界</th></tr>
+<tr><td>单步尖峰</td><td>超过相对上界且较历史中位数高至少 50%。单次只留证，不凭一个点确认节点。</td></tr>
+<tr><td>持续偏慢</td><td>连续三个可比且不同的更新越界。普通监控重复采样不能提供三个步号。</td></tr>
+<tr><td>间歇偏慢</td><td>最近十个连续可比更新内出现至少两次越界且中间有正常步。两个相邻越界保留短段提示。</td></tr>
+<tr><td>渐进退化</td><td>短窗持续上升，短窗中位数相对长期参考偏离严格大于 5% 并超出噪声带，作为趋势线索。不能把普通点列为节点定界的异常证据。</td></tr>
+<tr><td>进度延迟</td><td>已完成步长和未完成等待分开处理。以近期不同完成时间的正间隔估计推进节奏，至少五个有效间隔。允许两倍中位推进周期或统计上界中较大者。信号陈旧、历史不够时未决。不能据此判断 Hang。</td></tr></table>
+<p>巡检同对象同时登记最近完成时间与耗时时，在相同采样时刻对齐并折叠重复完成时间。没有逐步身份时仅标注窗口趋势。缺口、错误、时间回退与配置混用均需降级。没有每步材料时无法还原未被抓取的步骤。所有阈值都是相对统计策略，需现场验证。</p></section>
+<section><h2>三、开发计划与进展</h2>
+<table><tr><th>阶段</th><th>验收条件</th><th>状态</th></tr>
+<tr><td>S1 原件核对</td><td>核实回调、步号、日志节流、已有基线和现场缺口。</td><td>完成</td></tr>
+<tr><td>S2 共享统计</td><td>不同时间尺度相同退化比例、四类模式、去重、冻结和冲突检查。</td><td>已实现</td></tr>
+<tr><td>S3 接入</td><td>巡检、灰障与专项回放复用，默认计划不以固定秒数判进度。</td><td>已实现</td></tr>
+<tr><td>S4 验证</td><td>回归、部署边界、手册和现场输入清单。</td><td>已回归，生产待验</td></tr></table></section><section><h2>四、接入方式与验证结果</h2>
+<p><a href="../../common/step_timing.py">共享统计</a>每个输入窗口独立计算，先比较再更新。健康样本超过 100 个时滚动淘汰。以初始化中位数为锚点，长期参考只接纳低于或等于锚点加 5% 与噪声宽度中较大者的可比值。冻结后需连续三个可比读数回到该范围内才恢复更新。没有跨任务持久化学习。首段已经长期退化时，单靠本窗口无法恢复真实健康水平。</p>
+<table><tr><th>入口</th><th>输入与结果</th></tr>
+<tr><td><a href="../src/catalog_checks.py">手动巡检</a></td><td>前 20 个有效观测建立窗口参考。第 21 个观测起可记录严重尖峰，连续偏移至少需要 23 点。两项指标按对象与采样时刻对齐，重复完成时刻只计一次。同一完成时刻对应不同耗时则未决。只有耗时指标时采用 sample_window，只能描述监控样本。完成时刻可用时为 completion_window，也不能还原遗漏的更新。优先展示持续、间歇、尖峰、漂移中的最强一项。漂移比较最近五点的中位数与初始锚点，要求五点严格递增。</td></tr>
+<tr><td><a href="../src/metric_audit.py">进度与台账</a></td><td>进度单独统计最近最多 100 个正间隔。最新完成时间不变时以窗口末时刻计算年龄。查询失败、断档、未来时间和缺少五个间隔均不确认延迟。必须结合采集心跳排除数据源缓存。原 progress_limit_ms 仅保留旧登记格式，不参与计算。新计划不得为作业 Step 耗时登记固定阈值。已有此类覆盖的计划需先移除再发布。</td></tr>
+<tr><td><a href="../../step_trace/src/detection/baseline.py">灰障逐步证据</a></td><td>同一作业和轮次按步号排序，先去重，再按阶段、配置、tokens、可用的 valid_tokens 和可选 workload_key 分组。有效 token 缺失时保留名义量作筛查，不能证明等量。仅使用早于当前调查段的至少 5 个可比健康步。客户窗口缺少健康步号不判。诊断需要目标步超限，且最近十个连续可比更新中至少两次超限。仅凭漂移或单步尖峰不确认节点。</td></tr>
+<tr><td><a href="../../simulation/src/live_diagnosis.py">独立模拟回放</a></td><td>沿用 5 个健康步和 3 个观察步，仅当 3 步均超过动态上界才将激活标记置为目标步。<a href="../../simulation/src/provision_live_diagnosis.py">告警表达式</a>依赖激活标记并保留毫秒值，已移除 120 ms 判断。回放目标仍为合成 Step 8，不是通用生产告警器。</td></tr></table>
+<h3>复用已有训练日志</h3>
+<pre>python3 -B -m modules.step_trace.lab.xing_log_check /path/to/worker_0.log --screen</pre>
+<p>选取同一作业、同一尝试、同一输出 Rank、同一训练阶段与工作量的连续片段，并先去除预热、评估、保存和变更区间。第一行缺少前驱，随后 20 个通过审计的回调作为参考。异常格式、步号断裂、跳步、批量或样本变化后重新积累。查看 timing_scope、timing_status、expected_ms、limit_ms、frozen。该命令离线运行，不调用训练进程，也不产生诊断任务。</p>
+<h3>确定性对照</h3><p>用 200、2,000、28,900、36,400 毫秒四种平稳健康步长，分别输入 1.6 倍孤立尖峰、连续三步 1.2 倍、1.2 / 1 / 1.2 倍间歇及 1.02～1.09 倍递增序列。分类不受绝对时间尺度影响。30 秒稳定步长的示例上界为 33 秒，若完成间隔也稳定为 30 秒，进度提示期限为 60 秒。两者比较的对象不同。</p>
+<p>已验证 150 次连续退化未抬高健康参考，单步被抓取六次仅保留一次，低于 120 ms 的相对退化能触发回放，高于 120 ms 的正常长步不触发。<a href="../../step_trace/tests/test_step_timing.py">逐步测试</a> · <a href="../tests/test_step_timing.py">巡检测试</a> · <a href="../../simulation/tests/test_live_diagnosis.py">回放测试</a>。客户现场需进一步确认每次更新的完成语义、实际日志覆盖率、同负载分组与采集心跳。没有逐步证据不得声称覆盖全部间歇故障。</p></section></html>

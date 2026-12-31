@@ -268,7 +268,10 @@ def main():
         registry = os.getenv("SRE_INSPECTION_REGISTRY")
         if "cluster_inspection" in enabled and registry:
             from modules.cluster_inspection.src.service import Inspections
-            server.tools.inspections = Inspections(inspection_db + ".inspections", namespace, registry)
+            attachment = None
+            if os.getenv("SRE_DEMO_VIEW_ATTACHMENT") == "1":
+                from modules.cluster_view.src import attachment
+            server.tools.inspections = Inspections(inspection_db + ".inspections", namespace, registry, attachment=attachment)
             stack.callback(server.tools.inspections.close)
         if "step_trace" not in enabled:
             server.serve_forever()

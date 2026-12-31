@@ -163,8 +163,8 @@ def fabric_checks():
 # Scope, field, meaning, comparison, policy. Candidate names are disabled until verified.
 EXTRA = [
     ("采集目标", "up", "抓取成功", "状态", "1 成功，0 抓取失败；实例消失另查服务发现"),
-    ("作业", "sre_training_step_duration_seconds", "已完成 Step 耗时", "趋势", "同配置与负载下稳定；超过作业告警线查训练阶段"),
-    ("作业", "sre_training_last_step_timestamp_seconds", "最近完成时间", "状态", "持续推进；超过作业更新周期先查日志与采集心跳"),
+    ("作业", "sre_training_step_duration_seconds", "已完成 Step 耗时", "趋势", "在可比历史中筛查作业耗时偏移，独立步数需核对步号"),
+    ("作业", "sre_training_last_step_timestamp_seconds", "最近完成时间", "状态", "对照历史推进间隔，延迟时先查日志与采集心跳"),
     ("阶段", "sre_training_phase_duration_seconds", "阶段耗时", "趋势", "同角色同负载稳定；拉长时查取数、计算或通信记录"),
     ("阶段", "sre_training_phase_cpu_seconds", "阶段 CPU 时间", "趋势", "与阶段墙钟联合观察，显著偏离查调度和等待"),
     ("主机", "node_pressure_cpu_waiting_seconds_total", "CPU 等待", "累计", "等待秒数增量除以窗口秒数；持续高于同载基线查争用"),

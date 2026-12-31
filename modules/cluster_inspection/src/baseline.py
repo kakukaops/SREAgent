@@ -1,7 +1,7 @@
 """Opt-in, single-epoch comparisons. Deviations are separate from hardware signals."""
 from bisect import bisect_left
 from collections import Counter, defaultdict
-from math import isfinite
+from math import isclose, isfinite
 from statistics import median
 
 from modules.observability.src.npu_metric_catalog import BY_KEY
@@ -136,7 +136,12 @@ class PeerPool:
 
 def sustained(values, bounds, direction):
     sign = -1 if direction == "low" else 1
-    return all(sign * (v - b["center"]) > b["width"] for v, b in zip(values, bounds))
+    # Compare against the boundary itself. Subtracting the center first can
+    # make equality look like a breach (for example 0.4 - 0.3 > 0.1).
+    def exceeds(value, band):
+        limit = band["center"] + sign * band["width"]
+        return sign * value > sign * limit and not isclose(value, limit, rel_tol=1e-12)
+    return len(values) == len(bounds) == 3 and all(exceeds(v,b) for v,b in zip(values,bounds))
 
 
 class Comparison:

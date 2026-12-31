@@ -14,7 +14,7 @@ body{max-width:1020px;margin:auto;padding:4%;font:17px/1.75 system-ui;color:#183
 <p>2026-12-25　<a href="research-status.html#inventory">P1 盘点</a>　<a href="#time">慢步形态</a>　<a href="#cases">节点证据</a>　<a href="#gaps">缺证处理</a>　<a href="trace-feasibility.html#inventory">12 项采集矩阵</a></p>
 <aside>先按时间形态判断有没有进入诊断，再按故障场景判断能定位到哪里。两张表组合使用。下文的最小证据按要证明的事实列出，允许等价证据替代。当前代码的次数、比例和特定 Metric 是实现条件，尚未证明是所有场景的理论最低要求。</aside>
 <h3 id="time">第一层 · 能否发现并触发诊断</h3>
-<p>各行均需作业与重启代次、可排序的步号、训练阶段、有效耗时、更新或跳过状态、可比配置和工作量基线。区分日志聚合周期和单步，区分主机跨度和设备完成。没有单步记录时只能报告可见窗口。下表用现有 <code>fault_isolation.py · baseline()</code> 逐步回放，五个健康步均为 100 ms，配置和 tokens 固定。当前阈值为健康中位数的 1.10 倍与健康 P95 中的较大者，严格超过才计入。</p>
+<p>各行均需作业与重启代次、可排序的步号、训练阶段、有效耗时、更新或跳过状态、可比配置和工作量基线。区分日志聚合周期和单步，区分主机跨度和设备完成。没有单步记录时只能报告可见窗口。下表用现有 <code>fault_isolation.py · baseline()</code> 逐步回放，五个健康步均为 100 ms，配置和 tokens 固定。当前阈值为<a href="../../cluster_inspection/docs/step-baseline.html">动态上界</a>，严格超过才计入。</p>
 <table><tr><th>场景与输入（ms）</th><th>还要保留什么</th><th>当前实现与结论上限</th></tr>
 <tr><td>持续 130、130、130</td><td>步号连续，同类基线有效。</td><td>第二次超限可启动调查，第三步 confirmed。没有阶段证据时只能确认作业慢。</td></tr>
 <tr><td>单次极慢 100、100、1000</td><td>该步完成记录和同一步的异常前后证据。重复查询不能增加独立样本。</td><td>末步 pending。能看到尖峰，未启动定界。提前丢弃该步明细后无法靠事后采样还原。</td></tr>

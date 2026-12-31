@@ -9,6 +9,10 @@ services:
     network_mode: host
     restart: unless-stopped
     environment:
+      SRE_SIM_SCALE: ${SRE_SIM_SCALE:-1024}
+      SRE_SIM_LOGICAL_HOSTS: ${SRE_SIM_LOGICAL_HOSTS:-32}
+      SRE_SIM_DIE_LEAF: ${SRE_SIM_DIE_LEAF:-same}
+      SRE_DEMO_VIEW_ATTACHMENT: "1"
       SRE_INSPECTION_REGISTRY: /manual-inspection.json
       SRE_INSPECTION_QUERY_URL: http://127.0.0.1:17086
       SRE_INSPECTION_N9E_TOKEN: ${SRE_INSPECTION_N9E_TOKEN:-}

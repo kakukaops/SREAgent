@@ -27,7 +27,7 @@ stage_files() {
     done
 }
 check_files=(
-    modules/common/{legacy_entry,training_identity,investigation_view}.py
+    modules/common/{legacy_entry,training_identity,investigation_view,step_timing}.py
     modules/step_trace/src/isolation/{fault_isolation,node_scope}.py
     modules/step_trace/src/detection/baseline.py
     modules/step_trace/src/screening/rank_screening.py

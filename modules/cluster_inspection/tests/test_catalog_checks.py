@@ -34,7 +34,7 @@ class CatalogChecks(TestCase):
         self.assertEqual(call(checks.HCCS,[8,0,9])["status"],"unknown")
         self.assertEqual(call("up",[1,-1])["status"],"unknown")
         self.assertEqual(call(checks.LAST_STEP,[1,1])["status"],"unknown")
-        self.assertEqual(call(checks.LAST_STEP,[END/1000-60]*2,step_limit=60000)["status"],"not_met")
+        self.assertEqual(call(checks.LAST_STEP,[END/1000-60]*2,step_limit=60000)["reason"],"insufficient_progress_history")
 
     def test_no_cross_lane_or_simulation_leak(self):
         name = checks.HCCS
@@ -80,7 +80,8 @@ class CatalogChecks(TestCase):
             finally:
                 api.close()
             result=api.call(service.SUMMARY,{"task_id":task},"ops")
-            self.assertEqual(result["metric_checks"]["outcomes"],{"candidate":2})
+            self.assertEqual(result["metric_checks"]["outcomes"],{"candidate":1,"unknown":1})
+            self.assertIn("insufficient_progress_history",api.report(task,"ops").decode())
             self.assertEqual(result["metric_checks"]["finding_nodes"],0)
             self.assertIn("scrape_failed",api.report(task,"ops").decode())
         p["groups"][1]["inventory"][0]["namespace"]="forbidden"

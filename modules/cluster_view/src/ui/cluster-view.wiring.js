@@ -39,9 +39,12 @@ function aggregateButtons(p){
       r.status,bundleLabel(b)+" · 查看各 Leaf 上联");
   }).join("")+'</div>';
 }
+function sampled(ep){
+  return ep.sampled||!!state?.extra_ports?.some(([device,port])=>ep.device===device&&ep.port===port);
+}
 function coverage(e){
-  const n=Number(e.left.sampled)+Number(e.right.sampled);
-  const evidence=mode==="inspection"&&edgeMap.has(e.id)?" · 本窗信号":"";
+  const n=Number(sampled(e.left))+Number(sampled(e.right));
+  const evidence=mode!=="live"&&edgeMap.has(e.id)?" · 本窗信号":"";
   return ["仅布线","单侧采样","双侧采样"][n]+evidence;
 }
 function routeSegment(e,forward){

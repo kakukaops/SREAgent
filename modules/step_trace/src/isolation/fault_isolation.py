@@ -4,7 +4,7 @@ import json
 from itertools import combinations
 from pathlib import Path
 
-from modules.step_trace.src.detection.baseline import baseline, bucket, number, step_key
+from modules.step_trace.src.detection.baseline import baseline, bucket, number, prior_healthy, step_key
 
 from modules.common.training_identity import IDENTITY, MAX_BYTES, profile_identity
 from modules.step_trace.src.isolation.node_scope import node_scope
@@ -218,7 +218,8 @@ def analyze_window(window):
     step = next(row for row in window["steps"] if row["step_id"] == identity["step_id"])
     if source == "customer_observed" and first["status"] == "confirmed":
         onset = next(r for r in window["steps"] if r["step_id"] == first["first_slow_step"])
-        history = [r for r in window["healthy"] if r["stage"] == "train" and bucket(r) == bucket(step)]
+        cutoff = min(step_key(r["step_id"]) for r in window["steps"])
+        history = [r for r in prior_healthy(window, cutoff) if bucket(r) == bucket(step)]
         reference = dict(config=step["config"], tokens=step["tokens"], expected_ms=first["expected_ms"],
                          first_slow_step=first["first_slow_step"], first_slow_at=onset.get("event_time"),
                          healthy_samples=len(history))

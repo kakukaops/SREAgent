@@ -214,13 +214,17 @@ class Handler(BaseHTTPRequestHandler):
                 return self.respond(200,"text/html; charset=utf-8",html,attachment=f"inspection-{end}.html")
             assets["/inspection-results.html"]=("inspection-results.html","text/html")
             assets["/inspection-results.js"]=("inspection-results.js","text/javascript")
-        if requested.path == "/api/pc-sim-targets":
+        if requested.path in ("/api/pc-sim-targets", "/api/pc-fixture-targets"):
             if not (self.server.local_demo and self.server.admin.simulation and
                     os.getenv("SRE_ADMIN_PC_SAMPLING") == "1"):
                 return self.json_response(404, {"error":"未启用本机采集配置"})
             control = self.server.admin.simulation.control
+            if not control.read()["running"]:
+                return self.json_response(200, [])
+            if requested.path == "/api/pc-fixture-targets":
+                return self.json_response(200, [{"targets":["127.0.0.1:18088"]}])
             targets = [{"targets":[f"127.0.0.1:{self.server.server_port}"],
-                        "labels":{"__scrape_interval__":f"{control.pc_interval()}s"}}] if control.read()["running"] else []
+                        "labels":{"__scrape_interval__":f"{control.pc_interval()}s"}}]
             return self.json_response(200, targets)
         if requested.path == "/api/sim-metrics" and self.server.local_demo and self.server.admin.simulation:
             body = self.server.admin.simulation.metrics()
@@ -368,7 +372,9 @@ def main():
                          os.getenv("SRE_ADMIN_INVESTIGATION_DB") if local_demo else None, handoff=handoff)
     if local_demo and os.getenv("SRE_ADMIN_SIMULATION_DIRECTORY"):
         from modules.simulation.src.inspection_live import InspectionSimulation
-        admin.simulation = InspectionSimulation(Path(os.environ["SRE_ADMIN_SIMULATION_DIRECTORY"]))
+        admin.simulation = InspectionSimulation(
+            Path(os.environ["SRE_ADMIN_SIMULATION_DIRECTORY"]),
+            autostart=os.getenv("SRE_ADMIN_PC_SAMPLING") != "1")
     if os.getenv("SRE_ADMIN_INSPECTION_ROOT") and (not local_demo or os.getenv("SRE_ADMIN_SIMULATION_DIRECTORY")):
         from modules.cluster_inspection.src.publication import Publication
         admin.publication = Publication(os.environ["SRE_ADMIN_INSPECTION_ROOT"],

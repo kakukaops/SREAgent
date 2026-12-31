@@ -20,11 +20,16 @@ def snapshot(db, task, result):
     from modules.cluster_view.src.inventory import inventory
     inv=inventory()
     bindings={}
+    extra_ports=set()
     for offset,page in evidence_pages.metrics.pages(db,task):
         for pos,row in enumerate(page,offset):
             if row["decision"] in metric_audit.FINDINGS:
                 bindings[pos]=row["labels"]
             labels=row["labels"]
+            if "switch_uid" in labels and "port" in labels:
+                pair=labels["switch_uid"],labels["port"]
+                if pair not in inv.sample and (pair in inv.endpoints or pair in inv.dual.endpoints):
+                    extra_ports.add(pair)
             node=labels.get("node_uid") or pods.get(labels.get("pod_uid"))
             if node in by_node:
                 counts=by_node[node]
@@ -62,7 +67,7 @@ def snapshot(db, task, result):
                 "source","rule","decision","issue","count","rate","unit","alert","start_ms","end_ms","action",
                 "code","forwarded","requests","document") if k in row}))
     identity=dict(sim.JOB,cluster_id=sim.CLUSTER,source="synthetic",topology_version=inv.version)
-    return dict(view_identity=identity,start_ms=result["start_ms"],end_ms=result["end_ms"],coverage=result["coverage"],
+    return dict(view_identity=identity,extra_ports=sorted(extra_ports),start_ms=result["start_ms"],end_ms=result["end_ms"],coverage=result["coverage"],
                 by_node=by_node,audit=audit,log_info=log_info,joint=joint,facts=facts,logs=logs)
 
 
@@ -72,10 +77,14 @@ def line(metric_name, value, **labels):
     return f"sre_patrol_{metric_name}{{{tags}}} {value}\n"
 
 
-def live_labels(fault):
-    rows=[line("scene",1,scene=sim.SCENES[fault])]
+def live_labels(fault,target=None):
+    rows=[line("scene",1,scene=sim.placement.title(fault,target,sim.SCENES))]
     for i,node in enumerate(sim.NODES):
         rows.append(line("binding",1,node_uid=node,pod_uid=f"sim-pod-{i+1}",rank=str(i*8)))
+    if target:
+        for p in sim.placement.resolve(target).ports:
+            if p not in sim.fabric.ports():
+                rows.append(sim.fabric.port_binding(line,p,p.node))
     return "".join(rows)+sim.fabric.topology_metrics(line)
 
 

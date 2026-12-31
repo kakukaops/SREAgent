@@ -9,9 +9,11 @@
 <section class="bar">
 <div class="tabs"><button id="live" aria-pressed="true">仿真实况</button><button id="inspection">巡检诊断</button></div>
 <div class="grow"><strong id="title">读取模拟库存…</strong><div id="stamp" class="muted"></div></div>
+<button id="loadFile">打开任务卡报告</button><input type="file" id="localFile" accept=".html" hidden>
 <button id="refresh">↻ 刷新</button>
 </section>
 <div id="error" role="alert" hidden></div>
+<div id="focusBar" class="flex" hidden></div>
 <div id="summary"></div>
 <div class="layout">
 <section class="panel">

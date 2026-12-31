@@ -413,7 +413,7 @@ def evaluate(item, data, scan):
                     if src["scope"] in EXTRA:
                         extra = EXTRA[src["scope"]]
                         labels[extra] = target[extra]
-                    result.update(matcher.match(rule["id"], labels, result["start_ms"], result["end_ms"]))
+                    result.update(matcher.match(rule["id"], labels, result["start_ms"], result["end_ms"], discrete=True))
                 records.append(result)
     return records
 

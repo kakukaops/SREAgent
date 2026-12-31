@@ -138,3 +138,17 @@ h2,h3,p{margin:0 0 10px}h2{font-size:16px}h3{font-size:14px;margin-top:14px}
 .layered .planeLane button,.layered .leafrow button{white-space:nowrap;padding-inline:0;font-size:11px}
 .layered .planeLane button:is(.bad,.pending,.gap,.impact),.layered .leafrow button:is(.bad,.pending,.gap,.impact){font-size:10px;letter-spacing:-1px}
 .layered .planeLane .chipCount{font-variant-numeric:tabular-nums;background:#d1efe6;color:#07584f}
+
+.inject,#focusBar,.moduleInfo{padding:10px;border:1px solid #b8d6de;border-radius:8px;background:#f1f8fa;margin:8px 0;overflow-wrap:anywhere}
+.inject select{width:100%;margin:7px 0}
+.inject button,#focusBar button{padding:4px 8px}
+.faultAction{background:#9e3322;color:white}.moduleInfo summary{cursor:pointer}
+#focusBar{padding:3px 9px;margin:4px 0;font-size:12px}
+
+.dieBox{margin:14px 0;padding:12px;border:1px solid #9ec9ca;border-radius:12px;background:#f6fbfc}
+.diePair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(235px,100%),1fr));gap:12px;margin:8px 0}
+.dieCol{display:flex;flex-direction:column;gap:3px;padding:10px;border-radius:8px;background:white;border:1px solid #d3e5ec;min-width:0}
+.dieCol small{text-align:center;color:#37576a}.dieCol .ubplanes{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}
+.dieCol .ubplanes button{padding:6px 0;min-width:0;font-size:12px}
+.railNotice{padding:8px;background:#fff5df;border-left:3px solid #b26d16}
+.railNotice button{margin:3px;font-size:12px}

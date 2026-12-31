@@ -4,6 +4,8 @@
 def paths(inv, src, dst, network, plane):
     if network not in ("roce", "ub") or plane not in range(1, 8):
         raise ValueError
+    if src in inv.dual.dies or dst in inv.dual.dies:
+        return inv.dual.routes(inv,src,dst,network,plane)
     for obj in (src, dst):
         if obj not in inv.access and obj not in inv.hosts:
             raise KeyError(obj)
@@ -11,6 +13,9 @@ def paths(inv, src, dst, network, plane):
         return dict(paths=[], note="起点与终点相同，无需网络路径")
     if network == "ub" and inv.pods[src] != inv.pods[dst]:
         return dict(paths=[], note="灵衢仅在同一超节点内连接，请切换到 RoCE")
+    left_node,right_node=(inv.parents.get(obj,obj) for obj in (src,dst))
+    if network=="ub" and inv.logical[left_node]!=inv.logical[right_node]:
+        return dict(paths=[], note="同一物理域内分属不同逻辑组，当前作业跨组使用 RoCE")
     whole = src in inv.hosts or dst in inv.hosts
     if whole:
         keys = []

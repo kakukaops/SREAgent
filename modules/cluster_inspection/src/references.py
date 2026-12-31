@@ -20,7 +20,12 @@ def method(name):
         return spec.method
 
 
+COMPANIONS = {checks.FREQUENCY: checks.UTIL, checks.STEP_DURATION: checks.LAST_STEP}
+
+
 def inputs(name):
+    if name in COMPANIONS:
+        return [name, COMPANIONS[name]]
     if name in rules.RATIOS:
         return [name, rules.RATIOS[name][0]]
     if name in rules.OPTICAL:
@@ -46,6 +51,7 @@ class References:
         self.requests = 0
         self.end = plan["end_ms"]
         self.gap = plan["max_gap_ms"]
+        self.first_completion = {}
         fields = {"revision","cohort","verified","metric","direction","minimum_change","period_ms",
                   "from_ms","until_ms","exclude","objects","valid_from_ms","valid_to_ms"}
         for spec in groups:
@@ -84,7 +90,10 @@ class References:
                     raise ValueError("invalid comparison labels")
                 labels = dict(obj,cluster_id=plan["cluster_id"])
                 key = identity(labels)
-                if not set(inputs(name))<=devices.get(key,set()) or (name,key) in self.selected:
+                # Old plans may lack a new companion. Keep their other checks
+                # available and never read an unregistered supporting series.
+                required = [name] if name in COMPANIONS else inputs(name)
+                if not set(required)<=devices.get(key,set()) or (name,key) in self.selected:
                     raise ValueError("unplanned or duplicate comparison identity")
                 unit = owner(labels)
                 if unit in hosts:
@@ -125,6 +134,8 @@ class References:
                 else:
                     row["reference_samples"] = values(name,series,self.end,period,width,tolerance,self.gap)
                     if row["reference_samples"]:
+                        if name == checks.STEP_DURATION:
+                            self.first_completion[key] = series[1][-width]["value"]
                         row["reference_ticks"] = [p["timestamp_ms"] for p in series[0][-width:]]
 
     def collect(self, ref, entry):
@@ -151,18 +162,19 @@ class References:
                 error = None
                 names = inputs(name)
                 schedule = base.get("_schedule")
-                if len(pool.hosts)<=baseline.MIN_PEERS:
+                eligible = [labels for labels in part if self.current[name,identity(labels)][0]]
+                if not eligible or len(pool.hosts)<=baseline.MIN_PEERS:
                     error = "insufficient_peers"
                 elif allowance<len(names):
                     error = "history_request_limit"
-                elif schedule and not schedule.reserve_history(names, part, base.get("_site")):
+                elif schedule and not schedule.reserve_history(names, eligible, base.get("_site")):
                     error = "history_domain_unavailable"
                 else:
                     allowance -= len(names)
                     plan = dict(source=base["source"], metrics=names, start_ms=spec["from_ms"],
                                 end_ms=spec["until_ms"], max_gap_ms=base["max_gap_ms"],
                                 _site=base.get("_site"), _references=self, _historical=True, _schedule=schedule)
-                    reports = batch.read_metrics(plan,keys,part,read,trusted,deadline)
+                    reports = batch.read_metrics(plan,keys,eligible,read,trusted,deadline)
                     for entry in reports:
                         if entry["query_status"]!="complete":
                             error = "history_"+(entry["reason"] or entry["query_status"])
@@ -171,7 +183,7 @@ class References:
                 for labels in part:
                     k = identity(labels)
                     vals,ref,ticks = self.current[name,k]
-                    windows = [] if error else history(name,series.get(k),spec,width,self.gap)
+                    windows = [] if error else history(name,series.get(k),spec,width,self.gap,self.first_completion.get(k))
                     issue = "missing_or_invalid_ticks" if not vals else error
                     unit = owner(labels)
                     data = dict(labels=labels,metric=name,values=vals,batch_ref=ref,revision=spec["revision"],
@@ -190,12 +202,28 @@ def values(name, series, end, period, width, tolerance, gap):
     if any(abs(p["timestamp_ms"]-t)>tolerance for p,t in zip(current,ticks)):
         return None
     support = series[1][-width:] if len(series)>1 else ()
+    active = False
+    if name in COMPANIONS:
+        if [p["timestamp_ms"] for p in support] != [p["timestamp_ms"] for p in current]:
+            return None
+        if name == checks.FREQUENCY:
+            active = all(1 <= p["value"] <= 100 for p in support)
+            if not active:
+                return None
+        else:
+            # Fixed comparison slots must represent distinct completions.
+            # Do not silently substitute an earlier or later observation.
+            clocks = [p["value"] for p in support]
+            if (any(not 0 < p["value"] <= p["timestamp_ms"]/1000 for p in support)
+                    or any(a>=b for a,b in zip(clocks,clocks[1:]))
+                    or any(p["value"] <= 0 for p in current)):
+                return None
     result = checks.evaluate(name,current,current[-1]["timestamp_ms"],gap,support=support,
-                             active=True,normalize=True)
+                             active=active,normalize=True)
     return result.get("normalized")
 
 
-def history(name, series, spec, width, gap):
+def history(name, series, spec, width, gap, next_completion=None):
     if not series or any(len(points)>512 for points in series):
         return []
     step = spec["period_ms"]
@@ -218,5 +246,11 @@ def history(name, series, spec, width, gap):
         rows = [[idx[t] for t in range(start,end+1,step) if idx.get(t)] for idx in indexed]
         sample = values(name,rows,end,step,width,tolerance,gap)
         if sample:
+            if name == checks.STEP_DURATION:
+                # The loop goes backwards. Do not count a completion twice
+                # across adjacent historical windows.
+                if next_completion is not None and rows[1][-1]["value"] >= next_completion:
+                    continue
+                next_completion = rows[1][0]["value"]
             windows.append(sample)
     return windows

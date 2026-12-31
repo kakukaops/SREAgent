@@ -82,7 +82,9 @@ if (simulation && !simulation.hidden) {
             if (result.interval) {
                 const slow = result.interval === 60;
                 document.querySelector("#pc-sampling").hidden = false;
-                document.querySelector("#pc-info").textContent = slow
+                document.querySelector("#pc-info").textContent = !running
+                    ? "仅展示静态拓扑，千卡和样例抓取已暂停。继续采集后需重新预热。"
+                    : slow
                     ? "本机低频 · 每 60 秒采集。巡检前请切回演示并重新预热，低频时部分判据未决。"
                     : "本机演示 · 每 10 秒采集。切换后请重新积累基线，演示结束可切回低频。";
                 const speed = document.querySelector("#pc-speed");

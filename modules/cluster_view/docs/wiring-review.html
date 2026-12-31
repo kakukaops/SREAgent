@@ -5,6 +5,24 @@ body{font:16px/1.75 system-ui,sans-serif;color:#17374b;background:#f3f6f8;max-wi
 </style></head><body>
 <nav><a href="guide.html">操作手册</a>　<a href="design.html">技术方案</a>　<a href="project-plan.html">开发进度</a>　<a href="#issues">评审发现</a>　<a href="#checks">核对记录</a></nav>
 <aside><b>整改后阅读提示</b>　下文记录修复前的评审证据。当前已按 W1、W2 处理四项优先问题，见<a href="project-plan.html#current">验收进度</a>及<a href="guide.html">新版操作截图</a>。实际物理配线与双 Die 的限制仍然适用。</aside><h1>4 × 256 卡 A3 仿真连接与路径评审</h1>
+<section id="alignment"><h2>2026-12-31　W2 后复核（demo.5 修复前）</h2><aside>以下差异是整改输入。demo.5 复测 Rank 与跨域差异均为零，千卡 Spine 与灵衢平面摘要已统一，多口收光不再输出整机故障。见<a href="project-plan.html#alignment">复测结果</a>。</aside>
+<p><b>结论</b>　当前可演示 A3 参考架构中的代表卡接入、域内 L1 / L2、跨域 RoCE 及共享故障位置。尚无依据将客户四个 256 卡逻辑域直接认定为四套物理隔离的灵衢网络。下方原评审的四项页面问题已按 W1、W2 整改，不重复列为待开发。<a href="project-plan.html#alignment">剩余任务表</a></p>
+<table><tr><th>层次</th><th>状态</th><th>核对结果</th></tr>
+<tr><td>参考连接</td><td>通过</td><td>四域 128 台、1,024 张代表卡、896 颗 L1 和 448 个 L2 芯片标识。卡和节点的映射与当前仿真库存一致，核对了全部 3,840 个采样交换端点的对端。</td></tr>
+<tr><td>候选路径</td><td>通过</td><td>固定取每对不同主机的源卡 2、目标卡 7，覆盖 8,128 个主机对。13,888 组域内平面检查各有 16 个独立分支；43,008 组跨域检查无灵衢路径。另验证 25,088 个同机卡对与平面组合。逐跳按芯片身份校验连续性。检查的是合成库存，跨域无灵衢是本模型假设。</td></tr>
+<tr><td>展示与交付</td><td>部分完成</td><td>本机 18090 的分层视图、上联入口、P3 下钻和双端路径正常。断网检查 demo.4 镜像，包含 22,592 条连线，未包含 layeredOverview。新版需单独发包。</td></tr>
+<tr><td>Rank 对照</td><td>未通过</td><td>以同一物理卡对照 topology(4) 与 sim.registry。两边各有 1,024 个唯一 Rank，256 个绑定不同，按同 Rank 反查有 48 个落到不同域。当前业务页面使用模拟登记的节点与卡，未发现当前卡绑定错位。静态 Rank 不可直接拿来联查。</td></tr>
+<tr><td>设备标识</td><td>需要隔离或映射</td><td>拓扑摘要使用 sim-spine-a/b，双端清单使用 sim-roce-spine-a/b。旧摘要的每域四个灵衢分组不能直接对应七个平面。单独使用现有双端库存不受影响。</td></tr>
+<tr><td>场景与遥测</td><td>部分完成</td><td>ub-shared 三条端口异常还派生一个设备状态。派生值仅作辅助，实况显示三条链路与三台受影响主机。当前场景端点预设，灵衢光边仅 896 / 14,336 有交换侧采样。其余只有布线。</td></tr></table>
+<h3>Rank 24 为何需要额外核对</h3>
+<div class="path"><b>静态布线编号 24</b>→<b>超节点 01 · H004 · 卡 0</b></div>
+<div class="path"><b>训练计划 Rank 24</b>→<b class="hot">超节点 02 · H033 · 卡 0</b></div>
+<p>早期六节点样本先在两个超节点各选三台，扩容时保留了原节点编号。静态生成器按物理位置枚举，训练计划按模拟节点顺序分配。真实 Rank 本就可以随作业变化，风险在于没有显式区分两种编号。建议让静态库存只描述物理邻接，作业映射保留独立版本；不能简单把页面上的 H 位置号当 Rank。</p>
+<h3>官方资料的适用条件</h3>
+<p><a href="https://e.huawei.com/cn/products/computing/ascend/atlas-900-a3-superpod">华为 Atlas 900 A3 产品说明</a>将 256 卡列为可支持的逻辑超节点规模。<a href="https://www.hiascend.com/doc_center/source/zh/mindcluster/70rc1/clustersched/dlug/dl_affinity_0007.html">MindCluster A3 亲和规则</a>说明 HiAM 内部 SIO、模组间 HCCS-L1、跨机 HCCS-L2，及按 sp-block 划分任务逻辑超节点的情形。<a href="https://arxiv.org/html/2506.12708v3#S3.SS3">CloudMatrix384 图 4、5</a>给出 48 台节点的具体参考方案。现有仿真将其缩为每域 32 台，不能凭卡数确认实际接线。</p>
+<p>优先核对客户的资产与物理超节点清单、同一轮次 RankTable 与实际逻辑域分组、FaultDiag 双端表及 RoCE 交换机端口清单。真实流量路径另需同窗选路或流量证据。</p>
+<p>复现命令　<code>SRE_SIM_SCALE=1024 python3 -B -m modules.cluster_view.lab.check_wiring</code>。<a href="../lab/check_wiring.py">只读核对脚本</a>会对连接断言，并单独列出身份差异。六节点和千卡各通过 9 项测试与 26 个场景子测试，前端连线与分层脚本通过。没有在客户现场采集数据。</p></section>
+<h2>原始评审记录</h2>
 <p>2026-12-30 · 评审对象为本机管理后台 <code>/cluster-view.html</code> 与当前工作区代码，包含整机路径和位置号修复。范围不含旧 Rank 回放、灰障算法和客户实网验收。</p>
 <aside><b>结论</b>　按现有模拟布线，域内灵衢两级交换的邻接关系、候选路径和双端端口核对通过。页面存在漏画异常边、芯片与设备混淆、路径与观测覆盖脱节的问题。适合演示逻辑通信关系，暂不宜用来指导现场拔插、认定物理交换机故障或判断某次通信的实际选路。</aside>
 <h2>一、从参考架构到当前模拟</h2>

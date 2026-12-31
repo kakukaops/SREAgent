@@ -35,6 +35,8 @@ services:
       - "${SRE_REPLAY_DATA:?set the generated data directory}:/fixtures:ro"
       - "${SRE_REPLAY_DATA:?set the generated data directory}/live-evidence:/live-evidence"
       - "./src:/app/modules/simulation/src:ro"
+      - "../common/step_timing.py:/app/modules/common/step_timing.py:ro"
+      - "../observability/src/metric_names.py:/app/modules/observability/src/metric_names.py:ro"
       - replay-control:/replay-control
       - tools-state:/investigation-state:ro
 volumes:

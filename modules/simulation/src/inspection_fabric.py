@@ -4,16 +4,16 @@ from dataclasses import dataclass
 from functools import lru_cache
 
 from modules.topology.src.fabric_links import link_id
-from modules.topology.src.a3_wiring import fabric_inventory
+from modules.topology.src.a3_wiring import fabric_inventory, SAMPLE_HOSTS, DEMO_HOSTS, PHYSICAL_HOSTS, demo_rank
 
 # Three hosts share a Leaf. A second SuperPoD makes cross-domain RoCE meaningful.
-SAMPLE = tuple(f"A3-{pod:02}-leaf-01-host-{host:02}" for pod in (1,2) for host in (1,2,3))
+SAMPLE = SAMPLE_HOSTS
 SCALE = os.environ.get("SRE_SIM_SCALE","sample")
 if SCALE not in ("sample","1024"):
     raise ValueError("SRE_SIM_SCALE must be 1024 or sample")
 FULL = SCALE=="1024"
-ALL = tuple(f"A3-{p:02}-leaf-{l:02}-host-{h:02}" for p in range(1,5) for l in range(1,9) for h in range(1,5))
-HOSTS = SAMPLE + tuple(h for h in ALL if h not in SAMPLE) if FULL else SAMPLE
+ALL = PHYSICAL_HOSTS
+HOSTS = DEMO_HOSTS if FULL else SAMPLE
 NODES = tuple(f"sim-node-{i:02}" for i in range(1,len(HOSTS)+1))
 PLANES = range(1,8)  # inventory 1..7 is P0..P6 in the diagrams
 FAULT_PLANE = 4
@@ -160,8 +160,12 @@ def topology_metrics(line):
         for p in ports():
             if not visible(p,i):
                 continue
-            attrs=dict(node_uid=node,role=p.role,switch_uid=p.device,port=p.port,peer=p.peer,
-                       peer_port=p.remote,superpod=host[:5],plane=f"P{p.plane-1}" if p.plane else "RoCE",
-                       card=str(p.card) if p.card is not None else "shared" if p.shared else "UB")
-            rows.append(line("port_binding",1,**attrs))
+            rows.append(port_binding(line,p,i))
     return "".join(rows)
+
+
+def port_binding(line,p,i):
+    return line("port_binding",1,node_uid=NODES[i],role=p.role,switch_uid=p.device,
+                port=p.port,peer=p.peer,peer_port=p.remote,superpod=HOSTS[i][:5],
+                plane=f"P{p.plane-1}" if p.plane else "RoCE",
+                card=str(p.card) if p.card is not None else "shared" if p.shared else "UB")

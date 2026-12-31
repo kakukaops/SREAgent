@@ -20,7 +20,7 @@ patterns = [
     'topology/src/*.py','topology/src/topology_ui/*.*',
     *['observability/src/'+name+'.py' for name in ('a3_metric_catalog','a3_native_logs','a3_switch_telemetry','metric_names','npu_metric_catalog')],
     *['cluster_inspection/lab/'+name+'.py' for name in ('a3_logs','baseline_demo','extended_logs','fleet_budget','log_incident','metric_incident','metric_samples','token_budget')],
-    *['simulation/src/'+name+'.py' for name in ('a3_fabric_exporter','a3_fabric_telemetry','assistant_registry','generate_fault_telemetry','generate_training_topology','inspect_live','inspection_data','inspection_fabric','inspection_live','inspection_results','live_diagnosis','live_rank_replay','npu_telemetry','observability_events','provision_live_diagnosis','rank_evidence_metrics','replay_control')]
+    *['simulation/src/'+name+'.py' for name in ('a3_fabric_exporter','a3_fabric_telemetry','assistant_registry','generate_fault_telemetry','generate_training_topology','inspect_live','inspection_data','inspection_fabric','targets','inspection_live','inspection_results','live_diagnosis','live_rank_replay','npu_telemetry','observability_events','provision_live_diagnosis','rank_evidence_metrics','replay_control')]
 ]
 for pattern in patterns:
     matches=list((root/'modules').glob(pattern))

@@ -66,6 +66,8 @@ def metric_groups(names, faultdiag=False):
         yield names
         return
     units = {name: cohort for cohort in rules.COHORTS for name in cohort}
+    clock_pair = (catalog_checks.STEP_DURATION,catalog_checks.LAST_STEP)
+    units.update(dict.fromkeys(clock_pair, clock_pair))
     if faultdiag and vendor_rules.FREQ in names:
         units.update(dict.fromkeys(vendor_rules.INPUTS, vendor_rules.INPUTS))
     elif vendor_rules.FREQ in names and vendor_rules.UTIL in names:

@@ -89,7 +89,10 @@ class ReplayControl:
             return {"running": state["running"], "elapsed_seconds": int(elapsed),
                     "fault": state.get("fault", "healthy"), **diagnosis}
 
-    def inject(self, fault):
+    def _key(self, scene, target):
+        return scene
+
+    def inject(self, fault, *, target=None, title=None):
         if fault not in self.faults:
             raise ValueError("未知模拟故障")
         with self.locked():
@@ -97,11 +100,13 @@ class ReplayControl:
             if not state["running"]:
                 raise ValueError("请先启动模拟采集")
             previous = state.get("fault", "healthy")
-            if previous != fault:
+            old_target = state.get("target")
+            if previous != fault or old_target != target:
                 now = time()
                 elapsed = self.elapsed(state, now)
                 durations = dict(state.get("fault_seconds", {}))
-                durations[previous] = durations.get(previous, 0) + elapsed - state.get("fault_since", 0)
+                old_key = self._key(previous, old_target)
+                durations[old_key] = durations.get(old_key, 0) + elapsed - state.get("fault_since", 0)
                 when = datetime.fromtimestamp(now, timezone.utc).isoformat()
                 event = {"@timestamp": when, "event_time": when, "event_id": str(int(now * 1_000_000)),
                          "source": "synthetic", "kind": "simulation_transition",
@@ -110,8 +115,12 @@ class ReplayControl:
                          "severity": "info" if fault == "healthy" or fault in SCENARIOS else "warning",
                          "message": f"{self.faults[previous]} → {self.faults[fault]}"}
                 occurrences = dict(state.get("occurrences", {}))
-                occurrences[fault] = occurrences.get(fault, 0) + 1
-                self.write(self.state_file, dict(state, fault=fault, fault_since=elapsed, fault_seconds=durations,
+                key = self._key(fault, target)
+                if target or old_target:
+                    event.update(target=target, previous_target=old_target)
+                    event["message"] = f'{title or self.faults[fault]} · {target or "默认范围"}'
+                occurrences[key] = occurrences.get(key, 0) + 1
+                self.write(self.state_file, dict(state, fault=fault, target=target, fault_since=elapsed, fault_seconds=durations,
                                                  occurrences=occurrences,
                                                  events=[*state.get("events", []), event][-40:]))
         return self.status()
@@ -123,7 +132,8 @@ class ReplayControl:
         elapsed = self.elapsed(state, time())
         fault = state.get("fault", "healthy")
         durations = dict(state.get("fault_seconds", {}))
-        durations[fault] = durations.get(fault, 0) + elapsed - state.get("fault_since", 0)
+        key = self._key(fault, state.get("target"))
+        durations[key] = durations.get(key, 0) + elapsed - state.get("fault_since", 0)
         return elapsed, fault, durations, state.get("events", [])
 
     def active_elapsed(self):

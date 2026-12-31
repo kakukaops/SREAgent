@@ -1,0 +1,770 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>异常检测算法评审表 · A3 集群</title><style>
+body{margin:auto;max-width:1250px;background:#f2f6f8;color:#15364b;padding:2.5vw;font:16px/1.7 system-ui,sans-serif;overflow-wrap:anywhere}
+header,section,aside{background:white;margin:14px 0;padding:18px 22px;border-radius:10px}header{background:#123447;color:white}header b{font-size:23px;color:#93e6d5}h1,h2,h3{line-height:1.45;margin:10px 0}p{margin:8px 0}a{color:#04695e}aside{border-left:5px solid #c78c1e}nav,.filters{display:flex;flex-wrap:wrap;gap:8px 15px}table{width:100%;border-collapse:collapse;background:white;font-size:15px}td,th{padding:10px;vertical-align:top;text-align:left;border:1px solid #d4e2e7}th{background:#e1edf1}.yes,.no{display:inline-block;border-radius:5px;padding:2px 7px;font-weight:700}.yes{background:#def4ed;color:#046650}.no{background:#ffe6dd;color:#9f3018}.detail{table-layout:fixed}.detail th:nth-child(1){width:8%}.detail th:nth-child(2){width:27%}.detail th:nth-child(3){width:13%}.detail th:last-child{width:10%}.filters{padding:12px 0;background:#f2f6f8;position:sticky;top:0;align-items:center}input,select,button{font:inherit;border:1px solid #9db8c2;border-radius:6px;padding:5px;background:white;color:inherit;max-width:100%}button{cursor:pointer}code{display:block;color:#355f78;font-size:13px}tr:nth-child(even){background:#f7fafc}[hidden]{display:none!important}
+@media(max-width:800px){.detail,.detail tr,.detail td,.detail tbody{display:block}.detail th{display:none}.detail tr{border-top:3px solid #b5ccd4}.detail td{border:none;padding:4px 10px}.filters{position:static}}
+@media print{nav,.filters{display:none}body{background:white;padding:0}header,header b{color:#123447;background:white}tr,section{break-inside:avoid}td,th{font-size:10pt}}
+</style></head><body>
+<nav><a href="index.html">巡检首页</a><a href="#findings">整改复测</a><a href="#matrix">逐项评审表</a><a href="#field">现场验收</a><a href="detection-algorithms.html">算法手册</a></nav>
+<header><small>2026-12-31　/　当前工作区　/　离线合成与代码评审</small><h1>异常检测算法评审表</h1>
+<b>240 项　·　通过 240　·　未通过 0</b>
+<p>按手册条目统计。公共算法、指标与组合存在依赖，数量不能解释为准确率或独立故障数。通过仅说明所列测试成立，客户生产适用性另验。</p></header>
+<table><thead><tr><th>评审层次</th><th>条目数</th><th>通过</th><th>未通过</th></tr></thead><tbody><tr><td>公共算法</td><td>9</td><td>9</td><td>0</td></tr><tr><td>单指标</td><td>162</td><td>162</td><td>0</td></tr><tr><td>日志规则</td><td>33</td><td>33</td><td>0</td></tr><tr><td>交叉复核</td><td>13</td><td>13</td><td>0</td></tr><tr><td>派生与归属</td><td>15</td><td>15</td><td>0</td></tr><tr><td>离线规则</td><td>8</td><td>8</td><td>0</td></tr></tbody></table>
+<aside>自动历史回查只在显式登记 reference_groups 的计划中执行。辅助序列缺失、不可比或回查预算不足时保留未决。独立成立的其他判据仍可报告。</aside>
+<h2 id="findings">一、原五项未通过问题复测</h2>
+<table><thead><tr><th>编号</th><th>首次</th><th>本次</th><th>验收条件</th></tr></thead><tbody><tr><td>M006</td><td>未通过</td><td>通过</td><td>利用率为零或未对齐时，不纳入自动对比。核对可比负载和历史后仍能报告真实低频候选。</td></tr><tr><td>M088</td><td>未通过</td><td>通过</td><td>重复上报同一次完成记录不能通过双基线。当前、同伴与历史窗口均需独立完成时刻。</td></tr><tr><td>A5</td><td>未通过</td><td>通过</td><td>上下界采用同一相等容差，0.4 等于 0.3 加 0.1，不再触发。真正越界仍命中。</td></tr><tr><td>C08</td><td>未通过</td><td>通过</td><td>按已登记的存储超时模板与同机读慢关联。正例两侧均有提示，异对象与错时不附加。</td></tr><tr><td>E6</td><td>未通过</td><td>通过</td><td>仅有首末记录之间的空档与告警相交时保留未知。覆盖任一已知事件时间时可匹配。</td></tr></tbody></table>
+<p><a href="../tests/test_review_regressions.py">回归测试</a> · <a href="review-fixes.html">逐项反例、处理方式与配置要求</a></p>
+
+<h2 id="matrix">二、逐项评审</h2>
+<p>按类型、领域、状态和关键词筛选。M、L 为本表定位号，字段名与规则 ID 为稳定检索键。点击“规则与源码”可查看手册中的判据、实际函数与适用范围。</p>
+<div class="filters"><select id="status" aria-label="结论"><option value="">全部结论</option><option>未通过</option><option>通过</option></select>
+<select id="kind" aria-label="类型"><option value="">全部类型</option><option value="principle">公共算法</option><option value="metric">单指标</option><option value="log">日志规则</option><option value="pair">交叉复核</option><option value="other">派生与归属</option><option value="offline">离线规则</option></select>
+<select id="domain" aria-label="领域"><option value="">全部领域</option><option>Kubernetes</option><option>NPU 计算</option><option>RoCE 网络</option><option>交换设备共用</option><option>存储</option><option>服务器</option><option>灵衢互联</option><option>训练应用</option><option>通用</option><option>采集质量</option></select>
+<input id="q" placeholder="Step、ECC、C08、MAD…" aria-label="搜索"><button id="reset">清除筛选</button><output id="count"></output></div>
+<table class="detail"><thead><tr><th>结论</th><th>编号与名称</th><th>领域与方法</th><th>证据或反例</th><th>依据</th></tr></thead><tbody>
+<tr data-kind="principle" data-status="通过" data-domain="通用">
+<td><span class="yes">通过</span></td>
+<td><b>A1</b>　先核验输入</td><td>通用<br>通用算法</td>
+<td>4 条记录覆盖 4 个对象，对照重复一个且缺少一个时仅覆盖 3 个。缺测不算正常。</td><td><a href="detection-algorithms.html#entry-principle-A1">规则与源码</a></td></tr><tr data-kind="principle" data-status="通过" data-domain="通用">
+<td><span class="yes">通过</span></td>
+<td><b>A2</b>　直接信号与增量</td><td>通用<br>通用算法</td>
+<td>ECC 累计数从 12 增至 15 报增量 3，计数回退判未决。另核对健康位恢复后保留历史信号。</td><td><a href="detection-algorithms.html#entry-principle-A2">规则与源码</a></td></tr><tr data-kind="principle" data-status="通过" data-domain="通用">
+<td><span class="yes">通过</span></td>
+<td><b>A3</b>　内置与现场阈值</td><td>通用<br>通用算法</td>
+<td>示例末三点 81、83、82 全部高于 80 时触发，中间点等于 80 时不触发。依赖独立刷新，见现场门槛。</td><td><a href="detection-algorithms.html#entry-principle-A3">规则与源码</a></td></tr><tr data-kind="principle" data-status="通过" data-domain="通用">
+<td><span class="yes">通过</span></td>
+<td><b>A4</b>　窗内变化</td><td>通用<br>通用算法</td>
+<td>前 20 点冻结参考，后续同侧连续 3 点偏移才触发，中途回落不触发。保留最近一次合格区间。首段污染见限制。</td><td><a href="detection-algorithms.html#entry-principle-A4">规则与源码</a></td></tr><tr data-kind="principle" data-status="通过" data-domain="通用">
+<td><span class="yes">通过</span></td>
+<td><b>A5</b>　历史纵比与同类横比</td><td>通用<br>通用算法</td>
+<td>检查历史、同伴两侧持续性、自身排除、对照数量和严格相等边界。</td><td><a href="detection-algorithms.html#entry-principle-A5">规则与源码</a></td></tr><tr data-kind="principle" data-status="通过" data-domain="通用">
+<td><span class="yes">通过</span></td>
+<td><b>A6</b>　两种基线输入</td><td>通用<br>通用算法</td>
+<td>预填历史排除失效成员、重叠窗；回查 20 个三点窗，重复落槽后只留 19 个。频率与独立完成的准入对照见 M006、M088。</td><td><a href="detection-algorithms.html#entry-principle-A6">规则与源码</a></td></tr><tr data-kind="principle" data-status="通过" data-domain="通用">
+<td><span class="yes">通过</span></td>
+<td><b>A7</b>　决定最终台账</td><td>通用<br>通用算法</td>
+<td>检查查询截断、陈旧样本和有效直接信号优先级。双基线与单项准入冲突另列在受影响指标。</td><td><a href="detection-algorithms.html#entry-principle-A7">规则与源码</a></td></tr><tr data-kind="principle" data-status="通过" data-domain="通用">
+<td><span class="yes">通过</span></td>
+<td><b>A8</b>　日志匹配与去重</td><td>通用<br>通用算法</td>
+<td>4 条记录扣除计划操作和转发副本后得 2 个事件。心跳缺失、聚合截断及原始 ID 不完整保持未决。</td><td><a href="detection-algorithms.html#entry-principle-A8">规则与源码</a></td></tr><tr data-kind="principle" data-status="通过" data-domain="通用">
+<td><span class="yes">通过</span></td>
+<td><b>A9</b>　日志频率双侧判断</td><td>通用<br>通用算法</td>
+<td>每百次请求的两个门限为 4 和 6，重试 5 次仅历史偏高，6 次与 12 次均为候选。另测分母不足。</td><td><a href="detection-algorithms.html#entry-principle-A9">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="NPU 计算">
+<td><span class="yes">通过</span></td>
+<td><b>M001</b>　芯片健康<code>npu_chip_info_health_status</code></td><td>NPU 计算<br>直接信号</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 直接信号 / 未判定。扰动原因 health_zero</td><td><a href="detection-algorithms.html#entry-metric-npu_chip_info_health_status">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="NPU 计算">
+<td><span class="yes">通过</span></td>
+<td><b>M002</b>　错误码<code>npu_chip_info_error_code</code></td><td>NPU 计算<br>事件证据</td>
+<td>正常 / 扰动 / 缺测 → 辅助 / 辅助 / 未判定。扰动原因 code_reference</td><td><a href="detection-algorithms.html#entry-metric-npu_chip_info_error_code">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="RoCE 网络">
+<td><span class="yes">通过</span></td>
+<td><b>M003</b>　网络健康<code>npu_chip_info_network_status</code></td><td>RoCE 网络<br>直接信号</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 直接信号 / 未判定。扰动原因 health_zero</td><td><a href="detection-algorithms.html#entry-metric-npu_chip_info_network_status">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="NPU 计算">
+<td><span class="yes">通过</span></td>
+<td><b>M004</b>　HBM ECC 已启用<code>npu_chip_info_hbm_ecc_enable_flag</code></td><td>NPU 计算<br>状态或变化</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 state_change</td><td><a href="detection-algorithms.html#entry-metric-npu_chip_info_hbm_ecc_enable_flag">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="NPU 计算">
+<td><span class="yes">通过</span></td>
+<td><b>M005</b>　占用进程数<code>npu_chip_info_process_info_num</code></td><td>NPU 计算<br>状态或变化</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 decrease</td><td><a href="detection-algorithms.html#entry-metric-npu_chip_info_process_info_num">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="NPU 计算">
+<td><span class="yes">通过</span></td>
+<td><b>M006</b>　AI Core 当前频率（MHz）<code>npu_chip_info_aicore_current_freq</code></td><td>NPU 计算<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_low</td><td><a href="detection-algorithms.html#entry-metric-npu_chip_info_aicore_current_freq">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="NPU 计算">
+<td><span class="yes">通过</span></td>
+<td><b>M007</b>　AI Core 利用率（%）<code>npu_chip_info_utilization</code></td><td>NPU 计算<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_low</td><td><a href="detection-algorithms.html#entry-metric-npu_chip_info_utilization">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="NPU 计算">
+<td><span class="yes">通过</span></td>
+<td><b>M008</b>　Cube 利用率（%）<code>npu_chip_info_cube_utilization</code></td><td>NPU 计算<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_low</td><td><a href="detection-algorithms.html#entry-metric-npu_chip_info_cube_utilization">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="NPU 计算">
+<td><span class="yes">通过</span></td>
+<td><b>M009</b>　Vector 利用率（%）<code>npu_chip_info_vector_utilization</code></td><td>NPU 计算<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_low</td><td><a href="detection-algorithms.html#entry-metric-npu_chip_info_vector_utilization">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="NPU 计算">
+<td><span class="yes">通过</span></td>
+<td><b>M010</b>　整体利用率（%）<code>npu_chip_info_overall_utilization</code></td><td>NPU 计算<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_low</td><td><a href="detection-algorithms.html#entry-metric-npu_chip_info_overall_utilization">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="NPU 计算">
+<td><span class="yes">通过</span></td>
+<td><b>M011</b>　芯片温度（℃）<code>npu_chip_info_temperature</code></td><td>NPU 计算<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_high</td><td><a href="detection-algorithms.html#entry-metric-npu_chip_info_temperature">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="NPU 计算">
+<td><span class="yes">通过</span></td>
+<td><b>M012</b>　芯片功耗（W）<code>npu_chip_info_power</code></td><td>NPU 计算<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_low</td><td><a href="detection-algorithms.html#entry-metric-npu_chip_info_power">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="NPU 计算">
+<td><span class="yes">通过</span></td>
+<td><b>M013</b>　芯片电压（V）<code>npu_chip_info_voltage</code></td><td>NPU 计算<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_low</td><td><a href="detection-algorithms.html#entry-metric-npu_chip_info_voltage">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="NPU 计算">
+<td><span class="yes">通过</span></td>
+<td><b>M014</b>　HBM 总容量（MB）<code>npu_chip_info_hbm_total_memory</code></td><td>NPU 计算<br>状态或变化</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 decrease</td><td><a href="detection-algorithms.html#entry-metric-npu_chip_info_hbm_total_memory">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="NPU 计算">
+<td><span class="yes">通过</span></td>
+<td><b>M015</b>　HBM 已用容量（MB）<code>npu_chip_info_hbm_used_memory</code></td><td>NPU 计算<br>内置候选</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 threshold</td><td><a href="detection-algorithms.html#entry-metric-npu_chip_info_hbm_used_memory">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="NPU 计算">
+<td><span class="yes">通过</span></td>
+<td><b>M016</b>　HBM 容量利用率（%）<code>npu_chip_info_hbm_utilization</code></td><td>NPU 计算<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_high</td><td><a href="detection-algorithms.html#entry-metric-npu_chip_info_hbm_utilization">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="NPU 计算">
+<td><span class="yes">通过</span></td>
+<td><b>M017</b>　HBM 带宽利用率（%）<code>npu_chip_info_hbm_bandwidth_utilization</code></td><td>NPU 计算<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_high</td><td><a href="detection-algorithms.html#entry-metric-npu_chip_info_hbm_bandwidth_utilization">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="NPU 计算">
+<td><span class="yes">通过</span></td>
+<td><b>M018</b>　HBM 温度（℃）<code>npu_chip_info_hbm_temperature</code></td><td>NPU 计算<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_high</td><td><a href="detection-algorithms.html#entry-metric-npu_chip_info_hbm_temperature">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="NPU 计算">
+<td><span class="yes">通过</span></td>
+<td><b>M019</b>　HBM 单比特累计错误<code>npu_chip_info_hbm_ecc_total_single_bit_error_cnt</code></td><td>NPU 计算<br>直接信号</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 直接信号 / 未判定。扰动原因 errors_increased</td><td><a href="detection-algorithms.html#entry-metric-npu_chip_info_hbm_ecc_total_single_bit_error_cnt">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="NPU 计算">
+<td><span class="yes">通过</span></td>
+<td><b>M020</b>　HBM 多比特累计错误<code>npu_chip_info_hbm_ecc_total_double_bit_error_cnt</code></td><td>NPU 计算<br>直接信号</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 直接信号 / 未判定。扰动原因 errors_increased</td><td><a href="detection-algorithms.html#entry-metric-npu_chip_info_hbm_ecc_total_double_bit_error_cnt">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="NPU 计算">
+<td><span class="yes">通过</span></td>
+<td><b>M021</b>　HBM 单比特当前错误<code>npu_chip_info_hbm_ecc_single_bit_error_cnt</code></td><td>NPU 计算<br>内置候选</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 threshold</td><td><a href="detection-algorithms.html#entry-metric-npu_chip_info_hbm_ecc_single_bit_error_cnt">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="NPU 计算">
+<td><span class="yes">通过</span></td>
+<td><b>M022</b>　HBM 多比特当前错误<code>npu_chip_info_hbm_ecc_double_bit_error_cnt</code></td><td>NPU 计算<br>内置候选</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 threshold</td><td><a href="detection-algorithms.html#entry-metric-npu_chip_info_hbm_ecc_double_bit_error_cnt">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="NPU 计算">
+<td><span class="yes">通过</span></td>
+<td><b>M023</b>　单比特错误隔离页数<code>npu_chip_info_hbm_ecc_single_bit_isolated_pages_cnt</code></td><td>NPU 计算<br>内置候选</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 threshold</td><td><a href="detection-algorithms.html#entry-metric-npu_chip_info_hbm_ecc_single_bit_isolated_pages_cnt">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="NPU 计算">
+<td><span class="yes">通过</span></td>
+<td><b>M024</b>　多比特错误隔离页数<code>npu_chip_info_hbm_ecc_double_bit_isolated_pages_cnt</code></td><td>NPU 计算<br>内置候选</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 threshold</td><td><a href="detection-algorithms.html#entry-metric-npu_chip_info_hbm_ecc_double_bit_isolated_pages_cnt">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="灵衢互联">
+<td><span class="yes">通过</span></td>
+<td><b>M025</b>　HCCS 接收带宽（GB/s）<code>npu_chip_info_hccs_bandwidth_info_total_rx</code></td><td>灵衢互联<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_low</td><td><a href="detection-algorithms.html#entry-metric-npu_chip_info_hccs_bandwidth_info_total_rx">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="灵衢互联">
+<td><span class="yes">通过</span></td>
+<td><b>M026</b>　HCCS 发送带宽（GB/s）<code>npu_chip_info_hccs_bandwidth_info_total_tx</code></td><td>灵衢互联<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_low</td><td><a href="detection-algorithms.html#entry-metric-npu_chip_info_hccs_bandwidth_info_total_tx">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="灵衢互联">
+<td><span class="yes">通过</span></td>
+<td><b>M027</b>　链路 CRC<code>npu_chip_info_hccs_statistic_info_crc_err_cnt_X</code></td><td>灵衢互联<br>状态或变化</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 counter_increase</td><td><a href="detection-algorithms.html#entry-metric-npu_chip_info_hccs_statistic_info_crc_err_cnt_X">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="RoCE 网络">
+<td><span class="yes">通过</span></td>
+<td><b>M028</b>　RoCE 接收报文总数<code>npu_chip_roce_rx_all_pkt_num</code></td><td>RoCE 网络<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_low</td><td><a href="detection-algorithms.html#entry-metric-npu_chip_roce_rx_all_pkt_num">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="RoCE 网络">
+<td><span class="yes">通过</span></td>
+<td><b>M029</b>　RoCE 发送报文总数<code>npu_chip_roce_tx_all_pkt_num</code></td><td>RoCE 网络<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_low</td><td><a href="detection-algorithms.html#entry-metric-npu_chip_roce_tx_all_pkt_num">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="RoCE 网络">
+<td><span class="yes">通过</span></td>
+<td><b>M030</b>　RoCE 接收错误<code>npu_chip_roce_rx_err_pkt_num</code></td><td>RoCE 网络<br>直接信号</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 直接信号 / 未判定。扰动原因 errors_increased</td><td><a href="detection-algorithms.html#entry-metric-npu_chip_roce_rx_err_pkt_num">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="RoCE 网络">
+<td><span class="yes">通过</span></td>
+<td><b>M031</b>　RoCE 发送错误<code>npu_chip_roce_tx_err_pkt_num</code></td><td>RoCE 网络<br>直接信号</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 直接信号 / 未判定。扰动原因 errors_increased</td><td><a href="detection-algorithms.html#entry-metric-npu_chip_roce_tx_err_pkt_num">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="RoCE 网络">
+<td><span class="yes">通过</span></td>
+<td><b>M032</b>　RoCE 重传<code>npu_chip_roce_new_pkt_rty_num</code></td><td>RoCE 网络<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_high</td><td><a href="detection-algorithms.html#entry-metric-npu_chip_roce_new_pkt_rty_num">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="RoCE 网络">
+<td><span class="yes">通过</span></td>
+<td><b>M033</b>　RoCE 接收 CNP<code>npu_chip_roce_rx_cnp_pkt_num</code></td><td>RoCE 网络<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_high</td><td><a href="detection-algorithms.html#entry-metric-npu_chip_roce_rx_cnp_pkt_num">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="RoCE 网络">
+<td><span class="yes">通过</span></td>
+<td><b>M034</b>　RoCE 发送 CNP<code>npu_chip_roce_tx_cnp_pkt_num</code></td><td>RoCE 网络<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_high</td><td><a href="detection-algorithms.html#entry-metric-npu_chip_roce_tx_cnp_pkt_num">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="RoCE 网络">
+<td><span class="yes">通过</span></td>
+<td><b>M035</b>　RoCE 接收 PFC<code>npu_chip_mac_rx_pfc_pkt_num</code></td><td>RoCE 网络<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_high</td><td><a href="detection-algorithms.html#entry-metric-npu_chip_mac_rx_pfc_pkt_num">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="RoCE 网络">
+<td><span class="yes">通过</span></td>
+<td><b>M036</b>　RoCE 接收 ECN<code>npu_chip_info_rx_ecn_num</code></td><td>RoCE 网络<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_high</td><td><a href="detection-algorithms.html#entry-metric-npu_chip_info_rx_ecn_num">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="RoCE 网络">
+<td><span class="yes">通过</span></td>
+<td><b>M037</b>　RoCE 接收 FCS<code>npu_chip_info_rx_fcs_num</code></td><td>RoCE 网络<br>直接信号</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 直接信号 / 未判定。扰动原因 errors_increased</td><td><a href="detection-algorithms.html#entry-metric-npu_chip_info_rx_fcs_num">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="灵衢互联">
+<td><span class="yes">通过</span></td>
+<td><b>M038</b>　SIO 接收 CRC 错误<code>npu_chip_info_sio_crc_rx_err_cnt</code></td><td>灵衢互联<br>直接信号</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 直接信号 / 未判定。扰动原因 errors_increased</td><td><a href="detection-algorithms.html#entry-metric-npu_chip_info_sio_crc_rx_err_cnt">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="灵衢互联">
+<td><span class="yes">通过</span></td>
+<td><b>M039</b>　SIO 发送 CRC 错误<code>npu_chip_info_sio_crc_tx_err_cnt</code></td><td>灵衢互联<br>直接信号</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 直接信号 / 未判定。扰动原因 errors_increased</td><td><a href="detection-algorithms.html#entry-metric-npu_chip_info_sio_crc_tx_err_cnt">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="RoCE 网络">
+<td><span class="yes">通过</span></td>
+<td><b>M040</b>　光模块在位<code>npu_chip_optical_state</code></td><td>RoCE 网络<br>状态或变化</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 state_change</td><td><a href="detection-algorithms.html#entry-metric-npu_chip_optical_state">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="RoCE 网络">
+<td><span class="yes">通过</span></td>
+<td><b>M041</b>　通道接收光功率（mW）<code>npu_chip_optical_rx_power_X</code></td><td>RoCE 网络<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_low</td><td><a href="detection-algorithms.html#entry-metric-npu_chip_optical_rx_power_X">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="RoCE 网络">
+<td><span class="yes">通过</span></td>
+<td><b>M042</b>　通道发射光功率（mW）<code>npu_chip_optical_tx_power_X</code></td><td>RoCE 网络<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_low</td><td><a href="detection-algorithms.html#entry-metric-npu_chip_optical_tx_power_X">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="RoCE 网络">
+<td><span class="yes">通过</span></td>
+<td><b>M043</b>　光模块温度（℃）<code>npu_chip_optical_temp</code></td><td>RoCE 网络<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_high</td><td><a href="detection-algorithms.html#entry-metric-npu_chip_optical_temp">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="RoCE 网络">
+<td><span class="yes">通过</span></td>
+<td><b>M044</b>　光模块电压（mV）<code>npu_chip_optical_vcc</code></td><td>RoCE 网络<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_low</td><td><a href="detection-algorithms.html#entry-metric-npu_chip_optical_vcc">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="RoCE 网络">
+<td><span class="yes">通过</span></td>
+<td><b>M045</b>　RoCE 发送 PFC<code>npu_chip_mac_tx_pfc_pkt_num</code></td><td>RoCE 网络<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_high</td><td><a href="detection-algorithms.html#entry-metric-npu_chip_mac_tx_pfc_pkt_num">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="RoCE 网络">
+<td><span class="yes">通过</span></td>
+<td><b>M046</b>　CNP 报文<code>sre_sim_a3_trend_cnp_total</code></td><td>RoCE 网络<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_high</td><td><a href="detection-algorithms.html#entry-metric-sre_sim_a3_trend_cnp_total">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="交换设备共用">
+<td><span class="yes">通过</span></td>
+<td><b>M047</b>　CRC 错误<code>sre_sim_a3_trend_crc_errors_total</code></td><td>交换设备共用<br>状态或变化</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 counter_increase</td><td><a href="detection-algorithms.html#entry-metric-sre_sim_a3_trend_crc_errors_total">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="RoCE 网络">
+<td><span class="yes">通过</span></td>
+<td><b>M048</b>　RoCE 丢弃<code>sre_sim_a3_trend_discards_total</code></td><td>RoCE 网络<br>状态或变化</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 counter_increase</td><td><a href="detection-algorithms.html#entry-metric-sre_sim_a3_trend_discards_total">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="RoCE 网络">
+<td><span class="yes">通过</span></td>
+<td><b>M049</b>　ECN 标记<code>sre_sim_a3_trend_ecn_marks_total</code></td><td>RoCE 网络<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_high</td><td><a href="detection-algorithms.html#entry-metric-sre_sim_a3_trend_ecn_marks_total">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="交换设备共用">
+<td><span class="yes">通过</span></td>
+<td><b>M050</b>　已纠正 FEC<code>sre_sim_a3_trend_fec_corrected_total</code></td><td>交换设备共用<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_high</td><td><a href="detection-algorithms.html#entry-metric-sre_sim_a3_trend_fec_corrected_total">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="交换设备共用">
+<td><span class="yes">通过</span></td>
+<td><b>M051</b>　不可纠正 FEC<code>sre_sim_a3_trend_fec_uncorrectable_total</code></td><td>交换设备共用<br>状态或变化</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 counter_increase</td><td><a href="detection-algorithms.html#entry-metric-sre_sim_a3_trend_fec_uncorrectable_total">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="交换设备共用">
+<td><span class="yes">通过</span></td>
+<td><b>M052</b>　链路断开<code>sre_sim_a3_trend_link_down_total</code></td><td>交换设备共用<br>状态或变化</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 counter_increase</td><td><a href="detection-algorithms.html#entry-metric-sre_sim_a3_trend_link_down_total">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="RoCE 网络">
+<td><span class="yes">通过</span></td>
+<td><b>M053</b>　PFC 暂停<code>sre_sim_a3_trend_pfc_pause_total</code></td><td>RoCE 网络<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_high</td><td><a href="detection-algorithms.html#entry-metric-sre_sim_a3_trend_pfc_pause_total">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="交换设备共用">
+<td><span class="yes">通过</span></td>
+<td><b>M054</b>　端口丢弃<code>sre_sim_a3_trend_port_discards_total</code></td><td>交换设备共用<br>状态或变化</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 counter_increase</td><td><a href="detection-algorithms.html#entry-metric-sre_sim_a3_trend_port_discards_total">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="交换设备共用">
+<td><span class="yes">通过</span></td>
+<td><b>M055</b>　收包<code>sre_sim_a3_trend_port_rx_packets_total</code></td><td>交换设备共用<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_low</td><td><a href="detection-algorithms.html#entry-metric-sre_sim_a3_trend_port_rx_packets_total">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="交换设备共用">
+<td><span class="yes">通过</span></td>
+<td><b>M056</b>　发包<code>sre_sim_a3_trend_port_tx_packets_total</code></td><td>交换设备共用<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_low</td><td><a href="detection-algorithms.html#entry-metric-sre_sim_a3_trend_port_tx_packets_total">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="RoCE 网络">
+<td><span class="yes">通过</span></td>
+<td><b>M057</b>　重传<code>sre_sim_a3_trend_retransmits_total</code></td><td>RoCE 网络<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_high</td><td><a href="detection-algorithms.html#entry-metric-sre_sim_a3_trend_retransmits_total">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="交换设备共用">
+<td><span class="yes">通过</span></td>
+<td><b>M058</b>　在线状态<code>sre_sim_a3_live_port_link_up</code></td><td>交换设备共用<br>状态或变化</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 state_change</td><td><a href="detection-algorithms.html#entry-metric-sre_sim_a3_live_port_link_up">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="交换设备共用">
+<td><span class="yes">通过</span></td>
+<td><b>M059</b>　协商速率<code>sre_sim_a3_live_port_link_speed_bytes_per_second</code></td><td>交换设备共用<br>状态或变化</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 decrease</td><td><a href="detection-algorithms.html#entry-metric-sre_sim_a3_live_port_link_speed_bytes_per_second">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="交换设备共用">
+<td><span class="yes">通过</span></td>
+<td><b>M060</b>　接收流量<code>sre_sim_a3_live_port_rx_bytes_per_second</code></td><td>交换设备共用<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_low</td><td><a href="detection-algorithms.html#entry-metric-sre_sim_a3_live_port_rx_bytes_per_second">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="交换设备共用">
+<td><span class="yes">通过</span></td>
+<td><b>M061</b>　发送流量<code>sre_sim_a3_live_port_tx_bytes_per_second</code></td><td>交换设备共用<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_low</td><td><a href="detection-algorithms.html#entry-metric-sre_sim_a3_live_port_tx_bytes_per_second">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="灵衢互联">
+<td><span class="yes">通过</span></td>
+<td><b>M062</b>　电链路信噪比<code>sre_sim_a3_live_electrical_hilink_snr_db</code></td><td>灵衢互联<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_low</td><td><a href="detection-algorithms.html#entry-metric-sre_sim_a3_live_electrical_hilink_snr_db">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="交换设备共用">
+<td><span class="yes">通过</span></td>
+<td><b>M063</b>　端口接收光功率<code>sre_sim_a3_live_optical_rx_power_dbm</code></td><td>交换设备共用<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_low</td><td><a href="detection-algorithms.html#entry-metric-sre_sim_a3_live_optical_rx_power_dbm">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="交换设备共用">
+<td><span class="yes">通过</span></td>
+<td><b>M064</b>　端口发送光功率<code>sre_sim_a3_live_optical_tx_power_dbm</code></td><td>交换设备共用<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_low</td><td><a href="detection-algorithms.html#entry-metric-sre_sim_a3_live_optical_tx_power_dbm">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="交换设备共用">
+<td><span class="yes">通过</span></td>
+<td><b>M065</b>　机箱健康<code>sre_sim_a3_switch_health</code></td><td>交换设备共用<br>状态或变化</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 state_alarm</td><td><a href="detection-algorithms.html#entry-metric-sre_sim_a3_switch_health">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="交换设备共用">
+<td><span class="yes">通过</span></td>
+<td><b>M066</b>　机箱温度<code>sre_sim_a3_switch_temperature_celsius</code></td><td>交换设备共用<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_high</td><td><a href="detection-algorithms.html#entry-metric-sre_sim_a3_switch_temperature_celsius">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="交换设备共用">
+<td><span class="yes">通过</span></td>
+<td><b>M067</b>　机箱功率<code>sre_sim_a3_switch_power_watts</code></td><td>交换设备共用<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_high</td><td><a href="detection-algorithms.html#entry-metric-sre_sim_a3_switch_power_watts">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="交换设备共用">
+<td><span class="yes">通过</span></td>
+<td><b>M068</b>　交换 CPU<code>sre_sim_a3_switch_cpu_utilization_ratio</code></td><td>交换设备共用<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_high</td><td><a href="detection-algorithms.html#entry-metric-sre_sim_a3_switch_cpu_utilization_ratio">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="交换设备共用">
+<td><span class="yes">通过</span></td>
+<td><b>M069</b>　交换内存<code>sre_sim_a3_switch_memory_utilization_ratio</code></td><td>交换设备共用<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_high</td><td><a href="detection-algorithms.html#entry-metric-sre_sim_a3_switch_memory_utilization_ratio">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="交换设备共用">
+<td><span class="yes">通过</span></td>
+<td><b>M070</b>　风扇<code>sre_sim_a3_switch_fan_ok</code></td><td>交换设备共用<br>状态或变化</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 state_alarm</td><td><a href="detection-algorithms.html#entry-metric-sre_sim_a3_switch_fan_ok">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="交换设备共用">
+<td><span class="yes">通过</span></td>
+<td><b>M071</b>　电源<code>sre_sim_a3_switch_psu_ok</code></td><td>交换设备共用<br>状态或变化</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 state_alarm</td><td><a href="detection-algorithms.html#entry-metric-sre_sim_a3_switch_psu_ok">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="交换设备共用">
+<td><span class="yes">通过</span></td>
+<td><b>M072</b>　运行时间<code>sre_sim_a3_switch_uptime_seconds</code></td><td>交换设备共用<br>状态或变化</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 decrease</td><td><a href="detection-algorithms.html#entry-metric-sre_sim_a3_switch_uptime_seconds">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="交换设备共用">
+<td><span class="yes">通过</span></td>
+<td><b>M073</b>　入向丢弃<code>sre_a3_switch_interface_rx_discards_total</code></td><td>交换设备共用<br>内置候选</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 threshold</td><td><a href="detection-algorithms.html#entry-metric-sre_a3_switch_interface_rx_discards_total">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="交换设备共用">
+<td><span class="yes">通过</span></td>
+<td><b>M074</b>　接收光功率 dBm<code>sre_a3_switch_optical_rx_power_dbm</code></td><td>交换设备共用<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_low</td><td><a href="detection-algorithms.html#entry-metric-sre_a3_switch_optical_rx_power_dbm">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="灵衢互联">
+<td><span class="yes">通过</span></td>
+<td><b>M075</b>　电链路宽度<code>sre_sim_a3_electrical_lane_width</code></td><td>灵衢互联<br>状态或变化</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 decrease</td><td><a href="detection-algorithms.html#entry-metric-sre_sim_a3_electrical_lane_width">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="交换设备共用">
+<td><span class="yes">通过</span></td>
+<td><b>M076</b>　光模块温度<code>sre_sim_a3_optical_temperature_celsius</code></td><td>交换设备共用<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_high</td><td><a href="detection-algorithms.html#entry-metric-sre_sim_a3_optical_temperature_celsius">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="交换设备共用">
+<td><span class="yes">通过</span></td>
+<td><b>M077</b>　光模块电压<code>sre_sim_a3_optical_supply_voltage_volts</code></td><td>交换设备共用<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_low</td><td><a href="detection-algorithms.html#entry-metric-sre_sim_a3_optical_supply_voltage_volts">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="交换设备共用">
+<td><span class="yes">通过</span></td>
+<td><b>M078</b>　光模块在位<code>sre_sim_a3_optical_module_present</code></td><td>交换设备共用<br>状态或变化</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 state_change</td><td><a href="detection-algorithms.html#entry-metric-sre_sim_a3_optical_module_present">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="交换设备共用">
+<td><span class="yes">通过</span></td>
+<td><b>M079</b>　接收告警<code>sre_sim_a3_optical_rx_alarm</code></td><td>交换设备共用<br>状态或变化</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 state_alarm</td><td><a href="detection-algorithms.html#entry-metric-sre_sim_a3_optical_rx_alarm">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="交换设备共用">
+<td><span class="yes">通过</span></td>
+<td><b>M080</b>　光路信噪比<code>sre_sim_a3_optical_media_snr_db</code></td><td>交换设备共用<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_low</td><td><a href="detection-algorithms.html#entry-metric-sre_sim_a3_optical_media_snr_db">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="交换设备共用">
+<td><span class="yes">通过</span></td>
+<td><b>M081</b>　通道接收功率<code>sre_sim_a3_optical_lane_rx_power_dbm</code></td><td>交换设备共用<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_low</td><td><a href="detection-algorithms.html#entry-metric-sre_sim_a3_optical_lane_rx_power_dbm">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="交换设备共用">
+<td><span class="yes">通过</span></td>
+<td><b>M082</b>　通道发送功率<code>sre_sim_a3_optical_lane_tx_power_dbm</code></td><td>交换设备共用<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_low</td><td><a href="detection-algorithms.html#entry-metric-sre_sim_a3_optical_lane_tx_power_dbm">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="交换设备共用">
+<td><span class="yes">通过</span></td>
+<td><b>M083</b>　发射偏置电流<code>sre_sim_a3_optical_lane_tx_bias_amperes</code></td><td>交换设备共用<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_high</td><td><a href="detection-algorithms.html#entry-metric-sre_sim_a3_optical_lane_tx_bias_amperes">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="交换设备共用">
+<td><span class="yes">通过</span></td>
+<td><b>M084</b>　主机侧信噪比<code>sre_sim_a3_optical_lane_host_snr_db</code></td><td>交换设备共用<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_low</td><td><a href="detection-algorithms.html#entry-metric-sre_sim_a3_optical_lane_host_snr_db">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="交换设备共用">
+<td><span class="yes">通过</span></td>
+<td><b>M085</b>　介质侧信噪比<code>sre_sim_a3_optical_lane_media_snr_db</code></td><td>交换设备共用<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_low</td><td><a href="detection-algorithms.html#entry-metric-sre_sim_a3_optical_lane_media_snr_db">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="RoCE 网络">
+<td><span class="yes">通过</span></td>
+<td><b>M086</b>　出口排队<code>sre_sim_a3_egress_queue_bytes</code></td><td>RoCE 网络<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_high</td><td><a href="detection-algorithms.html#entry-metric-sre_sim_a3_egress_queue_bytes">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="采集质量">
+<td><span class="yes">通过</span></td>
+<td><b>M087</b>　抓取成功<code>up</code></td><td>采集质量<br>状态或变化</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 scrape_failed</td><td><a href="detection-algorithms.html#entry-metric-up">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="训练应用">
+<td><span class="yes">通过</span></td>
+<td><b>M088</b>　已完成 Step 耗时<code>sre_training_step_duration_seconds</code></td><td>训练应用<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 step_window_sustained</td><td><a href="detection-algorithms.html#entry-metric-sre_training_step_duration_seconds">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="训练应用">
+<td><span class="yes">通过</span></td>
+<td><b>M089</b>　最近完成时间<code>sre_training_last_step_timestamp_seconds</code></td><td>训练应用<br>状态或变化</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 progress_delayed。另测进度随历史伸缩，重复时间戳不计有效间隔。</td><td><a href="detection-algorithms.html#entry-metric-sre_training_last_step_timestamp_seconds">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="训练应用">
+<td><span class="yes">通过</span></td>
+<td><b>M090</b>　阶段耗时<code>sre_training_phase_duration_seconds</code></td><td>训练应用<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_high</td><td><a href="detection-algorithms.html#entry-metric-sre_training_phase_duration_seconds">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="训练应用">
+<td><span class="yes">通过</span></td>
+<td><b>M091</b>　阶段 CPU 时间<code>sre_training_phase_cpu_seconds</code></td><td>训练应用<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_high</td><td><a href="detection-algorithms.html#entry-metric-sre_training_phase_cpu_seconds">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="服务器">
+<td><span class="yes">通过</span></td>
+<td><b>M092</b>　CPU 等待<code>node_pressure_cpu_waiting_seconds_total</code></td><td>服务器<br>内置候选</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 threshold</td><td><a href="detection-algorithms.html#entry-metric-node_pressure_cpu_waiting_seconds_total">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="Kubernetes">
+<td><span class="yes">通过</span></td>
+<td><b>M093</b>　调度周期<code>container_cpu_cfs_periods_total</code></td><td>Kubernetes<br>辅助分母</td>
+<td>正常 / 扰动 / 缺测 → 辅助 / 未决 / 未判定。扰动原因 denominator_not_advancing</td><td><a href="detection-algorithms.html#entry-metric-container_cpu_cfs_periods_total">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="Kubernetes">
+<td><span class="yes">通过</span></td>
+<td><b>M094</b>　限流周期<code>container_cpu_cfs_throttled_periods_total</code></td><td>Kubernetes<br>内置候选</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 threshold</td><td><a href="detection-algorithms.html#entry-metric-container_cpu_cfs_throttled_periods_total">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="服务器">
+<td><span class="yes">通过</span></td>
+<td><b>M095</b>　主机负载<code>node_load1</code></td><td>服务器<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_high</td><td><a href="detection-algorithms.html#entry-metric-node_load1">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="服务器">
+<td><span class="yes">通过</span></td>
+<td><b>M096</b>　可用内存<code>node_memory_MemAvailable_bytes</code></td><td>服务器<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_low</td><td><a href="detection-algorithms.html#entry-metric-node_memory_MemAvailable_bytes">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="服务器">
+<td><span class="yes">通过</span></td>
+<td><b>M097</b>　物理内存<code>node_memory_MemTotal_bytes</code></td><td>服务器<br>状态或变化</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 decrease</td><td><a href="detection-algorithms.html#entry-metric-node_memory_MemTotal_bytes">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="服务器">
+<td><span class="yes">通过</span></td>
+<td><b>M098</b>　OOM 终止<code>node_vmstat_oom_kill</code></td><td>服务器<br>内置候选</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 threshold</td><td><a href="detection-algorithms.html#entry-metric-node_vmstat_oom_kill">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="服务器">
+<td><span class="yes">通过</span></td>
+<td><b>M099</b>　内存等待<code>node_pressure_memory_waiting_seconds_total</code></td><td>服务器<br>内置候选</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 threshold</td><td><a href="detection-algorithms.html#entry-metric-node_pressure_memory_waiting_seconds_total">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="存储">
+<td><span class="yes">通过</span></td>
+<td><b>M100</b>　I/O 等待<code>node_pressure_io_waiting_seconds_total</code></td><td>存储<br>内置候选</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 threshold</td><td><a href="detection-algorithms.html#entry-metric-node_pressure_io_waiting_seconds_total">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="服务器">
+<td><span class="yes">通过</span></td>
+<td><b>M101</b>　主机收包错误<code>node_network_receive_errs_total</code></td><td>服务器<br>内置候选</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 threshold</td><td><a href="detection-algorithms.html#entry-metric-node_network_receive_errs_total">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="服务器">
+<td><span class="yes">通过</span></td>
+<td><b>M102</b>　主机发包错误<code>node_network_transmit_errs_total</code></td><td>服务器<br>内置候选</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 threshold</td><td><a href="detection-algorithms.html#entry-metric-node_network_transmit_errs_total">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="服务器">
+<td><span class="yes">通过</span></td>
+<td><b>M103</b>　主机接收丢弃<code>node_network_receive_drop_total</code></td><td>服务器<br>内置候选</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 threshold</td><td><a href="detection-algorithms.html#entry-metric-node_network_receive_drop_total">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="服务器">
+<td><span class="yes">通过</span></td>
+<td><b>M104</b>　主机发送丢弃<code>node_network_transmit_drop_total</code></td><td>服务器<br>内置候选</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 threshold</td><td><a href="detection-algorithms.html#entry-metric-node_network_transmit_drop_total">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="服务器">
+<td><span class="yes">通过</span></td>
+<td><b>M105</b>　主机接收字节<code>node_network_receive_bytes_total</code></td><td>服务器<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_low</td><td><a href="detection-algorithms.html#entry-metric-node_network_receive_bytes_total">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="服务器">
+<td><span class="yes">通过</span></td>
+<td><b>M106</b>　主机发送字节<code>node_network_transmit_bytes_total</code></td><td>服务器<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_low</td><td><a href="detection-algorithms.html#entry-metric-node_network_transmit_bytes_total">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="存储">
+<td><span class="yes">通过</span></td>
+<td><b>M107</b>　读完成次数<code>node_disk_reads_completed_total</code></td><td>存储<br>辅助分母</td>
+<td>正常 / 扰动 / 缺测 → 辅助 / 未决 / 未判定。扰动原因 denominator_not_advancing</td><td><a href="detection-algorithms.html#entry-metric-node_disk_reads_completed_total">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="存储">
+<td><span class="yes">通过</span></td>
+<td><b>M108</b>　累计读时长<code>node_disk_read_time_seconds_total</code></td><td>存储<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_high</td><td><a href="detection-algorithms.html#entry-metric-node_disk_read_time_seconds_total">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="存储">
+<td><span class="yes">通过</span></td>
+<td><b>M109</b>　写完成次数<code>node_disk_writes_completed_total</code></td><td>存储<br>辅助分母</td>
+<td>正常 / 扰动 / 缺测 → 辅助 / 未决 / 未判定。扰动原因 denominator_not_advancing</td><td><a href="detection-algorithms.html#entry-metric-node_disk_writes_completed_total">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="存储">
+<td><span class="yes">通过</span></td>
+<td><b>M110</b>　累计写时长<code>node_disk_write_time_seconds_total</code></td><td>存储<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_high</td><td><a href="detection-algorithms.html#entry-metric-node_disk_write_time_seconds_total">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="存储">
+<td><span class="yes">通过</span></td>
+<td><b>M111</b>　在途 I/O<code>node_disk_io_now</code></td><td>存储<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_high</td><td><a href="detection-algorithms.html#entry-metric-node_disk_io_now">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="存储">
+<td><span class="yes">通过</span></td>
+<td><b>M112</b>　可用空间<code>node_filesystem_avail_bytes</code></td><td>存储<br>内置候选</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 threshold</td><td><a href="detection-algorithms.html#entry-metric-node_filesystem_avail_bytes">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="存储">
+<td><span class="yes">通过</span></td>
+<td><b>M113</b>　只读状态<code>node_filesystem_readonly</code></td><td>存储<br>状态或变化</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 state_change</td><td><a href="detection-algorithms.html#entry-metric-node_filesystem_readonly">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="交换设备共用">
+<td><span class="yes">通过</span></td>
+<td><b>M114</b>　端口回放状态<code>sre_sim_a3_port_state</code></td><td>交换设备共用<br>辅助证据</td>
+<td>正常 / 扰动 / 缺测 → 辅助 / 辅助 / 未判定。扰动原因 derived_abnormal</td><td><a href="detection-algorithms.html#entry-metric-sre_sim_a3_port_state">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="交换设备共用">
+<td><span class="yes">通过</span></td>
+<td><b>M115</b>　设备回放状态<code>sre_sim_a3_device_state</code></td><td>交换设备共用<br>辅助证据</td>
+<td>正常 / 扰动 / 缺测 → 辅助 / 辅助 / 未判定。扰动原因 derived_abnormal</td><td><a href="detection-algorithms.html#entry-metric-sre_sim_a3_device_state">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="RoCE 网络">
+<td><span class="yes">通过</span></td>
+<td><b>M116</b>　NPU 网口 Link<code>npu_chip_info_link_status</code></td><td>RoCE 网络<br>状态或变化</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 state_alarm</td><td><a href="detection-algorithms.html#entry-metric-npu_chip_info_link_status">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="RoCE 网络">
+<td><span class="yes">通过</span></td>
+<td><b>M117</b>　网口默认速率 MB/s<code>npu_chip_link_speed</code></td><td>RoCE 网络<br>状态或变化</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 decrease</td><td><a href="detection-algorithms.html#entry-metric-npu_chip_link_speed">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="RoCE 网络">
+<td><span class="yes">通过</span></td>
+<td><b>M118</b>　网口 UP 次数<code>npu_chip_link_up_num</code></td><td>RoCE 网络<br>状态或变化</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 counter_increase</td><td><a href="detection-algorithms.html#entry-metric-npu_chip_link_up_num">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="RoCE 网络">
+<td><span class="yes">通过</span></td>
+<td><b>M119</b>　接收速率 MB/s<code>npu_chip_info_bandwidth_rx</code></td><td>RoCE 网络<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_low</td><td><a href="detection-algorithms.html#entry-metric-npu_chip_info_bandwidth_rx">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="灵衢互联">
+<td><span class="yes">通过</span></td>
+<td><b>M120</b>　接收带宽 GB/s<code>npu_chip_info_hccs_bandwidth_info_rx_X</code></td><td>灵衢互联<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_low</td><td><a href="detection-algorithms.html#entry-metric-npu_chip_info_hccs_bandwidth_info_rx_X">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="灵衢互联">
+<td><span class="yes">通过</span></td>
+<td><b>M121</b>　接收 flit 计数<code>npu_chip_info_hccs_statistic_info_rx_cnt_X</code></td><td>灵衢互联<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_low</td><td><a href="detection-algorithms.html#entry-metric-npu_chip_info_hccs_statistic_info_rx_cnt_X">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="RoCE 网络">
+<td><span class="yes">通过</span></td>
+<td><b>M122</b>　接收 PAUSE 帧<code>npu_chip_mac_rx_pause_num</code></td><td>RoCE 网络<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_high</td><td><a href="detection-algorithms.html#entry-metric-npu_chip_mac_rx_pause_num">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="RoCE 网络">
+<td><span class="yes">通过</span></td>
+<td><b>M123</b>　接收坏包<code>npu_chip_mac_rx_bad_pkt_num</code></td><td>RoCE 网络<br>状态或变化</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 counter_increase</td><td><a href="detection-algorithms.html#entry-metric-npu_chip_mac_rx_bad_pkt_num">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="RoCE 网络">
+<td><span class="yes">通过</span></td>
+<td><b>M124</b>　接收坏包字节<code>npu_chip_mac_rx_bad_oct_num</code></td><td>RoCE 网络<br>状态或变化</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 counter_increase</td><td><a href="detection-algorithms.html#entry-metric-npu_chip_mac_rx_bad_oct_num">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="RoCE 网络">
+<td><span class="yes">通过</span></td>
+<td><b>M125</b>　发送速率 MB/s<code>npu_chip_info_bandwidth_tx</code></td><td>RoCE 网络<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_low</td><td><a href="detection-algorithms.html#entry-metric-npu_chip_info_bandwidth_tx">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="灵衢互联">
+<td><span class="yes">通过</span></td>
+<td><b>M126</b>　发送带宽 GB/s<code>npu_chip_info_hccs_bandwidth_info_tx_X</code></td><td>灵衢互联<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_low</td><td><a href="detection-algorithms.html#entry-metric-npu_chip_info_hccs_bandwidth_info_tx_X">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="灵衢互联">
+<td><span class="yes">通过</span></td>
+<td><b>M127</b>　发送 flit 计数<code>npu_chip_info_hccs_statistic_info_tx_cnt_X</code></td><td>灵衢互联<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_low</td><td><a href="detection-algorithms.html#entry-metric-npu_chip_info_hccs_statistic_info_tx_cnt_X">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="RoCE 网络">
+<td><span class="yes">通过</span></td>
+<td><b>M128</b>　发送 PAUSE 帧<code>npu_chip_mac_tx_pause_num</code></td><td>RoCE 网络<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_high</td><td><a href="detection-algorithms.html#entry-metric-npu_chip_mac_tx_pause_num">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="RoCE 网络">
+<td><span class="yes">通过</span></td>
+<td><b>M129</b>　发送坏包<code>npu_chip_mac_tx_bad_pkt_num</code></td><td>RoCE 网络<br>状态或变化</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 counter_increase</td><td><a href="detection-algorithms.html#entry-metric-npu_chip_mac_tx_bad_pkt_num">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="RoCE 网络">
+<td><span class="yes">通过</span></td>
+<td><b>M130</b>　发送坏包字节<code>npu_chip_mac_tx_bad_oct_num</code></td><td>RoCE 网络<br>状态或变化</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 counter_increase</td><td><a href="detection-algorithms.html#entry-metric-npu_chip_mac_tx_bad_oct_num">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="RoCE 网络">
+<td><span class="yes">通过</span></td>
+<td><b>M131</b>　乱序或重复报文<code>npu_chip_roce_out_of_order_num</code></td><td>RoCE 网络<br>状态或变化</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 counter_increase</td><td><a href="detection-algorithms.html#entry-metric-npu_chip_roce_out_of_order_num">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="RoCE 网络">
+<td><span class="yes">通过</span></td>
+<td><b>M132</b>　域段校验失败<code>npu_chip_roce_verification_err_num</code></td><td>RoCE 网络<br>状态或变化</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 counter_increase</td><td><a href="detection-algorithms.html#entry-metric-npu_chip_roce_verification_err_num">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="RoCE 网络">
+<td><span class="yes">通过</span></td>
+<td><b>M133</b>　QP 状态错误<code>npu_chip_roce_qp_status_err_num</code></td><td>RoCE 网络<br>状态或变化</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 counter_increase</td><td><a href="detection-algorithms.html#entry-metric-npu_chip_roce_qp_status_err_num">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="服务器">
+<td><span class="yes">通过</span></td>
+<td><b>M134</b>　可见 NPU 数<code>machine_npu_nums</code></td><td>服务器<br>状态或变化</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 decrease</td><td><a href="detection-algorithms.html#entry-metric-machine_npu_nums">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="服务器">
+<td><span class="yes">通过</span></td>
+<td><b>M135</b>　健康 NPU 数<code>machine_healthy_npu_nums</code></td><td>服务器<br>状态或变化</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 decrease</td><td><a href="detection-algorithms.html#entry-metric-machine_healthy_npu_nums">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="服务器">
+<td><span class="yes">通过</span></td>
+<td><b>M136</b>　模组数<code>machine_card_nums</code></td><td>服务器<br>状态或变化</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 decrease</td><td><a href="detection-algorithms.html#entry-metric-machine_card_nums">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="服务器">
+<td><span class="yes">通过</span></td>
+<td><b>M137</b>　不健康 NPU 数<code>machine_unhealthy_npu_nums</code></td><td>服务器<br>状态或变化</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 unhealthy_chip_count</td><td><a href="detection-algorithms.html#entry-metric-machine_unhealthy_npu_nums">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="服务器">
+<td><span class="yes">通过</span></td>
+<td><b>M138</b>　未知健康状态数<code>machine_unknown_npu_nums</code></td><td>服务器<br>状态或变化</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 health_collection_gap</td><td><a href="detection-algorithms.html#entry-metric-machine_unknown_npu_nums">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="Kubernetes">
+<td><span class="yes">通过</span></td>
+<td><b>M139</b>　节点条件<code>kube_node_status_condition</code></td><td>Kubernetes<br>状态或变化</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 persistent_condition</td><td><a href="detection-algorithms.html#entry-metric-kube_node_status_condition">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="Kubernetes">
+<td><span class="yes">通过</span></td>
+<td><b>M140</b>　禁止调度<code>kube_node_spec_unschedulable</code></td><td>Kubernetes<br>状态或变化</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 state_change</td><td><a href="detection-algorithms.html#entry-metric-kube_node_spec_unschedulable">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="Kubernetes">
+<td><span class="yes">通过</span></td>
+<td><b>M141</b>　Pod 未就绪<code>kube_pod_status_ready</code></td><td>Kubernetes<br>状态或变化</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 persistent_condition</td><td><a href="detection-algorithms.html#entry-metric-kube_pod_status_ready">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="Kubernetes">
+<td><span class="yes">通过</span></td>
+<td><b>M142</b>　Pod 未调度<code>kube_pod_status_scheduled</code></td><td>Kubernetes<br>状态或变化</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 persistent_condition</td><td><a href="detection-algorithms.html#entry-metric-kube_pod_status_scheduled">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="Kubernetes">
+<td><span class="yes">通过</span></td>
+<td><b>M143</b>　容器就绪<code>kube_pod_container_status_ready</code></td><td>Kubernetes<br>状态或变化</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 state_change</td><td><a href="detection-algorithms.html#entry-metric-kube_pod_container_status_ready">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="Kubernetes">
+<td><span class="yes">通过</span></td>
+<td><b>M144</b>　容器重启次数<code>kube_pod_container_status_restarts_total</code></td><td>Kubernetes<br>状态或变化</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 counter_increase</td><td><a href="detection-algorithms.html#entry-metric-kube_pod_container_status_restarts_total">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="Kubernetes">
+<td><span class="yes">通过</span></td>
+<td><b>M145</b>　容器等待原因<code>kube_pod_container_status_waiting_reason</code></td><td>Kubernetes<br>状态或变化</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 state_alarm</td><td><a href="detection-algorithms.html#entry-metric-kube_pod_container_status_waiting_reason">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="Kubernetes">
+<td><span class="yes">通过</span></td>
+<td><b>M146</b>　容器 OOM 事件<code>container_oom_events_total</code></td><td>Kubernetes<br>状态或变化</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 counter_increase</td><td><a href="detection-algorithms.html#entry-metric-container_oom_events_total">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="Kubernetes">
+<td><span class="yes">通过</span></td>
+<td><b>M147</b>　容器内存工作集 B<code>container_memory_working_set_bytes</code></td><td>Kubernetes<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_high</td><td><a href="detection-algorithms.html#entry-metric-container_memory_working_set_bytes">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="Kubernetes">
+<td><span class="yes">通过</span></td>
+<td><b>M148</b>　容器 CPU 累计秒<code>container_cpu_usage_seconds_total</code></td><td>Kubernetes<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_low</td><td><a href="detection-algorithms.html#entry-metric-container_cpu_usage_seconds_total">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="服务器">
+<td><span class="yes">通过</span></td>
+<td><b>M149</b>　CPU 分模式累计秒<code>node_cpu_seconds_total</code></td><td>服务器<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_high</td><td><a href="detection-algorithms.html#entry-metric-node_cpu_seconds_total">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="存储">
+<td><span class="yes">通过</span></td>
+<td><b>M150</b>　PVC 可用字节<code>kubelet_volume_stats_available_bytes</code></td><td>存储<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_low</td><td><a href="detection-algorithms.html#entry-metric-kubelet_volume_stats_available_bytes">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="存储">
+<td><span class="yes">通过</span></td>
+<td><b>M151</b>　PVC 可用 inode<code>kubelet_volume_stats_inodes_free</code></td><td>存储<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_low</td><td><a href="detection-algorithms.html#entry-metric-kubelet_volume_stats_inodes_free">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="存储">
+<td><span class="yes">通过</span></td>
+<td><b>M152</b>　PVC 已用字节<code>kubelet_volume_stats_used_bytes</code></td><td>存储<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_high</td><td><a href="detection-algorithms.html#entry-metric-kubelet_volume_stats_used_bytes">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="存储">
+<td><span class="yes">通过</span></td>
+<td><b>M153</b>　磁盘读取字节<code>node_disk_read_bytes_total</code></td><td>存储<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_low</td><td><a href="detection-algorithms.html#entry-metric-node_disk_read_bytes_total">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="存储">
+<td><span class="yes">通过</span></td>
+<td><b>M154</b>　磁盘写入字节<code>node_disk_written_bytes_total</code></td><td>存储<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_low</td><td><a href="detection-algorithms.html#entry-metric-node_disk_written_bytes_total">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="存储">
+<td><span class="yes">通过</span></td>
+<td><b>M155</b>　块设备忙碌秒数<code>node_disk_io_time_seconds_total</code></td><td>存储<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_high</td><td><a href="detection-algorithms.html#entry-metric-node_disk_io_time_seconds_total">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="存储">
+<td><span class="yes">通过</span></td>
+<td><b>M156</b>　文件系统剩余 inode<code>node_filesystem_files_free</code></td><td>存储<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_low</td><td><a href="detection-algorithms.html#entry-metric-node_filesystem_files_free">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="存储">
+<td><span class="yes">通过</span></td>
+<td><b>M157</b>　文件系统统计错误<code>node_filesystem_device_error</code></td><td>存储<br>状态或变化</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 state_alarm</td><td><a href="detection-algorithms.html#entry-metric-node_filesystem_device_error">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="存储">
+<td><span class="yes">通过</span></td>
+<td><b>M158</b>　NFS RPC 重传<code>node_nfs_rpc_retransmissions_total</code></td><td>存储<br>状态或变化</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 counter_increase</td><td><a href="detection-algorithms.html#entry-metric-node_nfs_rpc_retransmissions_total">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="训练应用">
+<td><span class="yes">通过</span></td>
+<td><b>M159</b>　训练有效吞吐 tokens/s<code>sre_training_tokens_per_second</code></td><td>训练应用<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_low</td><td><a href="detection-algorithms.html#entry-metric-sre_training_tokens_per_second">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="训练应用">
+<td><span class="yes">通过</span></td>
+<td><b>M160</b>　取数等待秒数<code>sre_training_data_wait_seconds</code></td><td>训练应用<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_high</td><td><a href="detection-algorithms.html#entry-metric-sre_training_data_wait_seconds">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="训练应用">
+<td><span class="yes">通过</span></td>
+<td><b>M161</b>　保存耗时秒数<code>sre_training_checkpoint_seconds</code></td><td>训练应用<br>窗内统计</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 window_shift_high</td><td><a href="detection-algorithms.html#entry-metric-sre_training_checkpoint_seconds">规则与源码</a></td></tr><tr data-kind="metric" data-status="通过" data-domain="训练应用">
+<td><span class="yes">通过</span></td>
+<td><b>M162</b>　跳过更新次数<code>sre_training_skipped_steps_total</code></td><td>训练应用<br>状态或变化</td>
+<td>正常 / 扰动 / 缺测 → 未命中 / 候选 / 未判定。扰动原因 counter_increase</td><td><a href="detection-algorithms.html#entry-metric-sre_training_skipped_steps_total">规则与源码</a></td></tr><tr data-kind="log" data-status="通过" data-domain="存储">
+<td><span class="yes">通过</span></td>
+<td><b>L01</b>　I/O 重试<code>io-retry</code></td><td>存储<br>频率比较</td>
+<td>已录制 ES 回包复现 未过线、候选。移除中段心跳后未决。</td><td><a href="detection-algorithms.html#entry-log-io-retry">规则与源码</a></td></tr><tr data-kind="log" data-status="通过" data-domain="服务器">
+<td><span class="yes">通过</span></td>
+<td><b>L02</b>　内核终止进程<code>oom</code></td><td>服务器<br>规则命中</td>
+<td>已录制 ES 回包复现 直接信号、零次。移除中段心跳后未决。</td><td><a href="detection-algorithms.html#entry-log-oom">规则与源码</a></td></tr><tr data-kind="log" data-status="通过" data-domain="训练应用">
+<td><span class="yes">通过</span></td>
+<td><b>L03</b>　训练输入重试<code>data-retry</code></td><td>训练应用<br>规则命中</td>
+<td>已录制 ES 回包复现 直接信号、零次。移除中段心跳后未决。</td><td><a href="detection-algorithms.html#entry-log-data-retry">规则与源码</a></td></tr><tr data-kind="log" data-status="通过" data-domain="Kubernetes">
+<td><span class="yes">通过</span></td>
+<td><b>L04</b>　容器重启<code>restart</code></td><td>Kubernetes<br>规则命中</td>
+<td>已录制 ES 回包复现 直接信号、零次。移除中段心跳后未决。</td><td><a href="detection-algorithms.html#entry-log-restart">规则与源码</a></td></tr><tr data-kind="log" data-status="通过" data-domain="Kubernetes">
+<td><span class="yes">通过</span></td>
+<td><b>L05</b>　调度失败<code>scheduling</code></td><td>Kubernetes<br>规则命中</td>
+<td>已录制 ES 回包复现 直接信号、零次。移除中段心跳后未决。</td><td><a href="detection-algorithms.html#entry-log-scheduling">规则与源码</a></td></tr><tr data-kind="log" data-status="通过" data-domain="NPU 计算">
+<td><span class="yes">通过</span></td>
+<td><b>L06</b>　设备复位<code>device-reset</code></td><td>NPU 计算<br>规则命中</td>
+<td>已录制 ES 回包复现 直接信号、零次。移除中段心跳后未决。</td><td><a href="detection-algorithms.html#entry-log-device-reset">规则与源码</a></td></tr><tr data-kind="log" data-status="通过" data-domain="NPU 计算">
+<td><span class="yes">通过</span></td>
+<td><b>L07</b>　CANN 运行时错误<code>runtime-code</code></td><td>NPU 计算<br>规则命中</td>
+<td>已录制 ES 回包复现 直接信号、零次。移除中段心跳后未决。</td><td><a href="detection-algorithms.html#entry-log-runtime-code">规则与源码</a></td></tr><tr data-kind="log" data-status="通过" data-domain="训练应用">
+<td><span class="yes">通过</span></td>
+<td><b>L08</b>　通信超时<code>communication</code></td><td>训练应用<br>规则命中</td>
+<td>已录制 ES 回包复现 直接信号、零次。移除中段心跳后未决。</td><td><a href="detection-algorithms.html#entry-log-communication">规则与源码</a></td></tr><tr data-kind="log" data-status="通过" data-domain="交换设备共用">
+<td><span class="yes">通过</span></td>
+<td><b>L09</b>　端口断开<code>port-down</code></td><td>交换设备共用<br>规则命中</td>
+<td>已录制 ES 回包复现 直接信号、零次。移除中段心跳后未决。</td><td><a href="detection-algorithms.html#entry-log-port-down">规则与源码</a></td></tr><tr data-kind="log" data-status="通过" data-domain="交换设备共用">
+<td><span class="yes">通过</span></td>
+<td><b>L10</b>　端口恢复<code>port-up</code></td><td>交换设备共用<br>恢复记录</td>
+<td>已录制 ES 回包复现 恢复。移除中段心跳后未决。</td><td><a href="detection-algorithms.html#entry-log-port-up">规则与源码</a></td></tr><tr data-kind="log" data-status="通过" data-domain="存储">
+<td><span class="yes">通过</span></td>
+<td><b>L11</b>　存储请求超时<code>storage-timeout</code></td><td>存储<br>规则命中</td>
+<td>已录制 ES 回包复现 直接信号、零次。移除中段心跳后未决。</td><td><a href="detection-algorithms.html#entry-log-storage-timeout">规则与源码</a></td></tr><tr data-kind="log" data-status="通过" data-domain="存储">
+<td><span class="yes">通过</span></td>
+<td><b>L12</b>　块设备读写错误<code>block-io-error</code></td><td>存储<br>规则命中</td>
+<td>已录制 ES 回包复现 直接信号、零次。移除中段心跳后未决。</td><td><a href="detection-algorithms.html#entry-log-block-io-error">规则与源码</a></td></tr><tr data-kind="log" data-status="通过" data-domain="服务器">
+<td><span class="yes">通过</span></td>
+<td><b>L13</b>　主机内存纠错事件<code>memory-ecc</code></td><td>服务器<br>规则命中</td>
+<td>已录制 ES 回包复现 直接信号、零次。移除中段心跳后未决。</td><td><a href="detection-algorithms.html#entry-log-memory-ecc">规则与源码</a></td></tr><tr data-kind="log" data-status="通过" data-domain="训练应用">
+<td><span class="yes">通过</span></td>
+<td><b>L14</b>　检查点保存失败<code>checkpoint-failure</code></td><td>训练应用<br>规则命中</td>
+<td>已录制 ES 回包复现 直接信号、零次。移除中段心跳后未决。</td><td><a href="detection-algorithms.html#entry-log-checkpoint-failure">规则与源码</a></td></tr><tr data-kind="log" data-status="通过" data-domain="训练应用">
+<td><span class="yes">通过</span></td>
+<td><b>L15</b>　数据进程退出<code>data-worker-exit</code></td><td>训练应用<br>规则命中</td>
+<td>已录制 ES 回包复现 直接信号、零次。移除中段心跳后未决。</td><td><a href="detection-algorithms.html#entry-log-data-worker-exit">规则与源码</a></td></tr><tr data-kind="log" data-status="通过" data-domain="训练应用">
+<td><span class="yes">通过</span></td>
+<td><b>L16</b>　损失值非有限<code>nonfinite-loss</code></td><td>训练应用<br>规则命中</td>
+<td>已录制 ES 回包复现 直接信号、零次。移除中段心跳后未决。</td><td><a href="detection-algorithms.html#entry-log-nonfinite-loss">规则与源码</a></td></tr><tr data-kind="log" data-status="通过" data-domain="训练应用">
+<td><span class="yes">通过</span></td>
+<td><b>L17</b>　跳过参数更新<code>skipped-update</code></td><td>训练应用<br>规则命中</td>
+<td>已录制 ES 回包复现 直接信号、零次。移除中段心跳后未决。</td><td><a href="detection-algorithms.html#entry-log-skipped-update">规则与源码</a></td></tr><tr data-kind="log" data-status="通过" data-domain="Kubernetes">
+<td><span class="yes">通过</span></td>
+<td><b>L18</b>　卷挂载失败<code>FailedMount</code></td><td>Kubernetes<br>规则命中</td>
+<td>已录制 ES 回包复现 直接信号、零次。移除中段心跳后未决。</td><td><a href="detection-algorithms.html#entry-log-FailedMount">规则与源码</a></td></tr><tr data-kind="log" data-status="通过" data-domain="Kubernetes">
+<td><span class="yes">通过</span></td>
+<td><b>L19</b>　卷附加失败<code>FailedAttachVolume</code></td><td>Kubernetes<br>规则命中</td>
+<td>已录制 ES 回包复现 直接信号、零次。移除中段心跳后未决。</td><td><a href="detection-algorithms.html#entry-log-FailedAttachVolume">规则与源码</a></td></tr><tr data-kind="log" data-status="通过" data-domain="Kubernetes">
+<td><span class="yes">通过</span></td>
+<td><b>L20</b>　容器探针异常<code>Unhealthy</code></td><td>Kubernetes<br>规则命中</td>
+<td>已录制 ES 回包复现 直接信号、零次。移除中段心跳后未决。</td><td><a href="detection-algorithms.html#entry-log-Unhealthy">规则与源码</a></td></tr><tr data-kind="log" data-status="通过" data-domain="Kubernetes">
+<td><span class="yes">通过</span></td>
+<td><b>L21</b>　容器退避<code>BackOff</code></td><td>Kubernetes<br>规则命中</td>
+<td>已录制 ES 回包复现 直接信号、零次。移除中段心跳后未决。</td><td><a href="detection-algorithms.html#entry-log-BackOff">规则与源码</a></td></tr><tr data-kind="log" data-status="通过" data-domain="Kubernetes">
+<td><span class="yes">通过</span></td>
+<td><b>L22</b>　Pod 被驱逐<code>Evicted</code></td><td>Kubernetes<br>规则命中</td>
+<td>已录制 ES 回包复现 直接信号、零次。移除中段心跳后未决。</td><td><a href="detection-algorithms.html#entry-log-Evicted">规则与源码</a></td></tr><tr data-kind="log" data-status="通过" data-domain="存储">
+<td><span class="yes">通过</span></td>
+<td><b>L23</b>　NFS 服务无响应<code>nfs-unresponsive</code></td><td>存储<br>规则命中</td>
+<td>已录制 ES 回包复现 直接信号、零次。移除中段心跳后未决。</td><td><a href="detection-algorithms.html#entry-log-nfs-unresponsive">规则与源码</a></td></tr><tr data-kind="log" data-status="通过" data-domain="存储">
+<td><span class="yes">通过</span></td>
+<td><b>L24</b>　文件系统变为只读<code>filesystem-readonly</code></td><td>存储<br>规则命中</td>
+<td>已录制 ES 回包复现 直接信号、零次。移除中段心跳后未决。</td><td><a href="detection-algorithms.html#entry-log-filesystem-readonly">规则与源码</a></td></tr><tr data-kind="log" data-status="通过" data-domain="存储">
+<td><span class="yes">通过</span></td>
+<td><b>L25</b>　写入空间不足<code>no-space</code></td><td>存储<br>规则命中</td>
+<td>已录制 ES 回包复现 直接信号、零次。移除中段心跳后未决。</td><td><a href="detection-algorithms.html#entry-log-no-space">规则与源码</a></td></tr><tr data-kind="log" data-status="通过" data-domain="Kubernetes">
+<td><span class="yes">通过</span></td>
+<td><b>L26</b>　节点未就绪<code>NodeNotReady</code></td><td>Kubernetes<br>规则命中</td>
+<td>已录制 ES 回包复现 直接信号、零次。移除中段心跳后未决。</td><td><a href="detection-algorithms.html#entry-log-NodeNotReady">规则与源码</a></td></tr><tr data-kind="log" data-status="通过" data-domain="交换设备共用">
+<td><span class="yes">通过</span></td>
+<td><b>L27</b>　CRC 错误快速增长<code>switch.active-081300BC</code></td><td>交换设备共用<br>规则命中</td>
+<td>已录制 ES 回包复现 直接信号。移除中段心跳后未决。</td><td><a href="detection-algorithms.html#entry-log-switch.active-081300BC">规则与源码</a></td></tr><tr data-kind="log" data-status="通过" data-domain="交换设备共用">
+<td><span class="yes">通过</span></td>
+<td><b>L28</b>　端口降 Lane<code>switch.active-F10509</code></td><td>交换设备共用<br>规则命中</td>
+<td>已录制 ES 回包复现 直接信号。移除中段心跳后未决。</td><td><a href="detection-algorithms.html#entry-log-switch.active-F10509">规则与源码</a></td></tr><tr data-kind="log" data-status="通过" data-domain="交换设备共用">
+<td><span class="yes">通过</span></td>
+<td><b>L29</b>　光链路 LOS 告警<code>switch.active-8130059</code></td><td>交换设备共用<br>规则命中</td>
+<td>已录制 ES 回包复现 直接信号。移除中段心跳后未决。</td><td><a href="detection-algorithms.html#entry-log-switch.active-8130059">规则与源码</a></td></tr><tr data-kind="log" data-status="通过" data-domain="RoCE 网络">
+<td><span class="yes">通过</span></td>
+<td><b>L30</b>　网络重试<code>network-retry</code></td><td>RoCE 网络<br>频率比较</td>
+<td>已录制 ES 回包复现 未过线、候选、未决。移除中段心跳后未决。</td><td><a href="detection-algorithms.html#entry-log-network-retry">规则与源码</a></td></tr><tr data-kind="log" data-status="通过" data-domain="存储">
+<td><span class="yes">通过</span></td>
+<td><b>L31</b>　存储读重试<code>storage-read-retry</code></td><td>存储<br>频率比较</td>
+<td>已录制 ES 回包复现 未过线、候选、未决。移除中段心跳后未决。</td><td><a href="detection-algorithms.html#entry-log-storage-read-retry">规则与源码</a></td></tr><tr data-kind="log" data-status="通过" data-domain="训练应用">
+<td><span class="yes">通过</span></td>
+<td><b>L32</b>　HCCL 重试<code>hccl-retry</code></td><td>训练应用<br>频率比较</td>
+<td>已录制 ES 回包复现 未过线、候选、未决。移除中段心跳后未决。</td><td><a href="detection-algorithms.html#entry-log-hccl-retry">规则与源码</a></td></tr><tr data-kind="log" data-status="通过" data-domain="训练应用">
+<td><span class="yes">通过</span></td>
+<td><b>L33</b>　取数重试<code>data-read-retry</code></td><td>训练应用<br>频率比较</td>
+<td>已录制 ES 回包复现 未过线、候选、未决。移除中段心跳后未决。</td><td><a href="detection-algorithms.html#entry-log-data-read-retry">规则与源码</a></td></tr><tr data-kind="pair" data-status="通过" data-domain="训练应用">
+<td><span class="yes">通过</span></td>
+<td><b>C01</b>　同次训练取数等待升高与吞吐下降同窗，复核工作量和输入路径</td><td>训练应用<br>指标与指标</td>
+<td>sre_training_data_wait_seconds ＋ sre_training_tokens_per_second。同对象同时段提示 2 项，改对象 0 项，移出窗口 0 项。</td><td><a href="detection-algorithms.html#entry-pair-C01">规则与源码</a></td></tr><tr data-kind="pair" data-status="通过" data-domain="NPU 计算">
+<td><span class="yes">通过</span></td>
+<td><b>C02</b>　同卡低频与高温并存，核对活跃负载和温控记录</td><td>NPU 计算<br>指标与指标</td>
+<td>npu_chip_info_aicore_current_freq ＋ npu_chip_info_temperature。同对象同时段提示 2 项，改对象 0 项，移出窗口 0 项。</td><td><a href="detection-algorithms.html#entry-pair-C02">规则与源码</a></td></tr><tr data-kind="pair" data-status="通过" data-domain="RoCE 网络">
+<td><span class="yes">通过</span></td>
+<td><b>C03</b>　同端点重传比例和接收 CNP 上升，复核流量与对端</td><td>RoCE 网络<br>指标与指标</td>
+<td>npu_chip_roce_new_pkt_rty_num ＋ npu_chip_roce_rx_cnp_pkt_num。同对象同时段提示 2 项，改对象 0 项，移出窗口 0 项。</td><td><a href="detection-algorithms.html#entry-pair-C03">规则与源码</a></td></tr><tr data-kind="pair" data-status="通过" data-domain="RoCE 网络">
+<td><span class="yes">通过</span></td>
+<td><b>C04</b>　同端点重传比例和 ECN 上升，复核流量与方向</td><td>RoCE 网络<br>指标与指标</td>
+<td>npu_chip_roce_new_pkt_rty_num ＋ npu_chip_info_rx_ecn_num。同对象同时段提示 2 项，改对象 0 项，移出窗口 0 项。</td><td><a href="detection-algorithms.html#entry-pair-C04">规则与源码</a></td></tr><tr data-kind="pair" data-status="通过" data-domain="交换设备共用">
+<td><span class="yes">通过</span></td>
+<td><b>C05</b>　同端口 CRC 与不可纠正 FEC 同窗，核对介质和对端</td><td>交换设备共用<br>指标与指标</td>
+<td>sre_sim_a3_trend_crc_errors_total ＋ sre_sim_a3_trend_fec_uncorrectable_total。同对象同时段提示 2 项，改对象 0 项，移出窗口 0 项。</td><td><a href="detection-algorithms.html#entry-pair-C05">规则与源码</a></td></tr><tr data-kind="pair" data-status="通过" data-domain="存储">
+<td><span class="yes">通过</span></td>
+<td><b>C06</b>　同盘读时延和在途请求均高，核对请求量</td><td>存储<br>指标与指标</td>
+<td>node_disk_read_time_seconds_total ＋ node_disk_io_now。同对象同时段提示 2 项，改对象 0 项，移出窗口 0 项。</td><td><a href="detection-algorithms.html#entry-pair-C06">规则与源码</a></td></tr><tr data-kind="pair" data-status="通过" data-domain="存储">
+<td><span class="yes">通过</span></td>
+<td><b>C07</b>　同机读时延偏高与 I/O 重试并存，尚需确认挂载与设备</td><td>存储<br>指标与日志</td>
+<td>node_disk_read_time_seconds_total ＋ io-retry。同对象同时段提示 2 项，改对象 0 项，移出窗口 0 项。</td><td><a href="detection-algorithms.html#entry-pair-C07">规则与源码</a></td></tr><tr data-kind="pair" data-status="通过" data-domain="存储">
+<td><span class="yes">通过</span></td>
+<td><b>C08</b>　同机读时延偏高与存储超时并存，核实共享路径</td><td>存储<br>指标与日志</td>
+<td>node_disk_read_time_seconds_total ＋ request-timeout。同对象同时段提示 2 项，改对象 0 项，移出窗口 0 项。</td><td><a href="detection-algorithms.html#entry-pair-C08">规则与源码</a></td></tr><tr data-kind="pair" data-status="通过" data-domain="服务器">
+<td><span class="yes">通过</span></td>
+<td><b>C09</b>　同机 CPU 等待和容器限流并存，核对配额及容器归属</td><td>服务器<br>指标与指标</td>
+<td>node_pressure_cpu_waiting_seconds_total ＋ container_cpu_cfs_throttled_periods_total。同对象同时段提示 2 项，改对象 0 项，移出窗口 0 项。</td><td><a href="detection-algorithms.html#entry-pair-C09">规则与源码</a></td></tr><tr data-kind="pair" data-status="通过" data-domain="服务器">
+<td><span class="yes">通过</span></td>
+<td><b>C10</b>　同机可用内存偏低并发生 OOM，核对受害进程</td><td>服务器<br>指标与指标</td>
+<td>node_memory_MemAvailable_bytes ＋ node_vmstat_oom_kill。同对象同时段提示 2 项，改对象 0 项，移出窗口 0 项。</td><td><a href="detection-algorithms.html#entry-pair-C10">规则与源码</a></td></tr><tr data-kind="pair" data-status="通过" data-domain="服务器">
+<td><span class="yes">通过</span></td>
+<td><b>C11</b>　同机可用内存偏低与 OOM 日志并存，核实作业归属</td><td>服务器<br>指标与日志</td>
+<td>node_memory_MemAvailable_bytes ＋ oom-kill。同对象同时段提示 2 项，改对象 0 项，移出窗口 0 项。</td><td><a href="detection-algorithms.html#entry-pair-C11">规则与源码</a></td></tr><tr data-kind="pair" data-status="通过" data-domain="Kubernetes">
+<td><span class="yes">通过</span></td>
+<td><b>C12</b>　同 Pod 重启与退避事件并存，核对容器和退出码</td><td>Kubernetes<br>指标与日志</td>
+<td>kube_pod_container_status_restarts_total ＋ BackOff。同对象同时段提示 2 项，改对象 0 项，移出窗口 0 项。</td><td><a href="detection-algorithms.html#entry-pair-C12">规则与源码</a></td></tr><tr data-kind="pair" data-status="通过" data-domain="Kubernetes">
+<td><span class="yes">通过</span></td>
+<td><b>C13</b>　同 Pod 重启与探针异常并存，核对容器和探针配置</td><td>Kubernetes<br>指标与日志</td>
+<td>kube_pod_container_status_restarts_total ＋ Unhealthy。同对象同时段提示 2 项，改对象 0 项，移出窗口 0 项。</td><td><a href="detection-algorithms.html#entry-pair-C13">规则与源码</a></td></tr><tr data-kind="other" data-status="通过" data-domain="NPU 计算">
+<td><span class="yes">通过</span></td>
+<td><b>E1</b>　芯片和网络健康同刻异常</td><td>NPU 计算<br>组合判定</td>
+<td>芯片和网络异常同卡同刻才附加关联，异卡与邻近时刻不合并。</td><td><a href="detection-algorithms.html#entry-other-E1">规则与源码</a></td></tr><tr data-kind="other" data-status="通过" data-domain="NPU 计算">
+<td><span class="yes">通过</span></td>
+<td><b>E2</b>　芯片健康与 ECC</td><td>NPU 计算<br>组合判定</td>
+<td>芯片健康异常和同卡 ECC 增量结束点对齐；不同时间或不同对象排除。</td><td><a href="detection-algorithms.html#entry-other-E2">规则与源码</a></td></tr><tr data-kind="other" data-status="通过" data-domain="NPU 计算">
+<td><span class="yes">通过</span></td>
+<td><b>E3</b>　同机事件与板卡去重</td><td>NPU 计算<br>组合判定</td>
+<td>同一主机多卡去重，核对有效映射、早期事件保留及截断提示。</td><td><a href="detection-algorithms.html#entry-other-E3">规则与源码</a></td></tr><tr data-kind="other" data-status="通过" data-domain="RoCE 网络">
+<td><span class="yes">通过</span></td>
+<td><b>E4</b>　共同接入与共享网络证据</td><td>RoCE 网络<br>组合判定</td>
+<td>共同接入与共享证据分开，单机、映射过期、窗口不齐不升级。</td><td><a href="detection-algorithms.html#entry-other-E4">规则与源码</a></td></tr><tr data-kind="other" data-status="通过" data-domain="存储">
+<td><span class="yes">通过</span></td>
+<td><b>E5</b>　共享存储窗口</td><td>存储<br>组合判定</td>
+<td>同一后端需独立主机命中对齐读时延，改成不同后端后不合并。</td><td><a href="detection-algorithms.html#entry-other-E5">规则与源码</a></td></tr><tr data-kind="other" data-status="通过" data-domain="采集质量">
+<td><span class="yes">通过</span></td>
+<td><b>E6</b>　告警关联与去重</td><td>采集质量<br>组合判定</td>
+<td>已登记告警的范围、身份、时间交集及重复合并。</td><td><a href="detection-algorithms.html#entry-other-E6">规则与源码</a></td></tr><tr data-kind="other" data-status="通过" data-domain="采集质量">
+<td><span class="yes">通过</span></td>
+<td><b>E7</b>　事件时间对齐与引用去重</td><td>采集质量<br>组合判定</td>
+<td>原始事件 ID、微秒时间、引用去重和冲突保留，检查相反动作与跨命名空间。</td><td><a href="detection-algorithms.html#entry-other-E7">规则与源码</a></td></tr><tr data-kind="other" data-status="通过" data-domain="训练应用">
+<td><span class="yes">通过</span></td>
+<td><b>E8</b>　事故时作业归属</td><td>训练应用<br>组合判定</td>
+<td>检查目标作业绑定、同机其他卡、成员变更和跨分配区间的事件。</td><td><a href="detection-algorithms.html#entry-other-E8">规则与源码</a></td></tr><tr data-kind="other" data-status="通过" data-domain="RoCE 网络">
+<td><span class="yes">通过</span></td>
+<td><b>R1</b>　配对比值</td><td>RoCE 网络<br>组合判定</td>
+<td>重传增量 / 发送包增量，验证分母零、错时和独立回放。</td><td><a href="detection-algorithms.html#entry-other-R1">规则与源码</a></td></tr><tr data-kind="other" data-status="通过" data-domain="Kubernetes">
+<td><span class="yes">通过</span></td>
+<td><b>R2</b>　配对比值</td><td>Kubernetes<br>组合判定</td>
+<td>限流周期 / 总周期，验证计数回退、分母为零及分子异常。</td><td><a href="detection-algorithms.html#entry-other-R2">规则与源码</a></td></tr><tr data-kind="other" data-status="通过" data-domain="存储">
+<td><span class="yes">通过</span></td>
+<td><b>R3</b>　配对比值</td><td>存储<br>组合判定</td>
+<td>同盘读时间 / 读完成数，验证毫秒换算、零分母和错时。</td><td><a href="detection-algorithms.html#entry-other-R3">规则与源码</a></td></tr><tr data-kind="other" data-status="通过" data-domain="存储">
+<td><span class="yes">通过</span></td>
+<td><b>R4</b>　配对比值</td><td>存储<br>组合判定</td>
+<td>同盘写时间 / 写完成数，验证匹配读写方向及分母不推进。</td><td><a href="detection-algorithms.html#entry-other-R4">规则与源码</a></td></tr><tr data-kind="other" data-status="通过" data-domain="NPU 计算">
+<td><span class="yes">通过</span></td>
+<td><b>R5</b>　HBM 容量</td><td>NPU 计算<br>组合判定</td>
+<td>同刻已用量 / 总量。用量等于总量命中；用量超出容量、缺少分母不确认。</td><td><a href="detection-algorithms.html#entry-other-R5">规则与源码</a></td></tr><tr data-kind="other" data-status="通过" data-domain="NPU 计算">
+<td><span class="yes">通过</span></td>
+<td><b>R6</b>　活跃低频与高温</td><td>NPU 计算<br>组合判定</td>
+<td>按额定值、有效负载、同卡四输入和四点连续性判低频，测试高温范围与非活跃。此处是厂商规则路径，区别于 M006 的自动回查。</td><td><a href="detection-algorithms.html#entry-other-R6">规则与源码</a></td></tr><tr data-kind="other" data-status="通过" data-domain="RoCE 网络">
+<td><span class="yes">通过</span></td>
+<td><b>R7</b>　卡侧光模块在位</td><td>RoCE 网络<br>组合判定</td>
+<td>卡侧光温与电压需要同时刻在位信号，缺失或错位不确认。不外推到交换机光功率。</td><td><a href="detection-algorithms.html#entry-other-R7">规则与源码</a></td></tr><tr data-kind="offline" data-status="通过" data-domain="交换设备共用">
+<td><span class="yes">通过</span></td>
+<td><b>800G · RX · dBm</b>　光功率 800G · RX · dBm</td><td>交换设备共用<br>离线复核</td>
+<td>告警界限 -9.4～7 dBm。检验上下界等值、越界和已配置的预警边界。</td><td><a href="detection-algorithms.html#entry-offline-800G-·-RX-·-dBm">规则与源码</a></td></tr><tr data-kind="offline" data-status="通过" data-domain="交换设备共用">
+<td><span class="yes">通过</span></td>
+<td><b>800G · TX · dBm</b>　光功率 800G · TX · dBm</td><td>交换设备共用<br>离线复核</td>
+<td>告警界限 -7.6～7 dBm。检验上下界等值、越界和已配置的预警边界。</td><td><a href="detection-algorithms.html#entry-offline-800G-·-TX-·-dBm">规则与源码</a></td></tr><tr data-kind="offline" data-status="通过" data-domain="交换设备共用">
+<td><span class="yes">通过</span></td>
+<td><b>FD-BER-01</b>　端口实测误码率</td><td>交换设备共用<br>离线复核</td>
+<td>5×10⁻⁶ 在诊断模式下未超过，在默认巡查下达到最低等级。检查更高级别和错误单位。</td><td><a href="detection-algorithms.html#entry-offline-FD-BER-01">规则与源码</a></td></tr><tr data-kind="offline" data-status="通过" data-domain="交换设备共用">
+<td><span class="yes">通过</span></td>
+<td><b>FD-LINK-01</b>　HCCN 断链历史</td><td>交换设备共用<br>离线复核</td>
+<td>滑动 24 小时闭区间，3 次亚健康、5 次异常。同 ID 去重与冲突拒绝。</td><td><a href="detection-algorithms.html#entry-offline-FD-LINK-01">规则与源码</a></td></tr><tr data-kind="offline" data-status="通过" data-domain="交换设备共用">
+<td><span class="yes">通过</span></td>
+<td><b>base · RX · dBm</b>　光功率 base · RX · dBm</td><td>交换设备共用<br>离线复核</td>
+<td>告警界限 -10～7 dBm。检验上下界等值、越界和已配置的预警边界。</td><td><a href="detection-algorithms.html#entry-offline-base-·-RX-·-dBm">规则与源码</a></td></tr><tr data-kind="offline" data-status="通过" data-domain="交换设备共用">
+<td><span class="yes">通过</span></td>
+<td><b>base · RX · mW</b>　光功率 base · RX · mW</td><td>交换设备共用<br>离线复核</td>
+<td>告警界限 0.1445～2.3 mW。检验上下界等值、越界和已配置的预警边界。</td><td><a href="detection-algorithms.html#entry-offline-base-·-RX-·-mW">规则与源码</a></td></tr><tr data-kind="offline" data-status="通过" data-domain="交换设备共用">
+<td><span class="yes">通过</span></td>
+<td><b>base · TX · dBm</b>　光功率 base · TX · dBm</td><td>交换设备共用<br>离线复核</td>
+<td>告警界限 -9.6～7 dBm。检验上下界等值、越界和已配置的预警边界。</td><td><a href="detection-algorithms.html#entry-offline-base-·-TX-·-dBm">规则与源码</a></td></tr><tr data-kind="offline" data-status="通过" data-domain="交换设备共用">
+<td><span class="yes">通过</span></td>
+<td><b>base · TX · mW</b>　光功率 base · TX · mW</td><td>交换设备共用<br>离线复核</td>
+<td>告警界限 0.2～2.5 mW。检验上下界等值、越界和已配置的预警边界。</td><td><a href="detection-algorithms.html#entry-offline-base-·-TX-·-mW">规则与源码</a></td></tr></tbody></table>
+<section><h2>三、验证方法与限制</h2>
+<p><b>规则检测</b>　162 个指标各检查正常、扰动、缺测三类输入，并对照完整服务台账。辅助分母与状态证据按本身职责验收。33 条日志规则逐项回放已有 ES 合成响应，额外移除中段心跳验证未决。未向客户 ES 发送查询。</p>
+<p><b>统计检测</b>　核对样本量、时间槽、分母、重置、边界值、双基线与同伴排除。Step 的 200 ms、2 s、28.9 s 和 36.4 s 四种尺度对照，以及尖峰、持续、间歇、渐进、冻结和去重，见<a href="step-baseline.html">专项验收</a>。M088 复测覆盖可选自动回查路径，逐步与采样窗口证据分别验证。</p>
+<p><b>关联检测</b>　13 组使用登记表中的实际日志模板，在台账读取边界注入可控对象与时段，调用 joint.combine。正例应有两侧提示，换对象、错时应为零。此层不替代上游采集覆盖测试。派生、事件与归属依据专项测试和代码核对。离线光模块、BER、断链阈值只检验已实现的比较语义。</p>
+<p>复现入口　<a href="../lab/algorithm_review.py">algorithm_review.py</a> · <a href="../lab/catalog_replay.py">指标回放</a> · <a href="../src/references.py">自动历史回查</a> · <a href="../src/joint.py">联合判定</a>。在仓库根执行 <code>python3 -B -m modules.cluster_inspection.lab.algorithm_review</code>。只使用本地样例和临时数据库。若判据或清单变化，重新审查样例和断言。</p></section>
+<section id="field"><h2>四、现场验收 · 待验证，独立于上表</h2>
+<table><tr><th>待验证项</th><th>为什么重要</th><th>通过条件</th></tr>
+<tr><td>刷新与抓取</td><td>同一个 85 ℃ 旧值以三个新抓取时间出现，在示例 80 ℃ 门限下仍可触发。仅凭值相同不能判为缓存重复。</td><td>核实独立源端时间或序列号、每组刷新周期与聚合方式，连续判定须可区分独立观测。</td></tr>
+<tr><td>健康基线</td><td>窗内 A4 前 20 点中 19 个为 10、一个为 100，后续连续 20 个 80 仍不越上界。实现符合保守边界，但参考污染可漏掉退化。</td><td>在同配置正常和异常窗口核对，必要时预先排除维护和异常历史。不能直接视作已知健康。</td></tr>
+<tr><td>独立步与进度</td><td>每步最后值可能被覆盖。六个相同时间戳不形成五个正推进间隔。PC 低频模式不满足演示间隙。</td><td>核实步号、有效 token、尝试、心跳和时间口径，验证实际单步覆盖、周期性异常及数据源断流。</td></tr>
+<tr><td>资产与阈值</td><td>物理设备、端口、固件、健康极性、单位、额定频率和业务负载影响可比性。</td><td>与客户资产表及厂商版本对齐，并使用正常、已知故障和缺证记录分别验证。</td></tr>
+<tr><td>作业影响与节点定界</td><td>设备信号与等待传播可能重叠。巡检示例不能证明真实训练中能排除等待。</td><td>同一作业、同一轮次提供阶段、通信依赖与事故拓扑。纯等待者不能判为自身退化，不生成驱逐清单。</td></tr>
+</table></section>
+<script>
+const $=id=>document.getElementById(id);
+const rows=[...document.querySelectorAll('.detail tbody tr')];
+function filter(){
+ const q=$('q').value.toLowerCase().trim().split(/\s+/);
+ for(const r of rows)r.hidden=['status','kind','domain'].some(k=>$(k).value&&$(k).value!==r.dataset[k])||!q.every(w=>r.textContent.toLowerCase().includes(w));
+ $('count').textContent=rows.filter(r=>!r.hidden).length+' / '+rows.length+' 项';
+}
+for(const id of ['status','kind','domain','q'])$(id).oninput=filter;
+$('reset').onclick=()=>{for(const id of ['status','kind','domain','q'])$(id).value='';filter()};
+filter();
+</script></body></html>

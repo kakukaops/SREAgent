@@ -17,7 +17,7 @@ def check():
         with urlopen(url,timeout=10) as r:
             rows=json.load(r)["data"]["result"]
         return int(float(rows[0]["value"][1])) if rows else 0
-    cards=prom('count(npu_chip_info_health_status{cluster_id="synthetic-a3-1024"})')
+    cards=prom('count(npu_chip_info_health_status{cluster_id="synthetic-a3-1024",vdie_id=~"[0-7]"})')
     targets=prom('count(up{job=~"a3-inspection|a3-live-status|a3-live-evidence|a3-rank-diagnostic-evidence"}==1)')
     delivery=prom("sre_inspection_log_delivery_ok")
     with urlopen(BASE+"/proxy/"+str(ids["es"])+"/sre-sim-a3-1024/_count",timeout=10) as resp:
@@ -30,6 +30,8 @@ def check():
         view=json.load(resp)
     if len(view.get("chips",[])) != 448 or len(view.get("uplinks",{})) != 64:
         raise RuntimeError("灵衢芯片或 RoCE 上联清单不符")
+    if view["dual"]["dies"]!=2048 or view["dual"]["sio"]!=1024:
+        raise RuntimeError("双 Die 库存不符")
     if len(view["nodes"])!=128 or view["links"]!=22592 or view["sampled"]!=3840:
         raise RuntimeError("集群仿真库存不符")
     with urlopen("http://admin:18090/simulation.html",timeout=10) as resp:

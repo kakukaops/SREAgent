@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Atlas 900 A3 双 Die 与 RoCE 接线核查</title>
+<style>body{font:16px/1.75 system-ui,sans-serif;color:#163149;background:#f5f8fa;margin:auto;max-width:1060px;padding:3vw}h1,h2{line-height:1.35}h2{margin-top:1.6em}aside,pre,table{background:white}aside,pre{padding:1em;border-left:4px solid #007b74}table{border-collapse:collapse;width:100%}td,th{padding:.8em;border:1px solid #d8e1e6;vertical-align:top;text-align:left}th{background:#173e52;color:white}td:first-child{width:20%}a,b{color:#006b66}code,pre{overflow-wrap:anywhere;white-space:pre-wrap}small{color:#456278}li{margin:.55em 0}</style>
+<main><small>2026-12-31　／　硬件资料复核　／　Atlas 900 A3 SuperPoD　／　无现场实测</small>
+<h1>两个 Die 的 RoCE 接口接到哪里？</h1>
+<aside>按每台 8 个 HiAM 模组的口径，每台有 16 个 Die 级 RoCE 端点。仅凭端点数无法计算面板插槽数、在用光模块数或 Leaf 数。之前把同模组两个 Die 画成共享一个模块，缺少配对证据。</aside>
+<h2>本轮仿真采用的接线假设</h2>
+<p>每张卡两个独立的 200 Gbit/s RoCE 接口，服务器侧每口一只独立光模块。按 4 × 256 卡计，共 1,024 个模组、2,048 个 Die、2,048 个端口及 2,048 只服务器侧光模块。交换机侧不计入。仿真不采用跨 NPU 共用光模块的布局。客户设备以实测端口表为准。</p>
+<pre>同一 HiAM 模组
+Die 0 ─── RoCE 0 ─── 光模块 0 ─── Leaf 接口 A
+  ↕ SIO
+Die 1 ─── RoCE 1 ─── 光模块 1 ─── Leaf 接口 B</pre>
+<p>接口 A 与 B 的交换机归属取决于配线。独立模块与运行时借轨可以同时成立。光模块环回设置的同步行为属于硬件共享约束，不能用来判断流量已切换。<a href="https://www.hiascend.com/doc_center/source/zh/HDK/260RCx/A3/A3HCCN/a3hccntoolrcx-099.html">HCCN 环回说明</a></p>
+<h2>借轨为何影响健康的对端</h2>
+<pre>正常　A.Die0 ──── 200G ──── B.Die0
+　　　A.Die1 ──── 200G ──── B.Die1
+故障　A.Die0 ×               B.Die0（本地接口仍健康）
+　　　A.Die1 ════ 200G ════ B.Die1（两侧共同切换）</pre>
+<p>按 CANN 9.0 RankTable 的示例，发生借轨时需两端同时切换到各自的备用网卡。若 Die0 与 Die1 间已有冲突通信任务，无法执行该次借轨。原口流量降低、备用口流量上升也可能出现在健康对端。按故障端的物理信号定界，对端单列为影响。400 → 200 Gbit/s 表示两口聚合的理论单向容量变化，不能换算为 Step 降速比例。<a href="#src">[9]</a></p>
+<h2>同一对 Die 有三种不同的关系</h2>
+<table><tr><th>关系</th><th>怎样确认</th><th>对故障定界的含义</th></tr>
+<tr><td>同模组</td><td>HiAM 内部经 SIO 互联。按服务器与模组核对两个 Phy-ID。</td><td>具备互为备用的硬件关系，能否借轨另查作业配置。</td></tr>
+<tr><td>共用光模块</td><td>分别查询两端点的模块厂商、料号、有效序列号，核对本机槽位和通道。</td><td>若共用模块，两个网口同时异常可能只有一个共享故障点。未核实前不要合并。</td></tr>
+<tr><td>共用 Leaf</td><td>记录两端点的 LLDP 对端机箱、端口与交换机资产，核实堆叠、板卡及拆分口。</td><td>即使模块分开，两条链路仍可能共用交换机。IP 网段不能证明物理隔离。</td></tr></table>
+<h2>六项核查结果</h2>
+<table><tr><th>核查项</th><th>公开资料支持的结论</th><th>限制与来源</th></tr>
+<tr><td>1　面板口数量</td><td>Atlas 900 A3 的 Phy-ID 范围为 0～15。每台 8 个模组，每模组 2 个 Die。按 128 台推算共 2,048 个 Die 端点。</td><td>未查到匹配客户机型与板卡版本的面板口表。不能将 16 个 ID 当成 16 个插槽。<a href="#src">[1–4]</a></td></tr>
+<tr><td>2　光模块规格与拆分</td><td>CloudMatrix384 论文 v2 给出每 Die 独立 RDMA 接口最高单向 200 Gbit/s。HCCN 文档明确存在两个物理 ID 共用光模块的情况。</td><td>只有在全部 16 个端点均光接入且每两个合用一只时才得到服务器侧 8 只。不能据此指定 400G 型号、分支线缆或通道顺序。灵衢交换端口规格不能套到 RoCE。<a href="#src">[2,5,6]</a></td></tr>
+<tr><td>3　谁和谁共用</td><td>共享光模块时，模块功耗设置会同时影响两个芯片物理 ID。</td><td>未查到 Atlas 900 A3 对应板卡的固定 ID 配对表。同模组示例 0、1 仅说明 SIO 关系。<a href="#src">[1,5]</a></td></tr>
+<tr><td>4　是否分接 Leaf</td><td>HCCN 的 RoCE 测试要求同模组两个芯片使用不同网段的 IP。</td><td>同一台交换机可承载不同网段。需双端邻接记录。<a href="#src">[4,8]</a></td></tr>
+<tr><td>5　借轨</td><td>CANN 9.0 的 RankTable 方式使用 backup_device_ip 指向同模组另一 Die。需 AI_CPU 展开、开启跨超节点算子重执行、主备均对业务可见、备用链路正常。发生借轨后，备用网口同时承载两边流量。</td><td>仅有备用 IP 不证明已切换。核对 HCCL 切换日志与同窗网口流量。华为云特定服务还描述了 root 广播建域自动配对，不能直接套用其超时或回切限制。<a href="#src">[9,10]</a></td></tr>
+<tr><td>6　灵衢电链路</td><td>参考架构中每 Die 有 7 个 UB 收发器，每台有 7 颗 L1，分别对应 7 个子平面。按此结构每模组有 14 条 Die 侧接入，每台合计 112 条。每颗 L1 向上连接相应平面 16 颗 L2。</td><td>两类 112 分别来自 16 × 7 与 7 × 16，统计位置不同。未获得客户 Die 端口到 L1 芯片引脚的逐端映射，不能由编号推断。<a href="#src">[1,2]</a></td></tr></table>
+<h2>现场只读核实方法</h2>
+<p>先按整机型号、板卡版本和接线方案选健康样机。在宿主机上查看物理 ID 和模块归属，记录主机、时间与版本。下面两条 HCCN 查询以物理 ID 0 为例，按实际清单逐个核对。请使用现场安装版本支持的命令。</p>
+<pre>npu-smi info
+hccn_tool -i 0 -optical -g
+hccn_tool -i 0 -lldp -g</pre>
+<ol><li>按厂商、料号和有效 SN 归组，再核对面板丝印、槽位与布线表。相同料号、空值、占位序列号都不能用来认定共用。未插槽位数和拆分规格另查面板图与模块规格书。</li>
+<li>用交换机侧接口清单核对 LLDP 对端物理成员及端口。链路 down 时 HCCN 无法查询邻居，应取故障前快照与配线记录。若现网没有 LLDP 数据，保留未知。</li>
+<li>需要确认借轨时，另查同一任务轮次的通信域创建方式、配置、HCCL 日志及两端口计数器。若两个主备端点共用的部件整体失效，备用链路可能也不可用。</li></ol>
+<p>不需要打流、复位模块、切换功耗或断开链路。单机只能验证该样机的连接。全量结论需覆盖全量清单。脱敏时保持相同 SN 和设备 ID 的替代值一致。</p>
+<h2 id="src">资料索引</h2>
+<ol>
+<li><a href="https://www.hiascend.com/doc_center/source/zh/mindcluster/70rc1/clustersched/dlug/dl_affinity_0007.html">MindCluster 亲和性规则与 HiAM 结构</a></li>
+<li><a href="https://arxiv.org/html/2506.12708v2#S3.SS3">华为团队 CloudMatrix384 论文 v2 §3.3，图 3～5</a>。用于参考链路与速率，未代替客户配线。</li>
+<li><a href="https://www.hiascend.com/doc_center/source/zh/HDK/2610/A3/A3HCCN/hccntool_004.html">HDK 26.1.x 物理 Die ID 定义</a></li>
+<li><a href="https://www.hiascend.com/doc_center/source/zh/HDK/260RCx/A3/A3HCCN/a3hccntoolrcx-045.html">A3 RoCE 测试的物理 ID 与网段要求</a></li>
+<li><a href="https://www.hiascend.com/doc_center/source/zh/HDK/260RCx/A3/A3HCCN/a3hccntoolrcx-127.html">光模块共享说明，仅引用行为约束</a></li>
+<li><a href="https://e.huawei.com/cn/products/computing/ascend/atlas-900-a3-superpod">Atlas 900 A3 SuperPoD 产品规格</a></li>
+<li><a href="https://www.hiascend.com/doc_center/source/zh/HDK/260RCx/A3/A3HCCN/a3hccntoolrcx-036.html">HCCN 光模块 SN、料号和通道信息</a></li>
+<li><a href="https://www.hiascend.com/doc_center/source/zh/HDK/260RCx/A3/A3HCCN/a3hccntoolrcx-011.html">HCCN 对端 LLDP 与链路状态限制</a></li>
+<li><a href="https://www.hiascend.com/doc_center/source/zh/canncommercial/900/API/hcclug/hcclug_000066.html">CANN 9.0 RankTable 的 backup_device_ip 生效条件</a></li>
+<li><a href="https://support.huaweicloud.com/intl/zh-cn/usermanual-server-modelarts/usermanual-server-0037.html">华为云 ModelArts 轻量算力节点 HCCL 重执行说明</a></li>
+</ol></main></html>

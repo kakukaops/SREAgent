@@ -15,7 +15,7 @@ def replay_window():
         "identity": {"cluster_id": "demo", "namespace": "training", "run_id": "run",
                      "attempt_id": "attempt", "step_id": "8"},
         "source": "synthetic",
-        "healthy": [dict(step, duration_ms=100) for _ in range(5)],
+        "healthy": [dict(step, step_id=str(i), duration_ms=100) for i in range(1,6)],
         "steps": [dict(step, step_id=str(index), duration_ms=140) for index in (6, 7, 8)],
         "topology": {"0": {"node": "a", "physical_npu": "a0", "verified_paths": ["fabric-a"]},
                      "1": {"node": "b", "physical_npu": "b0", "verified_paths": ["fabric-a"]}},

@@ -1,0 +1,18 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>巡检算法五项整改与复测</title><style>
+body{max-width:1100px;margin:auto;padding:3vw;font:16px/1.75 system-ui,sans-serif;background:#f4f7f9;color:#173549;overflow-wrap:anywhere}section,aside{padding:16px 20px;background:white;border-radius:12px;margin:16px 0}aside{border-left:5px solid #04766a}a{color:#00665f}h1,h2{line-height:1.4}table{border-collapse:collapse;width:100%;background:white}td,th{padding:10px;vertical-align:top;border:1px solid #cfdee4;text-align:left}th{background:#1e4458;color:white}strong{color:#07685b}code{font-size:14px}summary{cursor:pointer}@media(max-width:700px){th,td{font-size:13px;padding:5px}}@media print{tr,section{break-inside:avoid}}
+</style></head><body><nav><a href="algorithm-review.html#findings">评审表</a>　<a href="detection-algorithms.html">算法手册</a>　<a href="step-baseline.html">慢步基线</a></nav>
+<h1>巡检算法整改与复测</h1>
+<aside>2026-12-31　首次评审有 5 项未通过。下表记录原反例、修复后要求及正向对照。最新结果见<a href="algorithm-review.html">自动生成的逐项评审表</a>。巡检引擎登记版本更新为 inspection-review-v14，不复用旧任务作为新判定。</aside>
+<table><thead><tr><th>项目</th><th>首次评审及原因</th><th>修复后应有结果</th><th>真实命中对照</th></tr></thead><tbody>
+<tr><td>P0 · M006<br>低频</td><td>六个同类对象利用率均为 0，目标频率 800 MHz、基准 1,500 MHz。自动比较曾默认活跃，判双侧偏低。</td><td>空闲卡不参与对比。当前或历史不满足要求时未决。无效同伴从对照池移除。</td><td>改为同刻 85% 利用率且历史和同伴均充足，目标卡为双侧候选。</td></tr>
+<tr><td>P0 · M088<br>慢步</td><td>同一完成时刻重复 31 次。原自动比较仅看采样槽，误把 12 秒读数与 1 秒历史、同伴比较为持续异常。</td><td>三点必须对应不同完成时刻，回退、未来时间、错位和重复均不能建立有效对照。窗口内单次尖峰可单独留证。</td><td>改为三个严格递增的完成时间，其他条件不变，双侧候选保留。</td></tr>
+<tr><td>P1 · A5<br>数值边界</td><td>基准 0.3、最小变化 0.1，读数 0.4。先做减法时浮点误差导致恰好等于边界也能命中。</td><td>按上下界直接比较，相对容差 10⁻¹² 内视为相等。三个时刻均严格越界才触发。</td><td>上界 0.4，三点 0.40001 命中。下界 0.3，三点 0.29999 命中。任一点相等都不通过。</td></tr>
+<tr><td>P1 · C08<br>读慢与存储超时</td><td>规则 ID 为 storage-timeout，日志模板为 request-timeout。两条独立事实已命中，关联提示数为 0。</td><td>组合按实际模板连接，保留旧模板兼容。只增强原证据，不新增故障。</td><td>同机且时间相交，两侧各一条提示。异节点、错时、无关请求超时都不关联。</td></tr>
+<tr><td>P1 · E6<br>事件时间</td><td>两条日志只在 10 和 90 ms 出现，告警仅在 40～60 ms 有效。原逻辑将空档误判为匹配。</td><td>没有已知日志时刻与告警相交时，不再标记匹配。只在聚合包络内相交时保留未知。未匹配的指标与日志也不能仅凭空档合并。</td><td>告警覆盖首条或末条时仍可关联。完全错开时未匹配。普通指标区间仍按区间处理。</td></tr></tbody></table>
+<section><h2>配置与降级</h2>
+<p>以下两项只影响显式登记 <code>reference_groups</code> 的自动历史对比。只查询已登记的对象和指标，保留原查询预算上限。若缺少辅助序列，当前对象不具备双基线判定条件，其他独立检查继续执行。</p>
+<ul><li>频率自动回查须配对同一 node_uid、vdie_id 的 <code>npu_chip_info_utilization</code>。每个对比时刻均要求 1%～100% 的 AI Core 利用率。上游缓存是否反映实际活动仍须核实。</li>
+<li>步耗时自动回查须配对 <code>sre_training_last_step_timestamp_seconds</code>。完成时刻用 Unix 秒，与耗时样本时间对齐。有效窗口间不复用同一完成时间。当前仍取末三槽，不跨缺口补旧读数。多个更新共享一个低精度时间戳时证据不足，建议保留原始步号和更新记录。</li>
+<li>每个相关分片的历史请求从单指标改为主指标与辅助指标各一次。上线前核对预检预算、领域限额、有效同伴数以及历史窗口覆盖。日志只留首末时间时，无法还原中间事件。</li></ul>
+<p>代码　<a href="../src/references.py">回查</a> · <a href="../src/baseline.py">边界</a> · <a href="../src/domains/storage/__init__.py">存储组合</a> · <a href="../src/joint.py">关联</a> · <a href="../src/log_scan.py">日志</a> · <a href="../src/metric_audit.py">匹配</a></p>
+<p>复测　<a href="../tests/test_review_regressions.py">新增回归用例</a> · <a href="../lab/algorithm_review.py">原反例和评审生成器</a>。本次未增加设备采样或训练埋点。生产环境的标签、身份映射、时间精度与开销仍需现场验收。</p></section></body></html>

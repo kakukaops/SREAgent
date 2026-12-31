@@ -564,13 +564,13 @@ small{color:#4d6378}form{position:sticky;top:0;background:#f5f8fb;padding:8px 0}
 <td><b>训练 · 已完成 Step 耗时</b><br><small>仅模拟 / CPU Demo</small>
 <code>sre_training_step_duration_seconds{cluster_id=&quot;${cluster_id}&quot;,namespace=&quot;${namespace}&quot;,run_id=&quot;${run_id}&quot;}</code></td>
 <td><b>作业</b><br>调度平台的作业清单，按日志核实重启轮次<code>cluster_id,namespace,run_id</code></td>
-<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>窗内变化 · 完成步或阶段耗时持续升高，核实同轮次、角色、负载和保存动作 · 至少 23 个有效点，前 20 点作参考，后续连续 3 点同向越界 · 支持按登记范围自动查询历史与同组比较</p>同配置与负载下稳定；超过作业告警线查训练阶段</td>
+<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>窗内变化 · 用前 20 个可用观测建立动态参考。可对齐最近完成时间时折叠重复读数。仅为窗口线索，不能按抓取次数确认慢步数 · 支持按登记范围自动查询历史与同组比较</p>在可比历史中筛查作业耗时偏移，独立步数需核对步号</td>
 <td>查训练日志、保存与评估标记、Pod 重启和 MindCluster 作业事件</td></tr>
 <tr data-group="训练" data-status="仅模拟">
 <td><b>训练 · 最近完成时间</b><br><small>仅模拟 / CPU Demo</small>
 <code>sre_training_last_step_timestamp_seconds{cluster_id=&quot;${cluster_id}&quot;,namespace=&quot;${namespace}&quot;,run_id=&quot;${run_id}&quot;}</code></td>
 <td><b>作业</b><br>调度平台的作业清单，按日志核实重启轮次<code>cluster_id,namespace,run_id</code></td>
-<td><b>状态</b> · 查最近 3 个抓取周期，核实最新时刻及状态变化<p>状态与变化 · 窗口结束距最近完成时间超过登记的进度时限才提示。不能据此判 Hang</p>持续推进；超过作业更新周期先查日志与采集心跳</td>
+<td><b>状态</b> · 查最近 3 个抓取周期，核实最新时刻及状态变化<p>状态与变化 · 按最近有效推进间隔的中位数和 MAD 计算动态期限，至少五个正间隔。仅提示进度延迟，不能据此判 Hang</p>对照历史推进间隔，延迟时先查日志与采集心跳</td>
 <td>查训练日志、保存与评估标记、Pod 重启和 MindCluster 作业事件</td></tr>
 <tr data-group="训练" data-status="仅模拟">
 <td><b>训练 · 阶段耗时</b><br><small>仅模拟 / CPU Demo</small>

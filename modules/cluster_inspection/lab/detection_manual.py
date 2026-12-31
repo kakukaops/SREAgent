@@ -99,7 +99,7 @@ def state_method(n, mode):
         "zero":"在有效的二值序列中寻找 0，保留最后一次出现的时刻。"+("表示抓取失败，不能据此判设备故障。" if n=="up" else "末点恢复不抹去窗内信号。"),
         "one":"在有效的二值序列中寻找 1，保留最后一次出现的时刻。",
         "increase":"至少两点且全窗不回退。任一相邻增量大于 0 即提示，记录最后一次增加的区间和增量。计数器回退时未决。",
-        "progress":"至少两点且时间值不回退。窗口结束毫秒减去最新完成时间（秒）乘 1,000，结果严格超过 progress_limit_ms 才提示。时间在未来、非正或未配置限值时未决，不能据此判 Hang。",
+        "progress":"折叠相同完成时间，取最近至多 100 个正推进间隔。至少 5 个，窗口末距最近完成的时长超过两倍中位间隔与稳健统计上界的较大者，才提示进度延迟。历史不足、时间回退、未来时间或采集断档均未决，不能据此判 Hang。",
         "derived":"仅用于模拟。接受 1 和 3，出现 3 表示上游回放已有异常；只有 1 时未标异常。含 0 或其他值时未决，不重复计票。",
     }[mode]
 
@@ -133,7 +133,12 @@ def metric_row(m,guard):
     if n in checks.CHECKS:
         mode=checks.CHECKS[n].method
         refs+=["catalog_checks:apply","catalog_checks:evaluate"]
-        if mode in WINDOW:
+        if n==checks.STEP_DURATION:
+            method="窗内统计"
+            refs+=["catalog_checks:step_window","../../common/step_timing:StepHistory.observe","../../common/step_timing:boundaries"]
+            body+=para("动态比较","同一作业先取 20 个观测作参考。若同时采集完成时间，则按采样时刻对齐，重复的完成时间只计一次，耗时冲突时未决。用中位数加上 10% 中位数与 3 倍稳健标准差中较大的值作为上界。复核尖峰、持续、间歇及渐进漂移。缺可信步号时只提供窗口候选。")
+            body+='<a href="step-baseline.html">查看四种模式和证据限制</a>'
+        elif mode in WINDOW:
             method="窗内统计"
             if n in checks.AVAILABLE:
                 body+=para("先查耗尽","末值为 0 立即列为容量耗尽候选，不要求已积累 20 个参考点。")
@@ -143,6 +148,8 @@ def metric_row(m,guard):
         else:
             method="辅助证据" if mode=="derived" else "状态或变化"
             body+=para("默认检查",state_method(n,mode))
+        if n==checks.LAST_STEP:
+            refs.append("../../common/step_timing:progress_limit")
         if n in policy.SUPPORTED:
             body+=para("可选阈值",configured(n))
         if n in checks.INDEXED:
@@ -178,6 +185,10 @@ def metric_row(m,guard):
         detail+=("登记时选定偏高或偏低一个方向" if mode.endswith("both") else "检测方向为 "+direction(mode))
         body+=para("可选双基线",detail+"。最近 3 点须同时越过自身历史和同类对象两条边界。")
         refs+=["references:References.records","baseline:compare"]
+        if n in references.COMPANIONS:
+            refs+=["references:inputs","references:values","references:history"]
+            body+=para("自动回查准入", "目标、同伴和历史三点窗均须有同一 Die 同刻的 AI Core 利用率，每点在 1%～100% 范围内。" if n==checks.FREQUENCY else
+                       "同时登记最近完成时间，按采样时刻对齐。窗内三个完成时刻须严格递增，历史窗口不可复用同一完成记录。缺失时保留未决。")
     if n in baseline.DIRECTION:
         body+=para("预填历史","也支持预填三点历史，方向"+direction(baseline.DIRECTION[n])+"。与自动历史方式二选一。")
         refs.append("baseline:Comparison.records")
@@ -237,8 +248,8 @@ def log_rows():
         else:
             method="规则命中"
             body+=para("结果","排除计划内和恢复动作，去重后至少 1 次记直接日志信号。无有效命中且检查完整才记零。")
-        if name=="storage-timeout" and rule["match"].get("template")!="storage-timeout":
-            body+='<p class="issue">单项使用 request-timeout。组合 C08 的关联键不同，详见交叉复核表。</p>'
+        if name=="storage-timeout":
+            body+=para("组合复核","C08 通过 request-timeout 模板匹配同机读慢，要求日志首发或末发时刻落入异常区间。")
         if "code" in rule["match"]:
             body+=para("版本","按字符串精确匹配并保留前导零。lab-v1 仅用于合成回放。")
         if source in log_library.FAMILIES or name in log_library.RETRIES:
@@ -313,7 +324,7 @@ def extra_rows():
                "只统计已按阈值命中的读时延候选。同一主机和设备先查登记的后端，同后端、起止毫秒均相同且至少两台不同主机时记录一个共享存储窗口。单机多盘、仅写慢或只有时间部分重合不满足此条件。",
                "policy:validate policy:Index.add policy:Index.summary")
     yield item("E6","collection","告警关联与去重","来源 + 规则 ID + 对象标签 + 时间 + 作业关系",
-               "先合并活动和历史告警。完整扫描且已有规则映射时，核对事件时间是否相交、标签是否覆盖原对象，标记 matched、unmatched 或 unknown。告警与事实对象、关系相同且非未知才合并。已查未匹配的日志和指标只有在共享规则键、对象标签完全相同、归属一致、时段重叠且候选唯一时才合并。告警缺失不删除单独命中。",
+               "先合并活动和历史告警。完整扫描且已有规则映射时，核对事件时间是否相交、标签是否覆盖原对象，标记 matched、unmatched 或 unknown。告警与事实对象、关系相同且非未知才合并。已查未匹配的日志和指标只有在共享规则键、对象标签完全相同、归属一致、日志首发或末发落入指标区间且候选唯一时才合并。若告警只落在首末两条日志之间而没有覆盖任一端点，匹配关系保留未知。告警缺失不删除单独命中。",
                "alerts:normalize alerts:scan metric_audit:AlertIndex.match joint:_attach joint:combine")
     yield item("E7","collection","事件时间对齐与引用去重","事件来源 ID + 微秒时间 + 对象 + 属性",
                "设备事件与模式扫描分开处理。按对象、微秒时间、原始标识及属性分组。同一引用只有在作业身份和事件唯一对应时附着，来源冲突、同口同刻相反动作均保留。与硬件事件的时间差不超过声明的时钟误差；无误差界时要求同刻。细化至物理卡或端口还需对象及库存版本都吻合且时间差为零。",
@@ -333,7 +344,7 @@ def principles():
          "policy:resolve policy:validate policy:threshold"),
         ("A4","窗内变化","对原始值、相邻增量速率或相邻增量比建立序列。以最早 20 个值的中位数 M 为中心，MAD 为它们与 M 的绝对偏差的中位数，宽度 W 为 3 × MAD ÷ 0.6745。上界取前 20 个值的最大值与 M＋W 中较大者，下界取最小值与 M－W 中较小者。冻结边界，后续至少 3 个连续点严格越过同侧边界才提示，近似相等不算。回到带内或切换方向会中断计数。保留最近一次合格区间。原值至少 23 点，速率和比值至少 24 个原始点。",
          "catalog_checks:apply catalog_checks:evaluate catalog_checks:shift"),
-        ("A5","历史纵比与同类横比","需另行登记，不能把首段数据当作已核实的健康历史。至少 20 个有效历史三点窗和 5 个排除自身的其他有效代表对象。三个时刻分别计算中位数和 MAD，每个时刻的半宽取 minimum_change 与 3 × MAD ÷ 0.6745 中较大者。最近 3 点各自都要严格越过对应方向的边界。历史及同类都持续偏离才是 dual 候选。只通过一侧为 history_only 或 peer_only，样本不足为 unknown。",
+        ("A5","历史纵比与同类横比","需另行登记，不能把首段数据当作已核实的健康历史。至少 20 个有效历史三点窗和 5 个排除自身的其他有效代表对象。三个时刻分别计算中位数和 MAD，每个时刻的半宽取 minimum_change 与 3 × MAD ÷ 0.6745 中较大者。最近 3 点各自都要严格越过对应方向的边界。按上下界直接比较，相对容差 10⁻¹² 内视为相等。历史及同类都持续偏离才是 dual 候选。只通过一侧为 history_only 或 peer_only，样本不足为 unknown。",
          "baseline:bands baseline:PeerPool.bounds baseline:sustained baseline:compare"),
         ("A6","两种基线输入","预填方式按硬件型号、固件、角色、阶段、负载和策略匹配，要求活跃、同一绑定且历史明确健康。自动方式按核准分组回查；每个代表对象在组内只出现一次，排除自身。原值 3 点，速率或比值用 4 个原始点换算成 3 个值。时间容差小于半个周期，重复落槽、跨排除区间和不完整历史窗不采用。双向指标在自动比较中须指定一个方向。自动比较对单个对象的历史区间最多回查一小时，每窗按 3 或 4 个点分槽，最多 128 窗。",
          "baseline:Comparison.collect baseline:Comparison.history references:References.extract references:values references:history"),

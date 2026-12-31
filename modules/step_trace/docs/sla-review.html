@@ -56,7 +56,7 @@ figure{margin:20px 0 12px}figcaption{margin-top:7px}.wide{overflow:auto}svg{disp
 <p class="note"><code>rank_screening.py:8–28,55–93</code> · <code>observed_window.py:302–319,334–369</code>。初筛限制不等同于其他证据通道的硬上限。</p>
 <h3>③ 首次告警早于数据到达，同一事故可能不再复判</h3>
 <p>首次查询返回 <code>not_found</code>，任务即以 <code>completed / evidence_gap</code> 结束。相同指纹、开始时间和运行身份，15 秒后重报同一步得到重复任务，改报下一步则抛出 <code>same alert points to a different Step</code>。已有后端不可用重试和恢复事件复查，仍缺持续告警期间的有界刷新。</p>
-<p>在线基线要求同配置和 tokens 至少 5 个健康步，连续 3 步高于健康中位数的 1.10 倍和 P95 才确认。第一次处于 <code>pending</code> 时尤其需要推进。告警需指向权威成功更新，保留事件时间、入库时间和查询截止时间。ES 步事件与 Prometheus 毫秒时间未对齐时保留缺口，禁止用最近点代填。</p>
+<p>在线基线要求同配置和 tokens 至少 5 个健康步，连续 3 步高于<a href="../../cluster_inspection/docs/step-baseline.html">动态上界</a> 才确认。第一次处于 <code>pending</code> 时尤其需要推进。告警需指向权威成功更新，保留事件时间、入库时间和查询截止时间。ES 步事件与 Prometheus 毫秒时间未对齐时保留缺口，禁止用最近点代填。</p>
 <p class="note"><code>investigations.py:40–62,121–192,246–264</code> · <code>fault_isolation.py:35–75</code> · <code>observed_window.py:213–238</code>。演示规则里的固定目标步见 <code>simulation/src/provision_live_diagnosis.py:68–81</code>。</p>
 <h3>④ 复核条件与恢复状态还不能支撑结案</h3>
 <aside><b>合成反例</b>　删除节点绑定，保留计算退化。将检查点、备机、放置兼容、人工批准四项置真。健康 100 ms，异常 140 ms，单个同负载恢复步 102 ms，超额耗时改善 (140−102)/(140−100)＝95%。节点为空且只有时序证据，仍得到 <code>eligible_for_operator_review</code> 和 <code>recovery_verified</code>。<b>实际执行标志为 false，未发生驱逐。</b></aside>

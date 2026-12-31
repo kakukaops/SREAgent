@@ -1,0 +1,25 @@
+{
+  "scope":{"cluster":"demo","job":"train","attempt":"try1","revision":"example","at_ms":100,"from_ms":0,"until_ms":200,"world_size":2},
+  "devices":[
+    {"id":"npu0","kind":"card","node_uid":"n1","physical_domain":"A","dies":[{"id":"d0","backup_die":"d1"},{"id":"d1"}]},
+    {"id":"s1","kind":"l1","node_uid":"n1","physical_domain":"A","plane":0},
+    {"id":"s2","kind":"l2","physical_domain":"A","plane":0},
+    {"id":"leaf","kind":"leaf","physical_domain":"A"},
+    {"id":"spine","kind":"spine"}
+  ],
+  "members":[{"rank":0,"node_uid":"n1","card":"npu0","die":"d0","logical_group":"g0"},{"rank":1,"node_uid":"n1","card":"npu0","die":"d1","logical_group":"g0"}],
+  "links":[
+    {"left":{"device":"npu0","port":"u0","die":"d0"},"right":{"device":"s1","port":"down0"}},
+    {"left":{"device":"s1","port":"out0"},"right":{"device":"s2","port":"in0"}},
+    {"left":{"device":"npu0","port":"eth0","die":"d0"},"right":{"device":"leaf","port":"down0"}},
+    {"left":{"device":"npu0","port":"eth1","die":"d1"},"right":{"device":"leaf","port":"down1"}},
+    {"left":{"device":"leaf","port":"up"},"right":{"device":"spine","port":"in"}}
+  ],
+  "expected_links":[
+    {"local":"npu0","port":"u0","peer":"s1","peer_port":"down0"},
+    {"local":"s1","port":"out0","peer":"s2","peer_port":"in0"},
+    {"local":"npu0","port":"eth0","peer":"leaf","peer_port":"down0"},
+    {"local":"npu0","port":"eth1","peer":"leaf","peer_port":"down1"},
+    {"local":"leaf","port":"up","peer":"spine","peer_port":"in"}
+  ]
+}

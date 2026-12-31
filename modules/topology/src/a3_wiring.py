@@ -4,36 +4,55 @@ from modules.topology.src.presentation import devices
 SNAPSHOT = "2026-01-01T00:00:16+00:00"
 
 
+# Preserve the original six simulated node IDs, independently of display order.
+SAMPLE_HOSTS = tuple(f"A3-{pod:02}-leaf-01-host-{h:02}" for pod in (1,2) for h in (1,2,3))
+PHYSICAL_HOSTS = tuple(f"A3-{p:02}-leaf-{l:02}-host-{h:02}" for p in range(1,5)
+                       for l in range(1,9) for h in range(1,5))
+DEMO_HOSTS = SAMPLE_HOSTS + tuple(h for h in PHYSICAL_HOSTS if h not in SAMPLE_HOSTS)
+HOST_INDEX = {h:i for i,h in enumerate(DEMO_HOSTS)}
+SPINES = ["sim-roce-spine-a","sim-roce-spine-b"]
+
+
+def demo_rank(host, card):
+    return HOST_INDEX[host]*8+card
+
+
 def topology(hosts_per_leaf=6):
     if hosts_per_leaf not in (4,6):
         raise ValueError("expected 256 or 384 cards per domain")
     pods = []
+    spines = SPINES if hosts_per_leaf==4 else ["sim-spine-a","sim-spine-b"]
     rank = 0
     for pod_index in range(1, 5):
         pod = {"id": f"A3-{pod_index:02}", "switches": []}
         pod["lingqu_switches"] = [
             {"id": f"{pod['id']}-lingqu-{index:02}", "path": f"lingqu/{pod['id']}/{index:02}",
              "fabric": "灵衢", "switch_ids": []}
-            for index in range(1, 5)
+            for index in range(1, 5) if hosts_per_leaf==6
         ]
         for switch_index in range(1, 9):
             switch = f"{pod['id']}-leaf-{switch_index:02}"
-            lingqu = pod["lingqu_switches"][(switch_index - 1) // 2]
-            lingqu["switch_ids"].append(switch)
+            if hosts_per_leaf==6:
+                lingqu = pod["lingqu_switches"][(switch_index - 1) // 2]
+                lingqu["switch_ids"].append(switch)
             hosts = []
             for host_index in range(1, hosts_per_leaf+1):
                 host = f"{switch}-host-{host_index:02}"
                 devices = []
                 for card in range(8):
-                    devices.append({"id": f"{host}/npu-{card}", "rank": rank})
+                    devices.append({"id": f"{host}/npu-{card}", "rank": demo_rank(host,card) if hosts_per_leaf==4 else rank})
                     rank += 1
                 hosts.append({"id": host, "devices": devices})
             pod["switches"].append({"id": switch, "path": f"roce/{switch}", "fabric": "RoCE",
-                                    "lingqu": lingqu["id"], "hosts": hosts,
-                                    "uplinks": ["sim-spine-a", "sim-spine-b"]})
+                                    "hosts": hosts,
+                                    "uplinks": list(spines)})
+            if hosts_per_leaf==6:
+                pod["switches"][-1]["lingqu"] = lingqu["id"]
+        if hosts_per_leaf==4:
+            pod["ub_planes"] = [dict(plane=i, chips=16) for i in range(1,8)]
         pods.append(pod)
-    return {"version": "synthetic-a3-four-pods-v2" if hosts_per_leaf==6 else "synthetic-a3-4x256-v1", "source": "synthetic", "captured_at": SNAPSHOT,
-            "spines": ["sim-spine-a", "sim-spine-b"], "pods": pods}
+    return {"version": "synthetic-a3-four-pods-v2" if hosts_per_leaf==6 else "synthetic-a3-4x256-v2", "source": "synthetic", "captured_at": SNAPSHOT,
+            "spines": list(spines), "pods": pods}
 
 
 def endpoint(device, port, **attributes):

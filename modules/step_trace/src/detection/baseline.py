@@ -1,7 +1,7 @@
 """Comparable slow updates and sustained Step detection."""
 import math
 import re
-from statistics import median
+from modules.common.step_timing import MIN_HEALTHY, SUSTAINED, StepHistory
 
 
 def number(value, *, positive=False):
@@ -19,62 +19,84 @@ def step_key(value):
 def bucket(row):
     if not isinstance(row["config"], str) or not row["config"]:
         raise ValueError("missing configuration version")
-    return row["config"], number(row["tokens"], positive=True)
+    tokens = number(row["tokens"], positive=True)
+    valid = row.get("valid_tokens")
+    if valid is not None and (type(valid) is not int or not 0 < valid <= tokens):
+        raise ValueError("invalid effective token count")
+    work = row.get("workload_key")
+    if work is not None and (not isinstance(work,str) or not work.strip()):
+        raise ValueError("invalid workload key")
+    return row["config"], tokens, valid if valid is not None else tokens, work
+
+
+def usable(row):
+    return (row["stage"] == "train" and row.get("completed", True) is True
+            and not any(row.get(k) for k in ("skipped","warmup","checkpoint","maintenance")))
+
+
+def distinct(rows, identity):
+    result = {}
+    for row in rows:
+        for field in ("cluster_id","namespace","run_id","attempt_id","job_uid"):
+            if field in row and field in identity and row[field] != identity[field]:
+                raise ValueError("mixed Step identity")
+        step = step_key(row["step_id"])
+        if result.setdefault(step, row) != row:
+            raise ValueError("conflicting duplicate Step")
+    return result
+
+
+def prior_healthy(window, cutoff):
+    identity = window.get("identity", {})
+    rows = window["healthy"]
+    if any("step_id" in r for r in rows):
+        if not all("step_id" in r for r in rows):
+            raise ValueError("mixed historical Step identity")
+        history = distinct(rows, identity)
+        rows = [r for i,r in sorted(history.items()) if i < cutoff]
+    elif window.get("source") == "customer_observed":
+        rows = []
+    return [r for r in rows if usable(r) and r.get("duration_ms") is not None]
 
 
 def baseline(window, target):
+    """Use only pre-incident references and distinct completed updates."""
+    identity = window.get("identity", {})
+    steps = distinct(window["steps"], identity)
+    rows = prior_healthy(window, min(steps,default=target))
     healthy = {}
-    for row in window["healthy"]:
-        if row["stage"] == "train":
-            healthy.setdefault(bucket(row), []).append(number(row["duration_ms"], positive=True))
-    consecutive = []
-    slow = []
-    cohort = None
+    for row in rows:
+        healthy.setdefault(bucket(row), []).append(number(row["duration_ms"], positive=True))
+    streams = {k:StepHistory(v) for k,v in healthy.items() if len(v)>=MIN_HEALTHY}
     previous = None
-    steps = {}
-    for row in window["steps"]:
-        step = step_key(row["step_id"])
-        if step in steps:
-            raise ValueError("duplicate Step in current window")
-        steps[step] = row
-    for step, row in sorted(steps.items()):
-        if row["stage"] != "train" or row.get("duration_ms") is None:
-            state = "excluded_stage" if row["stage"] != "train" else "missing_telemetry"
-            detail = {"status": state}
-            consecutive = []
+    for step,row in sorted(steps.items()):
+        if step > target:
+            break
+        if not usable(row) or row.get("duration_ms") is None:
+            detail = {"status":"excluded_stage" if not usable(row) else "missing_telemetry"}
+            previous = None
         else:
             key = bucket(row)
-            if previous != step - 1 or cohort != key:
-                slow.clear()
-            cohort = key
-            samples = healthy.get(key, [])
+            stream = streams.get(key)
             actual = number(row["duration_ms"], positive=True)
-            detail = {"status": "insufficient_baseline", "healthy_samples": len(samples)}
-            if len(samples) >= 5:
-                expected = median(samples)
-                limit = max(expected * 1.10, sorted(samples)[math.ceil(.95 * len(samples)) - 1])
-                detail.update(expected_ms=expected, extra_ms=actual - expected,
-                              residual=(actual - expected) / expected, status="normal")
-                if actual > limit:
-                    if previous != step - 1 or not consecutive or consecutive[-1][1] != key:
-                        consecutive = []
-                    consecutive.append((step, key))
-                    slow.append(step)
-                    # Keep the sustained alarm unchanged. Repeated completed slow updates
-                    # can initiate investigation without borrowing any normal updates.
-                    if step == target and len(slow) >= 2:
-                        detail.update(diagnostic_steps=slow, pattern=(
-                            "sustained" if len(consecutive) >= 3 else
-                            "intermittent" if slow[-1] - slow[-2] > 1 else "short"))
-                    detail.update(status="confirmed" if len(consecutive) >= 3 else "pending",
-                                  first_slow_step=str(consecutive[0][0]))
-                else:
-                    consecutive = []
-            else:
-                consecutive = []
-        if detail["status"] in {"excluded_stage", "missing_telemetry", "insufficient_baseline"}:
-            slow.clear()
-        previous = step
+            detail = dict(status="insufficient_baseline",healthy_samples=len(healthy.get(key,[])))
+            if stream:
+                if previous != key:
+                    stream.interrupt()
+                result = stream.observe(step,actual)
+                center = result["center"]
+                detail.update(status="normal",expected_ms=center,limit_ms=result["limit"],
+                              extra_ms=actual-center,residual=(actual-center)/center,
+                              healthy_samples=result["history_count"],frozen=result["frozen"])
+                if result["pattern"]:
+                    detail.update(status="pending",pattern=result["pattern"])
+                if result["slow"]:
+                    detail["first_slow_step"]=str(result["first"])
+                    if len(result["hits"])>=2:
+                        detail["diagnostic_steps"]=result["hits"]
+                    if result["run"]>=SUSTAINED:
+                        detail["status"]="confirmed"
+            previous = key
         if step == target:
             return detail
     return {"status": "missing_telemetry"}

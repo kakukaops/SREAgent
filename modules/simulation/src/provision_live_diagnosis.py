@@ -12,7 +12,7 @@ from modules.simulation.src.live_diagnosis import ALERT_DURATION_METRIC, ALERT_M
 NAME = "SREAgent A3 实时故障诊断"
 RULE_NAME = "训练作业连续变慢（模拟）"
 PREVIOUS_RULE_NAME = "A3 训练 Step 耗时异常（模拟）"
-RULE_NOTE = "训练作业连续 3 个 Step 变慢，确认步耗时超过 120 ms。该告警表示作业性能异常，具体原因由诊断报告给出。"
+RULE_NOTE = "训练作业连续 3 个 Step 变慢，耗时持续超过可比历史上界。该告警表示作业性能异常，具体原因由诊断报告给出。"
 
 
 def provision(db, group, source, endpoint, token):
@@ -66,7 +66,7 @@ def provision(db, group, source, endpoint, token):
                                          "type": "custom", "params": {},
                                      }])})
         scope = 'cluster_id="synthetic-a3",run_id="a3-live",source="synthetic"'
-        expr = (f'(1000 * {ALERT_DURATION_METRIC}{{{scope}}} > 120) and on(cluster_id,namespace,run_id,attempt_id) '
+        expr = (f'(1000 * {ALERT_DURATION_METRIC}{{{scope}}}) and on(cluster_id,namespace,run_id,attempt_id) '
                 f'({ALERT_METRIC}{{{scope}}} == {TARGET})')
         config = {"queries": [{"prom_ql": expr, "severity": 2, "var_enabled": False,
                                "recover_config": {"judge_type": 0, "recover_exp": ""}}], "inhibit": False}
@@ -76,7 +76,7 @@ def provision(db, group, source, endpoint, token):
             "prom_ql": "", "prom_eval_interval": 5, "cron_pattern": "@every 5s",
             "rule_config": json.dumps(config), "notify_recovered": 1, "notify_max_number": 1,
             "note": RULE_NOTE,
-            "annotations": json.dumps({"sre_step_id": str(TARGET), "summary": "训练作业已连续变慢，确认步耗时超过 120 ms",
+            "annotations": json.dumps({"sre_step_id": str(TARGET), "summary": "训练作业已连续变慢，耗时持续超过可比历史上界",
                                        "description": RULE_NOTE, "sre_diagnostic_workflow": "training-slow-step",
                                        "sre_trigger_unit": "ms"}, ensure_ascii=False),
             "extra_config": "", "notify_version": 1, "notify_rule_ids": json.dumps([notify]),

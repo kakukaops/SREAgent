@@ -1,8 +1,14 @@
 name: sreagent-a3-demo
 x-runtime: &runtime
-  image: sreagent/a3-demo:9.4.0-demo.4
+  image: sreagent/a3-demo:9.4.0-demo.6
   pull_policy: never
+x-internal: &internal
+  NO_PROXY: &bypass "localhost,127.0.0.1,::1,redis,elasticsearch,prometheus,offline-model,nightingale,init,tools,admin,exporter,${NO_PROXY:-},${no_proxy:-}"
+  no_proxy: *bypass
 x-shared: &shared
+  <<: *internal
+  SRE_SIM_LOGICAL_HOSTS: ${SRE_SIM_LOGICAL_HOSTS:-32}
+  SRE_SIM_DIE_LEAF: ${SRE_SIM_DIE_LEAF:-same}
   SRE_TOOLS_NAMESPACE: sre-demo
   SRE_SIM_SCALE: "1024"
   SRE_INSPECTION_QUERY_URL: http://nightingale:17086
@@ -33,6 +39,7 @@ services:
     volumes: [es:/usr/share/elasticsearch/data]
   prometheus:
     image: prom/prometheus:v3.2.1
+    environment: *internal
     pull_policy: never
     restart: unless-stopped
     command: ["--config.file=/etc/prometheus/prometheus.yml","--storage.tsdb.path=/prometheus","--storage.tsdb.retention.time=12h","--storage.tsdb.retention.size=6GB"]
@@ -43,13 +50,15 @@ services:
     <<: *runtime
     restart: unless-stopped
     command: ["python","offline_model.py"]
+    environment: *internal
   nightingale:
-    image: sreagent/a3-nightingale:9.4.0-demo.4
+    image: sreagent/a3-nightingale:9.4.0-demo.6
     pull_policy: never
     restart: unless-stopped
     depends_on:
       redis: {condition: service_healthy}
     environment:
+      <<: *internal
       SRE_TOOLS_URL: http://tools:8086
       SRE_TOOLS_USERS: root
       SRE_TOOLS_TOKEN: ${SRE_TOOLS_TOKEN:?run the included install script}
@@ -83,6 +92,7 @@ services:
       SRE_TOOLS_TOKEN: ${SRE_TOOLS_TOKEN:?run install}
       SRE_TOOLS_DATABASE: /state/tasks.sqlite3
       SRE_PROFILE_ROOT: /profiles
+      SRE_DEMO_VIEW_ATTACHMENT: "1"
       SRE_INSPECTION_REGISTRY: /config/registry.json
       SRE_SYNTHETIC_DIAGNOSIS_ROOT: /diagnosis/dataset-a3-wired/input
       SRE_LIVE_DIAGNOSIS_PROMETHEUS_URL: http://prometheus:9090
@@ -117,6 +127,7 @@ services:
     command: ["python","-m","modules.simulation.src.a3_fabric_exporter"]
     depends_on: {init: {condition: service_completed_successfully}}
     environment:
+      <<: *internal
       SRE_RANK_EVIDENCE_DB: /state/tasks.sqlite3
       SRE_REPLAY_ES_URL: http://elasticsearch:9200
       SRE_TOOLS_NAMESPACE: sre-demo

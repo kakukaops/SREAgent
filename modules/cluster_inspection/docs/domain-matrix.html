@@ -168,8 +168,8 @@
 <tr><td>灵衢互联</td><td>SIO</td><td>npu_chip_info_sio_crc_tx_err_cnt</td><td>连续有效计数，复位或断档不能推断增量</td><td>错误计数无新增；增加时核实双端、复位和介质状态</td></tr>
 <tr><td>灵衢互联</td><td>电端口</td><td>sre_sim_a3_electrical_lane_width</td><td>现场映射、有效样本与时间窗</td><td>符合设计宽度；降宽查训练与误码</td></tr>
 <tr><td>灵衢互联</td><td>电端口</td><td>sre_sim_a3_live_electrical_hilink_snr_db</td><td>现场映射、有效样本与时间窗</td><td>对照线路规格，持续偏低联查 FEC</td></tr>
-<tr><td>训练应用</td><td>作业</td><td>sre_training_last_step_timestamp_seconds</td><td>现场映射、有效样本与时间窗</td><td>持续推进；超过作业更新周期先查日志与采集心跳</td></tr>
-<tr><td>训练应用</td><td>作业</td><td>sre_training_step_duration_seconds</td><td>现场映射、有效样本与时间窗</td><td>同配置与负载下稳定；超过作业告警线查训练阶段</td></tr>
+<tr><td>训练应用</td><td>作业</td><td>sre_training_last_step_timestamp_seconds</td><td>现场映射、有效样本与时间窗</td><td>对照历史推进间隔，延迟时先查日志与采集心跳</td></tr>
+<tr><td>训练应用</td><td>作业</td><td>sre_training_step_duration_seconds</td><td>现场映射、有效样本与时间窗</td><td>在可比历史中筛查作业耗时偏移，独立步数需核对步号</td></tr>
 <tr><td>训练应用</td><td>训练尝试</td><td>sre_training_checkpoint_seconds</td><td>现场映射、有效样本与时间窗</td><td>仅比较已完成的保存操作，耗时持续升高</td></tr>
 <tr><td>训练应用</td><td>训练尝试</td><td>sre_training_data_wait_seconds</td><td>现场映射、有效样本与时间窗</td><td>每步取数等待持续增加，核对输入重试和存储时延</td></tr>
 <tr><td>训练应用</td><td>训练尝试</td><td>sre_training_skipped_steps_total</td><td>现场映射、有效样本与时间窗</td><td>本次尝试跳过更新的累计数新增，核查溢出或跳步策略</td></tr>
@@ -223,7 +223,7 @@
 <tr><td>switch_uid + port</td><td>sre_sim_a3_trend_crc_errors_total (event)</td><td>sre_sim_a3_trend_fec_uncorrectable_total (event)</td><td>同端口 CRC 与不可纠正 FEC 同窗，核对介质和对端</td></tr>
 <tr><td>node_uid + device</td><td>node_disk_read_time_seconds_total (high)</td><td>node_disk_io_now (high)</td><td>同盘读时延和在途请求均高，核对请求量</td></tr>
 <tr><td>node_uid</td><td>node_disk_read_time_seconds_total (high)</td><td>io-retry (log)</td><td>同机读时延偏高与 I/O 重试并存，尚需确认挂载与设备</td></tr>
-<tr><td>node_uid</td><td>node_disk_read_time_seconds_total (high)</td><td>storage-timeout (log)</td><td>同机读时延偏高与存储超时并存，核实共享路径</td></tr>
+<tr><td>node_uid</td><td>node_disk_read_time_seconds_total (high)</td><td>request-timeout (log)</td><td>同机读时延偏高与存储超时并存，核实共享路径</td></tr>
 <tr><td>node_uid</td><td>node_pressure_cpu_waiting_seconds_total (high)</td><td>container_cpu_cfs_throttled_periods_total (high)</td><td>同机 CPU 等待和容器限流并存，核对配额及容器归属</td></tr>
 <tr><td>node_uid</td><td>node_memory_MemAvailable_bytes (low)</td><td>node_vmstat_oom_kill (event)</td><td>同机可用内存偏低并发生 OOM，核对受害进程</td></tr>
 <tr><td>node_uid</td><td>node_memory_MemAvailable_bytes (low)</td><td>oom-kill (log)</td><td>同机可用内存偏低与 OOM 日志并存，核实作业归属</td></tr>

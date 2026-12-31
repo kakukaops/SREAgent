@@ -49,7 +49,7 @@ def library_rows():
             source, detail = "内置候选", describe(name, default)
         elif name in checks.CHECKS:
             source, detail = checks.describe(name)
-            if source == "窗内变化":
+            if source == "窗内变化" and name != checks.STEP_DURATION:
                 points = 24 if checks.CHECKS[name].method.startswith(("rate_", "ratio_", "cpu")) else 23
                 detail += f" · 至少 {points} 个有效点，前 20 点作参考，后续连续 3 点同向越界"
             if name in baseline.DIRECTION:
@@ -102,8 +102,6 @@ def effective_rules(raw, item, site):
             source, detail = checks.describe(name)
             if not plan.get("max_gap_ms"):
                 source, detail = "待补证", "缺少最大采样间隔 max_gap_ms"
-            elif name == checks.LAST_STEP and not plan.get("progress_limit_ms"):
-                source, detail = "待补证", "需要作业进度时限 progress_limit_ms"
             elif name == lib.FREQUENCY and checks.UTIL not in names:
                 source, detail = "待补证", "需活跃负载或已登记的设备复核条件"
         if name == lib.FREQUENCY and "faultdiag" in plan and source != "待映射":

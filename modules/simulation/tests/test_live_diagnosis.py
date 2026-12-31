@@ -48,6 +48,18 @@ class LiveDiagnosisTests(unittest.TestCase):
             self.assertFalse(review["stable_verified"])
             self.assertFalse(review["executed"])
 
+    def test_relative_alarm_above_and_below_previous_fixed_limit(self):
+        from unittest.mock import patch
+        fired = 1767225600
+        event = dict(event_id="step", fault="card-slow", elapsed_seconds=120,
+                     **{"@timestamp":iso(fired)})
+        template, _ = scenario(topology(), "card-slow", indexed_fabric())
+        for expected, current, ready in [(50,75,8),(30000,31000,0),(30000,42000,8)]:
+            with patch("modules.simulation.src.live_diagnosis.duration",
+                       side_effect=lambda _,case: expected if case=="healthy" else current):
+                result=build_episode(template,event,None,fired+6,"sre-demo")
+                self.assertEqual(result[-1],ready)
+
     def test_clear_before_third_slow_step_never_arms_alert(self):
         start = dict(event_id="one", fault="card-slow", elapsed_seconds=120,
                      **{"@timestamp": "2026-01-01T00:00:00Z"})

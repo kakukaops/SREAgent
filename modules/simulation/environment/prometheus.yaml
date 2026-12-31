@@ -3,26 +3,25 @@ global:
 scrape_configs:
   - job_name: sre-demo
     fallback_scrape_protocol: PrometheusText0.0.4
-    static_configs:
-      - targets: ["127.0.0.1:18088"]
+    # Pause these four fixture jobs together with the PC simulator.
+    http_sd_configs: &fixtures
+      - url: http://127.0.0.1:18090/api/pc-fixture-targets
+        refresh_interval: 10s
   - job_name: sre-demo-live
     metrics_path: /slow
     fallback_scrape_protocol: PrometheusText0.0.4
-    static_configs:
-      - targets: ["127.0.0.1:18088"]
+    http_sd_configs: *fixtures
   - job_name: sre-demo-a5
     metrics_path: /a5
     fallback_scrape_protocol: PrometheusText0.0.4
-    static_configs:
-      - targets: ["127.0.0.1:18088"]
+    http_sd_configs: *fixtures
   - job_name: sre-demo-topology
     metrics_path: /topology
     fallback_scrape_protocol: PrometheusText0.0.4
-    static_configs:
-      - targets: ["127.0.0.1:18088"]
+    http_sd_configs: *fixtures
   - job_name: a3-inspection
     metrics_path: /api/sim-metrics
-    # The PC admin selects 60s for idle use or 10s for an inspection demo.
+    # The PC admin selects no targets when paused, 60s for low frequency or 10s for an inspection demo.
     scrape_interval: 60s
     params:
       compact: ["1"]

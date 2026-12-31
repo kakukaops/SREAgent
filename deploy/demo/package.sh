@@ -2,15 +2,16 @@
 # Run from a checkout containing the two previously built demo images.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-name=sreagent-a3-demo-9.4.0-demo.4-linux-amd64
+name=sreagent-a3-demo-9.4.0-demo.6-linux-amd64
 out="$PWD/output/releases"
 dir="$out/$name"
 mkdir -p "$dir"
 cp deploy/demo/{install.sh,check.sh,report.sh,env.example,compose.yaml,prometheus.yml} "$dir/"
 chmod 755 "$dir"/{install,check,report}.sh
+cp modules/cluster_view/docs/site-example.json "$dir/"
 cp deploy/docs/a3-demo-deploy.html "$dir/deploy.html"
 cp "${SRE_DEMO_LICENSE:-output/demo-build/upstream/LICENSE}" "$dir/LICENSE-Nightingale"
-imgs=(sreagent/a3-nightingale:9.4.0-demo.4 sreagent/a3-demo:9.4.0-demo.4
+imgs=(sreagent/a3-nightingale:9.4.0-demo.6 sreagent/a3-demo:9.4.0-demo.6
       prom/prometheus:v3.2.1 docker.elastic.co/elasticsearch/elasticsearch:8.15.5 redis:7.4.2-alpine)
 (
   cd "$dir"
@@ -19,10 +20,10 @@ imgs=(sreagent/a3-nightingale:9.4.0-demo.4 sreagent/a3-demo:9.4.0-demo.4
     echo "$image $(docker image inspect -f '{{.Id}} {{.Os}}/{{.Architecture}}' "$image")"
   done > images.txt
   docker image save -o images.tar "${imgs[@]}"
-  sha256sum images.tar images.txt install.sh check.sh report.sh env.example compose.yaml prometheus.yml deploy.html LICENSE-Nightingale >SHA256SUMS
+  sha256sum images.tar images.txt install.sh check.sh report.sh env.example compose.yaml prometheus.yml deploy.html site-example.json LICENSE-Nightingale >SHA256SUMS
 )
 (
   cd "$out"
-  tar -cf - "$name"/{images.tar,images.txt,install.sh,check.sh,report.sh,env.example,compose.yaml,prometheus.yml,deploy.html,LICENSE-Nightingale,SHA256SUMS} | gzip -1 > "$name.tar.gz"
+  tar -cf - "$name"/{images.tar,images.txt,install.sh,check.sh,report.sh,env.example,compose.yaml,prometheus.yml,deploy.html,site-example.json,LICENSE-Nightingale,SHA256SUMS} | gzip -1 > "$name.tar.gz"
   sha256sum "$name.tar.gz" > "$name.tar.gz.sha256"
 )

@@ -69,6 +69,10 @@ def basis(n, status):
         if n in checks.DERIVED:
             evidence = "项目回放检查"
         ref = "catalog_checks.evaluate"
+        if n==checks.STEP_DURATION:
+            ref += " / catalog_checks.step_window / step_timing.StepHistory.observe"
+        if n==checks.LAST_STEP:
+            ref += " / step_timing.progress_limit"
         if n in baseline.DIRECTION:
             ref += " / baseline.sustained"
         if n in policy.SUPPORTED:
@@ -180,7 +184,7 @@ python3 -m modules.cluster_inspection.src.vendor_rules modules/cluster_inspectio
 <p>每项都有集群键，表内列出其他身份键。每行“回放”依次是正常对照、触发或异常输入、缺测，三类均通过合成时序调用程序实测。分母不增长记未决，派生状态和原始错误码保留为辅助证据。Δ 表示同一对象有效窗口内末值减首值。回退、分母为零、查询不完整或超过规定间隔时不跨缺口下结论。末尾 N 点与限值由策略给定。只读到数据不等于已判定。</p>
 <aside>162 项均具备执行分支。9 项直接信号、16 项内置候选、49 项状态和变化、82 项窗内偏移、6 项证据核验。数据来源仍分现场接口、模拟字段和需映射项。不得根据程序覆盖推定现场已经采齐。</aside>
 <p>窗内偏移是项目选择的保守筛查。把窗口开头 20 个值作为对照，以中位数上下 3 × MAD ÷ 0.6745 和对照极值形成包络。连续三点严格在同侧包络外才入选。变化速率使用相邻增量除以实际秒数，比率用同对象同时间的相邻增量相除，至少 24 个原始点。瞬时值至少 23 点。没有足够样本、采样间隔超限、复位或缺分母均保留未决。它不能排除窗口开始前已有的持续异常，也不能排除正常负载变化。</p>
-<p>动态链路与 Lane 按库存展开，刻意选入的模拟字段仅在验证等价映射后才可针对现场取数，两个派生状态只用于回放。末次完成时间依据计划的 progress_limit_ms 评估，超时只提示延迟。码值、分母与回放记录不重复计为独立异常。</p>
+<p>动态链路与 Lane 按库存展开，刻意选入的模拟字段仅在验证等价映射后才可针对现场取数，两个派生状态只用于回放。作业耗时按历史统计比较，末次完成时间依据至少 5 个有效推进间隔动态计算期限，延迟不等于 Hang。码值、分母与回放记录不重复计为独立异常。</p>
 <p>判据选择：健康枚举与计数检查经 <code>rules.py</code> 执行。阈值按计划例外、现场通用、内置候选的顺序取用。<code>metric_audit.decide</code> 按单个指标对象保留一条主要判定。多种方法同时命中不重复计票，其他证据可在明细中复核。</p>
 <div class="filters" hidden><input type="search" aria-label="搜索指标" placeholder="搜索名称、接口、条件或代码位置"><select aria-label="设备类别"><option value="">所有设备类别</option>{groups}</select><select aria-label="判定类型"><option value="">所有判定类型</option>{filters}</select><button>重置</button><output></output></div>
 <div id="inventory">{table}</div>

@@ -191,6 +191,10 @@ def combine(db, task, item, summary, audit, *, enrich=True):
                         fact["evidence"][0]["meaning"] = desc
             if related:
                 template = templates[row["rule"]]
+                # C08 uses the registered ES template. Do not treat unrelated
+                # API/request timeouts as storage evidence.
+                if template in ("storage-timeout","request-timeout"):
+                    template = "request-timeout" if row["rule"]=="storage-timeout" else None
                 if template or (row["rule"]=="io-retry" and row.get("action")=="retry"):
                     related.add(fact,labels,template or row["rule"],"log")
             if "rate" in row:
@@ -201,8 +205,9 @@ def combine(db, task, item, summary, audit, *, enrich=True):
                 obj = tuple(sorted(dict(labels,cluster_id=plan["cluster_id"]).items()))
                 candidates = {id(m):m for link in routes[row["rule"]]
                     for m in unmatched.get((link["source"],link["rule_id"],obj), ())
-                    if m["relation"] == fact["relation"] and m["start_ms"] <= fact["end_ms"]
-                    and fact["start_ms"] <= m["end_ms"]}
+                    if m["relation"] == fact["relation"]
+                    and any(m["start_ms"] <= t <= m["end_ms"]
+                            for t in (fact["start_ms"],fact["end_ms"]))}
                 if len(candidates) == 1:
                     anchor = next(iter(candidates.values()))
                     anchor["evidence"].extend(fact["evidence"])

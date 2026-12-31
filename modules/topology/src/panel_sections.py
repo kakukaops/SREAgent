@@ -46,6 +46,13 @@ def refine(boards, source, scope, arrange, admin_port):
     gap=table("missing","覆盖缺口 · 仅列未决项",q("sre_patrol_node_coverage",'kind=~"gap|log_gap"')+" > 0",
               {"node_uid":"节点","kind":"gap 指标 / log_gap 日志","value":"未决项数"},"value")
     gap["custom"]["sortOrder"]="descend"
+    # The temporary d0..d15 channels are not additional cards or aggregate access ports.
+    for t in g["topology-count"]["targets"]:
+        if t["legend"]=="NPU":
+            t["expr"]=t["expr"].replace(scope,scope+',vdie_id=~"[0-7]"')
+        if t["legend"]=="RoCE 接入":
+            t["expr"]=t["expr"].replace('role="leaf_down"', 'role="leaf_down",port!~".*-d[01]"')
+            t["legend"]="RoCE 卡级接入"
     extrema=[]
     for k in ("load","mem","delay","clock","retry","restart"):
         expr=g[k]["targets"][0]["expr"]
@@ -69,7 +76,7 @@ def refine(boards, source, scope, arrange, admin_port):
     def chip(k):
         return BY_KEY[k].official
     def cards(k):
-        return q(chip(k))
+        return q(chip(k),'node_uid="$node",vdie_id=~"[0-7]"')
     overview=[chart("all-"+k,title,("卡 {{vdie_id}}",cards(k))) for k,title in
               [("frequency_mhz","八卡主频 MHz"),("core_util","八卡 AI Core 利用率 %"),
                ("temperature","八卡温度 ℃"),("power","八卡功耗 W"),("hbm_util","八卡 HBM 使用率 %"),
@@ -99,7 +106,7 @@ def refine(boards, source, scope, arrange, admin_port):
     def card(k):
         return q(chip(k),'node_uid="$node",vdie_id="$card"')
     for key,k in [("clock","frequency_mhz"),("temperature","temperature"),("power","power"),("compute","core_util")]:
-        others=q(chip(k),'node_uid="$node",vdie_id!="$card"')
+        others=q(chip(k),'node_uid="$node",vdie_id!="$card",vdie_id=~"[0-7]"')
         median="quantile by(node_uid) (0.5, "+others+") and on(node_uid) (count by(node_uid) ("+others+")==7)"
         c[key]["targets"].append(dict(template["targets"][0],expr=median,legend="同机其余七卡中位数 · "+k,refId="Z"))
         c[key]["description"]="同机横向参考，仅七卡齐全时显示。未证明负载相同，不直接用于定责。"
@@ -107,8 +114,14 @@ def refine(boards, source, scope, arrange, admin_port):
     ratio=chart("ratio","每百发送包重传数 · 分母为零时未决",
                 ("重传 / 百包","100 * rate("+card("roce_retransmit_total")+"[1m]) / ("+rate+" > 0)"))
     identity=table("card-identity","本卡物理标识与 RoCE 接入口",q("sre_patrol_port_binding",'node_uid="$node",card="$card",role="leaf_down"'),
-                   {"peer":"物理卡","card":"代表 Die","superpod":"超节点","switch_uid":"Leaf","port":"接入端口"},"card")
-    boards[7]["panels"]=arrange([identity]+ordered(c,"health clock compute power temperature hbm")+
+                   {"peer":"物理卡","card":"卡号","superpod":"超节点","switch_uid":"Leaf","port":"接入端口"},"card")
+    dual=[heading("die-section","双 Die · 仿真选点后采样，空白表示未采集")]
+    for key,title in (("frequency_mhz","AI Core 主频 · MHz"),("hbm_util","HBM 使用率 · %"),
+                      ("health","Die 健康 · 1 正常"),("temperature","Die 温度 · ℃"),
+                      ("link_up","RoCE 接口 · 1 正常"),("roce_gbps","RoCE 业务流量 · Gbit/s"),
+                      ("optical_tx_mw","服务器光模块发光功率 · mW"),("ub_capacity_gbs","灵衢单向模拟容量 · GB/s")):
+        dual.append(chart("die-"+key,title,("Die {{die}}",q("sre_sim_die_"+key,'node_uid="$node",card="$card"'))))
+    boards[7]["panels"]=arrange([identity]+dual+ordered(c,"health clock compute power temperature hbm")+
         [heading("reliability","可靠性与通信 · 额外链路指标按采样范围核对")]+ordered(c,"ecc roce packets npu-retry")+
         [ratio,chart("volume","发送活动 · 无增量时不判比例",("发送包增量","increase("+card("roce_tx_total")+"[1m])"))])
     for i in (4,6):

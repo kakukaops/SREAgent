@@ -4,7 +4,7 @@ from time import time
 from urllib.parse import parse_qs
 import os
 
-from modules.simulation.src import inspection_data as sim
+from modules.simulation.src import inspection_data as sim, targets
 from .inventory import inventory
 from .paths import paths
 from .live import live
@@ -35,7 +35,7 @@ def query(resource, params, runtime, nightingale):
         q=params["q"].strip().lower()
         if not q:
             raise ValueError
-        lookup={k.lower():k for k in (*inv.hosts,*inv.by_device)}
+        lookup={k.lower():k for k in (*inv.hosts,*inv.by_device,*inv.dual.dies)}
         lookup.update({h.lower():n for h,n in inv.nodes.items()})
         if q in lookup:
             ids=[lookup[q]]
@@ -51,13 +51,29 @@ def query(resource, params, runtime, nightingale):
         if offset<0 or offset>len(inv.links):
             raise ValueError
         info=inv.locate(obj)
-        if obj in inv.links:
+        if obj in inv.links or obj in inv.dual.links:
             keys=[obj]
+        elif obj in inv.dual.dies:
+            keys=inv.dual.keys(obj)
         elif obj in inv.hosts:
             keys=[inv.access[inv.hosts[obj]+f"/npu-{i}"] for i in range(8)]
         else:
             keys=inv.by_device[obj]
         result=dict(info, obj=obj,total=len(keys),edges=[inv.edge(k) for k in keys[offset:offset+32]])
+        if obj in inv.dual.by_card:
+            result["dies"]=[inv.dual.dies[x] for x in inv.dual.by_card[obj]]
+        if obj in inv.dual.dies:
+            result["die"]=inv.dual.dies[obj]
+            result["pair"]=[inv.dual.dies[x] for x in inv.dual.by_card[result["die"]["card"]]]
+            result["peer"]=inv.dual.peer(obj)
+        if obj in inv.dual.by_switch:
+            result["channels"]=[inv.edge(k) for k in inv.dual.by_switch[obj]]
+        try:
+            focus=targets.resolve(obj)
+        except ValueError:
+            result["scenes"]={}
+        else:
+            result["scenes"]={s:targets.title(s,obj,sim.SCENES) for s in focus.scenes}
         # A full Leaf has 32 access ports plus two uplinks. The sidebar stays paginated.
         if obj in inv.by_device and len(keys)>32:
             result["adjacent"]=[inv.edge(k) for k in keys]
@@ -74,7 +90,7 @@ def query(resource, params, runtime, nightingale):
             obj=item["obj"]
             if obj:
                 item.update(inv.locate(obj))
-                if obj in inv.links and obj not in seen:
+                if (obj in inv.links or obj in inv.dual.links) and obj not in seen:
                     item["edge"]=inv.edge(obj)
                     seen.add(obj)
     return 200,dict(meta,**result)

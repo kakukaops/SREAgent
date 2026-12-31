@@ -6,6 +6,8 @@ from dataclasses import dataclass
 import math
 from statistics import median
 
+from modules.common import step_timing
+
 from modules.observability.src.a3_metric_catalog import PREFIX
 from modules.observability.src.npu_metric_catalog import BY_KEY
 from . import rules, a3_scope
@@ -20,6 +22,7 @@ INDEXED = {HCCS:"link", **dict.fromkeys(OPTICAL,"lane")}
 DERIVED = {PREFIX+"port_state", PREFIX+"device_state"}
 UTIL = BY_KEY["core_util"].official
 SUPPORT = {rules.PERIODS, rules.READS, WRITES}
+STEP_DURATION = "sre_training_step_duration_seconds"
 LAST_STEP = "sre_training_last_step_timestamp_seconds"
 
 
@@ -67,9 +70,10 @@ add(fabric("live_optical_rx_power_dbm live_optical_tx_power_dbm optical_lane_rx_
 add(fabric("switch_temperature_celsius optical_temperature_celsius switch_cpu_utilization_ratio switch_memory_utilization_ratio egress_queue_bytes"),
     "high","同一对象的温度、占用或排队量持续偏高，复核散热、负载或流控")
 add(["node_load1"],"high","一分钟负载持续偏高，联查核数、运行队列和 I/O 等待")
-add(["sre_training_step_duration_seconds","sre_training_phase_duration_seconds"],"high","完成步或阶段耗时持续升高，核实同轮次、角色、负载和保存动作")
+add([STEP_DURATION],"high","用前 20 个可用观测建立动态参考。可对齐最近完成时间时折叠重复读数。仅为窗口线索，不能按抓取次数确认慢步数")
+add(["sre_training_phase_duration_seconds"],"high","完成步或阶段耗时持续升高，核实同轮次、角色、负载和保存动作")
 add(["sre_training_phase_cpu_seconds"],"both","同一 Rank 和阶段 CPU 耗时持续偏移，联查阶段墙钟及等待")
-add([LAST_STEP],"progress","窗口结束距最近完成时间超过登记的进度时限才提示。不能据此判 Hang")
+add([LAST_STEP],"progress","按最近有效推进间隔的中位数和 MAD 计算动态期限，至少五个正间隔。仅提示进度延迟，不能据此判 Hang")
 add(OPTICAL,"both","比较同 Lane 收发光功率的持续偏移，原始单位 mW。按模块规格复核")
 add(chips("ecc_enabled optical_present"),"fall","启用或在位状态 1→0，复核预期配置与维护窗口")
 add(chips("processes hbm_total_mb"),"decrease","进程数或可用总量下降，复核重启、弹性伸缩及资源重分配")
@@ -139,7 +143,59 @@ REFERENCE_METHODS = {**dict.fromkeys(rules.PRESSURE,"rate_high"),rules.CFS:"rati
                      "node_filesystem_avail_bytes":"low"}
 
 
-def evaluate(name, points, end, gap, *, support=(), active=False, step_limit=None, normalize=False):
+def step_window(points, completions):
+    """Duration gauges describe a window. Even paired samples cannot prove Step IDs."""
+    separate = []
+    previous = None
+    if completions is not None and len(points)!=len(completions):
+        return dict(status="unknown", reason="unaligned_step_clock")
+    for i,point in enumerate(points):
+        ts,value = point["timestamp_ms"],point["value"]
+        if value <= 0:
+            return dict(status="unknown", reason="invalid_step_duration")
+        if completions is not None:
+            stamp = completions[i]["value"]
+            if (completions[i]["timestamp_ms"]!=ts or not math.isfinite(stamp)
+                    or not 0 < stamp <= ts/1000 or (previous is not None and stamp < previous)):
+                return dict(status="unknown", reason="unaligned_step_clock")
+            if stamp==previous:
+                if value!=separate[-1]["value"]:
+                    return dict(status="unknown", reason="conflicting_step_duration")
+                continue
+            previous = stamp
+        separate.append(point)
+    info = dict(observations=len(separate), basis="completion_window" if completions is not None else "sample_window")
+    if len(separate)<=MIN_HISTORY:
+        return dict(info, status="unknown",reason="insufficient_window_reference")
+    detector = step_timing.StepHistory([p["value"] for p in separate[:MIN_HISTORY]])
+    strongest = None
+    priority = {"sustained":4,"intermittent":3,"spike":2,"drift":1}
+    for i in range(MIN_HISTORY,len(separate)):
+        v = separate[i]["value"]
+        timing = detector.observe(i,v)
+        pattern = timing["pattern"]
+        if timing["drift"] and pattern in ("isolated","short"):
+            pattern = "drift"
+        if pattern not in priority or (strongest and priority[strongest["pattern"]]>priority[pattern]):
+            continue
+        first = {"sustained":timing["first"],"intermittent":next(iter(timing["hits"]),i),
+                 "drift":i-step_timing.SHORT+1,"spike":i}[pattern]
+        if pattern=="drift":
+            v, limit = timing["short_center"], timing["drift_limit"]
+        else:
+            limit = timing["limit"]
+        strongest = dict(info,status="candidate",reason="step_window_"+pattern,pattern=pattern,
+                         value=v,start_ms=separate[first]["timestamp_ms"],end_ms=separate[i]["timestamp_ms"],
+                         reference_limit=limit,reference_count=timing["history_count"],
+                         expected_seconds=timing["center"])
+    if strongest:
+        return strongest
+    if len(separate)<MIN_HISTORY+TAIL:
+        return dict(info,status="unknown",reason="insufficient_window_reference")
+    return dict(info,status="not_met",reason="condition_not_met")
+
+
+def evaluate(name, points, end, gap, *, support=(), active=False, step_limit=None, normalize=False, completions=None):
     method = REFERENCE_METHODS[name] if normalize and name in REFERENCE_METHODS else CHECKS[name].method
     def unknown(reason):
         return dict(status="unknown",reason=reason)
@@ -230,12 +286,18 @@ def evaluate(name, points, end, gap, *, support=(), active=False, step_limit=Non
             return hit("counter_increase",ts[i]+1,ts[i+1],diffs[i],"delta")
         return ok
     if method=="progress":
+        # Legacy step_limit is accepted for plan compatibility, never used as a duration.
+        if any(not 0 < v <= t/1000 for t,v in zip(ts,values)):
+            return unknown("invalid_completion_time")
+        intervals=[d*1000 for d in diffs if d>0]
+        if len(intervals)<step_timing.MIN_HEALTHY:
+            return unknown("insufficient_progress_history")
         age=end-values[-1]*1000
-        if not step_limit or not math.isfinite(age) or age<0 or values[-1]<=0:
-            return unknown("invalid_age_or_missing_progress_limit")
-        if age>step_limit:
-            return hit("progress_delayed",ts[-2],end,age,"age_ms")
-        return ok
+        limit=step_timing.progress_limit(intervals)
+        result=hit("progress_delayed",max(ts[0],round(values[-1]*1000)),end,age,"age_ms") if age>limit else ok
+        return dict(result,reference_limit=limit,reference_count=min(len(intervals),step_timing.HISTORY))
+    if name==STEP_DURATION and not normalize:
+        return step_window(points,completions)
     if name==FREQUENCY and (not active or min(values)<=0):
         return unknown("load_unverified")
     if method=="cpu":
@@ -311,9 +373,15 @@ def apply(plan, reports, samples):
                               all(a["timestamp_ms"] == b["timestamp_ms"] and 1 <= b["value"] <= 100
                                   for a,b in zip(samples[name][key], util)))
                 active = active and identity not in plan.get("_excluded", ())
+            completions = None
+            if name==STEP_DURATION and LAST_STEP in reports:
+                if reports[LAST_STEP]["query_status"]!="complete":
+                    row["review"]=dict(status="unknown",reason="incomplete_step_clock")
+                    continue
+                completions=samples.get(LAST_STEP,{}).get(key,())
             try:
                 row["review"] = evaluate(name, samples[name][key], plan["end_ms"], plan.get("max_gap_ms"),
-                                         support=support, active=active, step_limit=plan.get("progress_limit_ms"))
+                                         support=support, active=active, completions=completions)
             except (RuntimeError, ArithmeticError):
                 row["review"] = dict(status="unknown", reason="rule_error")
 

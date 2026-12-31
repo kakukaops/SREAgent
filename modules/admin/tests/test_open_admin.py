@@ -85,6 +85,12 @@ class AdminTests(unittest.TestCase):
                     self.assertIn(b"sre_inspection_log_delivery_ok 1", urlopen(base+"/api/sim-metrics").read())
                 with patch.dict("os.environ", {"SRE_ADMIN_PC_SAMPLING":"1"}):
                     discovery = base+"/api/pc-sim-targets"
+                    fixtures = base+"/api/pc-fixture-targets"
+                    self.assertEqual(json.load(urlopen(fixtures)), [{"targets":["127.0.0.1:18088"]}])
+                    (root/"control-static").mkdir()
+                    cold = InspectionSimulation(root/"control-static", autostart=False)
+                    self.assertEqual(cold.metrics(), b"")
+                    self.assertFalse(cold.update("sim-status", {})["running"])
                     def interval():
                         row, = json.load(urlopen(discovery))
                         self.assertEqual(row["targets"], [f"127.0.0.1:{server.server_port}"])
@@ -98,6 +104,9 @@ class AdminTests(unittest.TestCase):
                     self.assertEqual(invalid.exception.code, 400)
                     post("stop").close()
                     self.assertEqual(json.load(urlopen(discovery)), [])
+                    self.assertEqual(json.load(urlopen(fixtures)), [])
+                    self.assertEqual(urlopen(base+"/api/sim-metrics?compact=1").read(), b"")
+                    self.assertTrue(json.load(urlopen(base+"/api/cluster-view/topology"))["nodes"])
                     post("start").close()
                     self.assertEqual(interval(), "10s")
                     post("interval", seconds=60).close()

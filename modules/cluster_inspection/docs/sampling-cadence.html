@@ -1,0 +1,90 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>训练 Step 比采集周期短，怎样保留异常证据？</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1120px;padding:3vw;background:#f2f6f8;color:#17364c;font:16px/1.75 system-ui,sans-serif;overflow-wrap:anywhere}header,section,aside{border-radius:12px;background:white;padding:18px 24px;margin:16px 0}header{background:#12374b;color:white}header small{color:#94e4d7}h1,h2{line-height:1.35;margin:10px 0}h1{font-size:clamp(25px,3vw,34px)}h2{font-size:23px}h3{margin:12px 0 4px}p{margin:8px 0}a{color:#066c69}aside{border-left:5px solid #c28626;background:#fff5e2}table{width:100%;border-collapse:collapse;font-size:15px}td,th{vertical-align:top;padding:10px;border:1px solid #d6e3e8;text-align:left}th{background:#e7f0f4}td:first-child{font-weight:650}label{display:inline-block;margin:4px 18px 4px 0}select{font:inherit;border:1px solid #abc0ca;background:white;color:#15445b;padding:5px;border-radius:6px}.chart{overflow:auto}svg{min-width:630px;width:100%;display:block}output{display:block;background:#e6f3f1;padding:10px 14px;border-radius:6px;font-weight:bold}small{color:#456073}code{font-size:14px}nav{display:flex;gap:20px;flex-wrap:wrap}@media print{body{background:white}tr,.chart{break-inside:avoid}h2{break-after:avoid}}@media(max-width:650px){td,th,section{padding:7px}table{font-size:13px}}
+</style></head><body>
+<nav><a href="index.html">巡检首页</a><a href="detection-algorithms.html#illustrations">公共算法</a><a href="../../step_trace/docs/collection-plan.html">慢步采集设计</a></nav>
+<header><small>昇腾 A3　/　采集频率调研　·　2026-12-31</small>
+<h1>训练 Step 比采集周期短，怎样保留异常证据？</h1>
+<p>每次训练更新都要有机会留下完成记录。资源指标按信号类型分频，计数器看增量，短事件保留发生时间。故障定界还需要同一步不同 Rank 的进度与依赖。</p></header>
+<section id="xing41"><h2>Xing4.1-Preview 的公开单步耗时</h2>
+<p>2026-12-31 核对。<a href="https://huggingface.co/XingChen-AGI/Xing4.1-Preview-MindSpore/blob/main/README_ZH.md">星辰官方模型卡</a>关联的<a href="https://arxiv.org/html/2611.22115v3#S3">技术报告 v3 第 3 节</a>公布的是 285B MoE 在 1,024 NPU 性能实验中的单步耗时。序列长度 262,144，Global Batch Size 16，TP 4、EP 64、CP 32。各行是不同实验配置，不能当作同一作业的延迟分布。</p>
+<table><thead><tr><th>对照配置</th><th>秒 / Step</th><th>报告 v3</th></tr></thead><tbody>
+<tr><td>PP 1F1B，PP=4</td><td>36.4</td><td>表 6</td></tr>
+<tr><td>交错流水线，PP=4，VPP=2</td><td>34.2</td><td>表 6</td></tr>
+<tr><td>HSDP，PP=1，DP 4 × 2</td><td>31.8</td><td>表 6</td></tr>
+<tr><td>HSDP + 按归属执行 Muon</td><td>28.9</td><td>第 3.2 节</td></tr>
+<tr><td>在 28.9 秒配置上使用选择性重计算</td><td>26.9</td><td>表 9</td></tr>
+<tr><td>在 28.9 秒配置上独立测试逐层索引器反向计算</td><td>24.5</td><td>表 10</td></tr>
+</tbody></table>
+<p>报告第 5 节给出 8,192 卡的相对吞吐提升，未给出可直接对应的绝对秒数。<a href="https://gitcode.com/mindspore/mindformers/blob/master/configs/xing4/README.md">MindFormers Xing4 训练指南</a>的 4,096 序列、全局批量 64 样例也没有提供对应的实测单步秒数。两项均不能按卡数或序列长度线性折算。</p>
+<aside>以 28.9 秒为例，每 5 秒约有 5～6 次抓取机会，每 10 秒约 2～3 次，每 60 秒会跨约 2 步。若耗时指标只在每步结束时刷新，同一步的末值可能重复出现。按作业、尝试、更新步号去重后再判断连续慢步。旧模拟计划的 30 秒门限可能小于正常步长，已改为按历史推进间隔动态判断。下一节 200 ms 仅演示短步漏采。</aside></section>
+<section><h2>1　两次抓取之间发生了什么？</h2>
+<p>假设一次更新通常为 200 ms，只有一步耗时 600 ms。框架每完成一步就覆盖“最近一步耗时”，因此 600 ms 这个值可能只保留到下一步完成，即约 200 ms。图中假设上报无延迟，窗口开始前已有正常步。</p>
+<label>抓取间隔 <select id="interval"><option value="5000">5 秒</option><option value="1000">1 秒</option><option value="200">200 毫秒</option></select></label>
+<label>慢步完成时间 <select id="finish"><option value="2400">2.4 秒</option><option value="3000">3.0 秒</option><option value="5000">5.0 秒</option></select></label>
+<div class="chart"><svg id="graph" viewBox="0 0 940 218" role="img" aria-label="五秒时间轴，对比慢步执行时段、末值可见期与抓取时刻"></svg></div>
+<output id="result" aria-live="polite">默认算例在 0 秒与 5 秒抓取，末值漏掉慢步；逐步记录可保留 600 ms。</output>
+<p><small>红色表示慢步执行，橙色表示慢步完成后最近值的可见期。若完成与抓取同一时刻，图中约定先更新后抓取。模拟仅说明相位影响，不估算现场漏报率。将抓取间隔压到 200 ms 是对照实验，未建议全量使用。</small></p>
+<p>固定周期 T、单次瞬时状态持续 d、起始相位均匀且无缓存时，至少命中一次的概率为 min(1, d/T)。例如 200 ms 的可见期遇上 5 秒采样，约为 4%。若异常与采样周期固定对齐，可能反复错过。此公式不适用于累计计数、时间平均或事件日志。</p>
+</section>
+<section><h2>2　公开系统如何分层采集</h2>
+<p>设备内部测量、Exporter 更新、Prometheus 抓取、规则计算以及人工发起巡检分别有自己的时间尺度。以下为特定版本的默认值或论文案例，未统计行业平均值。</p>
+<table><thead><tr><th>来源</th><th>周期或抽样口径</th><th>如何解释</th></tr></thead><tbody>
+<tr><td><a href="https://github.com/Ascend/mind-cluster/blob/v26.2.0/docs/zh/scheduling/05_developer_guide/00_installation_deployment/00_manual_installation/03_npu_exporter.md">昇腾 NPU Exporter 26.2.0</a></td><td>利用率 1 秒，npu 组 5 秒，DDR 10 秒。HBM、HCCS、SIO、PCIe、RoCE、UB、network_bandwidth 等 60 秒。network_link 与 optical 600 秒。</td><td>对应采集组的刷新周期。需核对实际版本、分组开关、intervalSeconds 和优先级更高的旧参数 -updateTime。这里的光模块与链路指 NPU Exporter，不能套到独立交换机采集器。<a href="../../../docs/references/ascend/计算与设备/npu-exporter-部署说明-v26.2.0.md">本地原文</a></td></tr>
+<tr><td><a href="https://docs.nvidia.com/datacenter/dcgm/latest/user-guide/feature-overview.html">NVIDIA DCGM</a> 与 <a href="https://docs.nvidia.com/datacenter/cloud-native/gpu-telemetry/latest/dcgm-exporter.html">DCGM Exporter</a></td><td>指定设备级性能指标默认 1 秒，最短 100 ms。Exporter 文档中采集间隔默认 30 秒。</td><td>不同层的能力不同。高频能力不能外推到全部字段或 A3 硬件。</td></tr>
+<tr><td><a href="https://prometheus.io/docs/prometheus/latest/configuration/configuration/">Prometheus</a></td><td>全局抓取和规则评估均默认 1 分钟，可单独配置。</td><td>通用软件默认值。若上游只每分钟更新，5 秒轮询也不能补出 12 个独立读数。</td></tr>
+<tr><td><a href="https://arxiv.org/html/2505.05713v2#S3.SS1">字节 NDTimeline 论文 §3.1</a></td><td>其定制 Megatron-LM 默认对 10% 的训练迭代做阶段记录。</td><td>针对选中步记录前向、反向及通信等区间。10% 是详细跟踪比例，无法保证覆盖任意一次孤立慢步。不能直接移植为 Xing4.1 的默认值。</td></tr>
+<tr><td><a href="https://docs.nvidia.com/networking-ethernet-software/cumulus-linux-51/Monitoring-and-Troubleshooting/ASIC-Monitoring/">交换芯片缓冲监测示例</a></td><td>Spectrum 支持出口队列长度直方图。</td><td>可在设备侧保留分布信息。客户交换机是否支持峰值、事件或直方图必须按型号确认。</td></tr>
+</tbody></table></section>
+<section><h2>3　整改前的巡检会在哪里丢失证据？</h2>
+<p><a href="../src/batch.py">batch.py</a> 通过夜莺查询时间范围内已保存的样本。10 分钟、15 分钟是手动任务的回看窗口。<a href="../../../deploy/demo/prometheus.yml">离线包</a>千卡模拟抓取 5 秒，<a href="../../topology/docs/scale.html#pc">本机</a>日常 60 秒、演示 10 秒。后台刷新与任务跟踪间隔不决定训练数据的时间分辨率。</p>
+<p><a href="../../simulation/src/inspection_data.py">千卡模拟器</a>按抓取生成当前场景读数，<a href="../lab/metric_samples.py">Step 耗时示例</a>为 1.2 和 2.1 秒。最近完成时间由模拟器按抓取时钟生成。当前未逐步重放训练更新，不能用持续注入通过来证明单步故障也会命中。</p>
+<p><a href="step-baseline.html">后续改动</a>　下表保留原对照。新版 Step 专项规则已支持孤立尖峰，普通 A4 仍按连续点处理。源端未记录的步无法补回。</p><table><thead><tr><th>源码函数对照</th><th>输入</th><th>实际返回与含义</th></tr></thead><tbody>
+<tr><td><a href="../src/catalog_checks.py">A4 · evaluate / shift</a></td><td>5 秒间隔的 30 点，前 20 点均为 200 ms，后续仅一个 600 ms，其余 200 ms。</td><td>not_met。即使采到这一个高点，也达不到连续三点的要求。把连续三点改为 600 ms 后返回 candidate，命中第 100～110 秒。</td></tr>
+<tr><td><a href="../src/policy.py">A3 · threshold</a></td><td>假设温度阈值为严格大于 80 ℃，0、5、10 秒均读到 85 ℃，要求末三点均越界。</td><td>candidate。若三个值来自同一次源刷新，现有函数无法识别。这是构造的缓存反例。不能按数值相同去重，稳定温度也可连续相同。</td></tr>
+<tr><td><a href="../src/rules.py">A2 · _inspect</a></td><td>5 秒前后双比特 ECC 计数从 12 到 13，时序有效且无回退。</td><td>signal。可以知道区间内新增 1 次，无法确定是哪一步。若发生重置、缺测或区间过长需按对应规则处理。</td></tr>
+<tr><td>模拟计划缺口</td><td>原始 Step 序列相邻 60 秒，使用当前模拟计划 max_gap_ms=12000。</td><td>unknown / stale_or_discontinuous。23 个原始点至少跨 22 个间隔，5 秒采集需 110 秒，10 秒需 220 秒，60 秒需 22 分钟。延长窗口也不能消除间隔校验失败。</td></tr>
+</tbody></table>
+<aside>当前算法核对针对独立函数和构造输入，未在客户设备制造故障。约 1,024 卡的规模不决定 Step 时长。应用日志是否逐步、计时含不含等待和同步、Exporter 缓存语义，都要在同一作业上核实。</aside></section>
+<section><h2>4　建议的生产分层方案</h2>
+<p>以下为试点起始值。沿用人工发起巡检，不引入定时任务；新增训练采集仍默认关闭。</p>
+<table><thead><tr><th>信号</th><th>建议源端记录</th><th>上报与判定</th></tr></thead><tbody>
+<tr><td>训练更新完成</td><td>每次更新尝试一条权威记录。含作业、重启轮次、Step、完成时间、耗时、有效 token、训练阶段与跳过标记。区别微批、梯度累积和优化器更新。</td><td>优先复用已有回调和日志。建议每 1～5 秒异步批量导出，保留步号与原始时间。指标保存完成计数、耗时分布、超限计数，事件保留异常步明细。禁止把步号设为 Prometheus 常驻标签。</td></tr>
+<tr><td>单步与持续慢步</td><td>单步按相同配置、阶段和工作量的已验证健康参考标记，基线不足只留异常线索。单次、间歇和连续分别计数。</td><td>单步留证与连续异常判定分开。记录时间、最大耗时和对应步号，按窗口保留可追回的事件或直方图增量。只更新最新最大值仍可能被覆盖。多次命中再判断持续性。</td></tr>
+<tr><td>主机、NPU 与存储</td><td>利用率、频率与关键压力项可从源端 1～5 秒小范围试点，低变化项 30～60 秒或沿用原生频率。确认原始单位与平均窗口。</td><td>按更新组拆分，快速摘要建议 5～10 秒拉取。记录源采样时间或序号，不能把同一缓存重复计数。按组登记有效间隔、最大允许间隙、最少独立样本；缺口单列。不能用同一个 12 秒限制覆盖所有组。</td></tr>
+<tr><td>设备错误、网络闪断与微突发</td><td>优先驱动、交换机事件日志和单调累计计数。若设备支持，保留队列峰值、水位或直方图。故障发生时留原始事件。</td><td>关键计数器可试点 5～15 秒读取，需源端支持。至少保留事件前后的读数、重置标识与双端口映射。计数器提供区间证据，不能单凭增量给某一步归因。</td></tr>
+<tr><td>灰障节点定界</td><td>复用每 Rank 同一步同锚点进度、工作量和等待依赖。详细记录只在开销验证后按组对齐抽样，保留本地有界缓存。</td><td>用原时间而非入库时间关联同一次通信、阶段及事故时拓扑。事后回查候选及关联同伴。若无法排除纯等待，只报告可证明的范围。禁用额外同步、集合通信和阻塞写盘。</td></tr>
+</tbody></table>
+<h3>容量与代价</h3>
+<p>按已测的 74,505 个模拟样本/次，5 秒全量抓取约 14,901 样本/秒，100 ms 约 745,050 样本/秒，是 50 倍。另按 1,024 个 Rank、200 ms 一步、每 Rank 每步 32 字节进度估算，原始载荷约 160 KiB/s，不含标签、索引、协议和采集开销。仅为量级对照。</p>
+<p>若从目标步到触发并导出最长需要 60 秒，最快每步 200 ms，则本地至少要留 301 步。若全靠人工在 15 分钟后回看，需要至少 4,501 步，还需计入人工和查询延迟。可以在本地检测到异常时冻结相关片段，再供人工巡检读取。冻结记录不等于自动发起巡检。</p>
+<h3>下一步先查现有数据</h3>
+<ol><li>取得同一作业、同一尝试的正常与慢步原始记录，统计更新步长分布、步号连续性、日志输出间隔和设备完成语义。若每 N 步只输出平均耗时，标记无法补回单步。</li>
+<li>对照客户 Exporter 版本、实际分组、采集时间、Prometheus 抓取与存储降采样配置，逐项区分瞬时值、区间平均、峰值、累计值和事件。缺少源时间戳时按已核实的刷新周期保守判断。</li>
+<li>用单步尖峰、间歇慢步、连续慢步、短时断链、计数器重置、缓存重复和健康对照检查证据是否保留。分别记录发现延迟、定界范围、误判等待者、丢样、训练吞吐变化与存储开销。未有现场证据前不承诺生产开销。</li></ol>
+<p>已有项目依据　<a href="../../step_trace/docs/metric-review.html">NDTimeline 对照</a> · <a href="../../step_trace/docs/trace-contract.html">同一步跨 Rank 依赖</a> · <a href="../../step_trace/docs/field-evidence.html#resume">现场重开条件</a> · <a href="../src/metric_audit.py">最终台账判断</a></p></section>
+<script>
+const $=id=>document.getElementById(id);
+function draw(){
+ const step=Number($('interval').value),end=Number($('finish').value);
+ const X=t=>145+750*t/5000;
+ const visible=t=>t>=end&&t<end+200;
+ let g='';
+ function txt(x,y,v,color='#19435b',anchor='middle'){g+='<text x="'+x+'" y="'+y+'" fill="'+color+'" text-anchor="'+anchor+'" font-size="15">'+v+'</text>'}
+ function rect(x,y,w,h,c){g+='<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="4" fill="'+c+'"/>'}
+ txt(8,46,'训练更新','#19435b','start');txt(8,98,'最近值可见期','#19435b','start');txt(8,150,'周期抓取','#19435b','start');
+ for(let t=0;t<5000;){const slow=t===end-600,next=t+(slow?600:200);rect(X(t),26,X(next)-X(t)-2,31,slow?'#bf432d':'#ccdce4');t=next}
+ txt(X(end-300),47,'600 ms','white');
+ rect(X(end),78,Math.min(30,933-X(end)),30,'#e89e38');
+ for(let t=0;t<=5000;t+=step){
+ const c=visible(t)?'#bf432d':'#14786c';
+ g+='<line x1="'+X(t)+'" y1="64" x2="'+X(t)+'" y2="175" stroke="'+c+'" stroke-dasharray="4 4"/><circle cx="'+X(t)+'" cy="145" r="6" fill="'+c+'"/>';
+ }
+ for(let t=0;t<=5000;t+=1000)txt(X(t),202,t/1000+' s');
+ $('graph').innerHTML=g;
+ const found=Array.from({length:5000/step+1},(_,i)=>i*step).some(visible);
+ $('result').textContent=(found?'本轮抓取看到了慢步。':'本轮抓取漏掉了慢步。')+'逐步记录保留了这一次 600 ms 更新。';
+}
+$('interval').onchange=$('finish').onchange=draw;draw();
+</script></body></html>

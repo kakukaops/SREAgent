@@ -3,6 +3,8 @@ import argparse
 import json
 import re
 
+from modules.common.step_timing import StepHistory
+
 MESSAGE = re.compile(
     r"\{ step:\[ *(\d{1,19})/ *(\d{1,19})\], consumed_samples: (\d{1,19}), "
     r"global_batch_size: (\d{1,19}), loss: [^,]*, per_step_time: *(\d{1,19})ms, "
@@ -44,10 +46,35 @@ def audit(lines):
                    issues=issues)
 
 
+def screen(lines, reference_steps=20):
+    """Host-only screening of one operator-selected comparable training segment."""
+    if type(reference_steps) is not int or not 5 <= reference_steps <= 100:
+        raise ValueError("reference_steps must be 5..100")
+    detector, seed = None, []
+    for record in audit(lines):
+        item = dict(record, timing_scope="host_callback")
+        if record["issues"]:
+            detector, seed = None, []
+            item["timing_status"] = "excluded"
+        elif detector is None:
+            seed.append(record["callback_ms"])
+            item.update(timing_status="reference", reference_count=len(seed))
+            if len(seed) == reference_steps:
+                detector = StepHistory(seed)
+        else:
+            result = detector.observe(record["step_id"], record["callback_ms"])
+            item.update(timing_status=result["pattern"] or "within_reference",
+                        expected_ms=result["center"], limit_ms=result["limit"],
+                        frozen=result["frozen"], drift=result["drift"])
+        yield item
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("log")
+    parser.add_argument("--screen", action="store_true",
+                        help="Screen one comparable training segment using preceding host callbacks only")
     args = parser.parse_args()
     with open(args.log, encoding="utf-8", errors="replace") as stream:
-        for result in audit(stream):
+        for result in (screen if args.screen else audit)(stream):
             print(json.dumps(result))

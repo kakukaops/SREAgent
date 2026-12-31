@@ -2,8 +2,8 @@
 <title>Xing4.1 · 调研进展表</title><link rel="stylesheet" href="style.css">
 <style>th{white-space:nowrap}td:nth-child(2){min-width:6em}section{overflow:auto}h2{margin-top:1.6em}time{font-weight:bold}</style>
 <nav><a href="../../../docs/system/modules.html#context">项目知识索引</a> <a href="index.html">模块首页</a><a href="xing.html">Xing 专题</a><a href="requirements.html#scope">R19</a><a href="#inventory">P1 成果盘点</a><a href="#track">进展表</a><a href="#log">变更记录</a></nav>
-<h1>Xing4.1 慢 Step 定界 · 调研进展表</h1>
-<p>最后更新 <time>2026-12-27</time>　范围为公开源码与本地实验。尚无客户生产实测。</p>
+<h1>Xing4.1 慢 Step 定界 · 调研进展表</h1><p>2026-12-31　<a href="../../cluster_inspection/docs/step-baseline.html">动态 Step 基线、异常冻结和进度延迟</a>已接入。巡检监控只报告窗口，真实步号按训练轮次去重。灰障保留等待排除与多步证据约束，缺少现场原件的停止条件不变。未修改仿真步长和采样频率。</p><p>2026-12-31　<a href="../../cluster_inspection/docs/sampling-cadence.html#xing41">Xing4.1 公开单步时间</a>。1,024 NPU、256K 序列的不同对照配置为 24.5～36.4 秒。未获得 8,192 卡生产作业或 4K 示例的对应实测值。</p><p>2026-12-31　<a href="../../cluster_inspection/docs/sampling-cadence.html">训练 Step、采集周期与短故障留证</a>。核对 A3 指标组周期、NDTimeline 抽样与巡检判据。仅完成资料调查与函数级对照，未启用新增训练采集。</p>
+<p>最后更新 <time>2026-12-31</time>　范围为公开源码与本地实验。尚无客户生产实测。</p>
 <p>2026-12-29　<a href="../../../deploy/docs/a3-demo-deploy.html#show">客户 Compose 演示包</a>包含独立慢 Step 合成回放。验证单卡间歇拖尾告警、诊断和恢复复查任务完成。此次仅验证模拟交付链路，不改变下方现场证据状态。</p>
 <div class="lead" id="current"><b>目标作业核对暂停于现场证据缺口 · 2026-12-26</b>
 <p><a style="color:white" href="field-evidence.html">本地制品仅支持演示核对</a>。真实阶段独立性、离散慢步投递和明细修订机制均待验证。保持新增训练采集关闭。</p>

@@ -501,7 +501,7 @@ figure,.timeline,tr,.box{break-inside:avoid}figure{padding:12px}
 <h2 id="app-title">指标和日志逐项判定手册</h2>
 <p>本附录按当前仓库的巡检目录、判定代码及四份日志演示登记生成。覆盖 162 个指标目录项、33 条唯一日志规则和 93 条离线复核资料。设备事件、恢复记录、人工参考与自动异常信号分别统计。客户特有的告警、私有日志及未登记的导出器字段不在清单内。</p>
 <p class="indexlinks"><a href="#app-metrics">A　指标逐项表</a><a href="#app-logs">B　日志规则</a><a href="#app-evidence">C　事件与故障码</a><a href="#app-source">D　来源与配置</a></p>
-<aside>本版对全部指标定义了执行规则。目录覆盖不等于现场数据覆盖。原 45 个模拟字段中，43 项要求显式映射到同义的现场字段，2 项派生状态限回放核对。当前规则版本为 <code>inspection-reference-v12</code>，另有 4 项训练字段需现场映射。</aside>
+<aside>本版对全部指标定义了执行规则。目录覆盖不等于现场数据覆盖。原 45 个模拟字段中，43 项要求显式映射到同义的现场字段，2 项派生状态限回放核对。当前规则版本为 <code>inspection-review-v14</code>，另有 4 项训练字段需现场映射。</aside>
 <h3 id="app-metrics">A　指标逐项表</h3>
 <p><b>直接信号 9</b>　<b>内置候选 16</b>　<b>状态与变化 49</b>　<b>窗内变化 82</b>　<b>辅助分母 3</b>　<b>事件证据 1</b>　<b>辅助证据 2</b></p>
 <p>9 项直接信号、16 项内置候选、49 项状态或变化检查、82 项窗内偏移，以及 6 项独立证据检查。每项都有程序分支。3 项分母检查连续性和有效增量，1 项错误码按来源和非零值核验，2 项派生状态只检查原始回放，不把同一事件计为第二个故障。</p>
@@ -673,8 +673,8 @@ figure,.timeline,tr,.box{break-inside:avoid}figure{padding:12px}
 <tr data-metric="kube_pod_container_status_ready" data-method="状态与变化"><td data-label="检查项与来源"><b>容器就绪</b><code>kube_pod_container_status_ready</code><small>Pod 容器 · <a href="#src-k8s">kube-state-metrics</a></small></td><td data-label="程序执行条件"><b class="tag">状态与变化</b>容器就绪由 1 变为 0。</td><td data-label="现场复核与排除条件">容器就绪由 1 变为 0。初始未就绪时先核对生命周期</td></tr>
 <tr data-metric="kube_pod_container_status_restarts_total" data-method="状态与变化"><td data-label="检查项与来源"><b>容器重启次数</b><code>kube_pod_container_status_restarts_total</code><small>Pod 容器 · <a href="#src-k8s">kube-state-metrics</a></small></td><td data-label="程序执行条件"><b class="tag">状态与变化</b>相同 Pod UID 和容器的重启计数有新增。</td><td data-label="现场复核与排除条件">相同 Pod UID 和容器的重启计数有新增。与 K8s 事件和退出原因核对，排除主动重启</td></tr>
 <tr data-metric="kube_pod_container_status_waiting_reason" data-method="状态与变化"><td data-label="检查项与来源"><b>容器等待原因</b><code>kube_pod_container_status_waiting_reason</code><small>容器等待 · <a href="#src-k8s">kube-state-metrics</a></small></td><td data-label="程序执行条件"><b class="tag">状态与变化</b>选定的异常等待原因位为 1 时记录。</td><td data-label="现场复核与排除条件">选定的异常等待原因位为 1 时记录。排除 ContainerCreating 等正常过渡，序列缺失不等于无异常</td></tr>
-</tbody></table></div><div class="listing"><h4 id="rules-train">训练 · 8 项</h4><table><thead><tr><th scope="col">检查项与来源</th><th scope="col">程序执行条件</th><th scope="col">现场复核与排除条件</th></tr></thead><tbody><tr data-metric="sre_training_step_duration_seconds" data-method="窗内变化"><td data-label="检查项与来源"><b>已完成 Step 耗时</b><code>sre_training_step_duration_seconds</code><small>作业 · <a href="#src-lab">CPU Demo</a></small></td><td data-label="程序执行条件"><b class="tag">窗内变化</b>完成步或阶段耗时持续升高，核实同轮次、角色、负载和保存动作。可选策略：末尾 N 点均满足现场比较条件才列候选。现场需另映射实际字段。 可选自动历史与同组比较（原值）。</td><td data-label="现场复核与排除条件">同配置与负载下稳定，超过作业告警线查训练阶段。对比相同训练阶段、配置和工作量下的历史更新，保留超时步的实际结束时间。最近值会重复抓取，按实际更新去重。保存、评估与重算切换分开。</td></tr>
-<tr data-metric="sre_training_last_step_timestamp_seconds" data-method="状态与变化"><td data-label="检查项与来源"><b>最近完成时间</b><code>sre_training_last_step_timestamp_seconds</code><small>作业 · <a href="#src-lab">CPU Demo</a></small></td><td data-label="程序执行条件"><b class="tag">状态与变化</b>窗口结束距最近完成时间超过登记的进度时限才提示。不能据此判 Hang。现场需另映射实际字段。</td><td data-label="现场复核与排除条件">持续推进，超过作业更新周期先查日志与采集心跳。用观测时刻减最近完成时间。超过作业允许更新间隔时查采集及进程状态。超时不能直接判停滞、节点故障或数据缺失。</td></tr>
+</tbody></table></div><div class="listing"><h4 id="rules-train">训练 · 8 项</h4><table><thead><tr><th scope="col">检查项与来源</th><th scope="col">程序执行条件</th><th scope="col">现场复核与排除条件</th></tr></thead><tbody><tr data-metric="sre_training_step_duration_seconds" data-method="窗内变化"><td data-label="检查项与来源"><b>已完成 Step 耗时</b><code>sre_training_step_duration_seconds</code><small>作业 · <a href="#src-lab">CPU Demo</a></small></td><td data-label="程序执行条件"><b class="tag">窗内变化</b>用前 20 个可用观测建立动态参考。可对齐最近完成时间时折叠重复读数。仅为窗口线索，不能按抓取次数确认慢步数。现场需另映射实际字段。 可选自动历史与同组比较（原值）。</td><td data-label="现场复核与排除条件">在可比历史中筛查作业耗时偏移，独立步数需核对步号。对比相同训练阶段、配置和工作量下的历史更新，保留超时步的实际结束时间。最近值会重复抓取，按实际更新去重。保存、评估与重算切换分开。</td></tr>
+<tr data-metric="sre_training_last_step_timestamp_seconds" data-method="状态与变化"><td data-label="检查项与来源"><b>最近完成时间</b><code>sre_training_last_step_timestamp_seconds</code><small>作业 · <a href="#src-lab">CPU Demo</a></small></td><td data-label="程序执行条件"><b class="tag">状态与变化</b>按最近有效推进间隔的中位数和 MAD 计算动态期限，至少五个正间隔。仅提示进度延迟，不能据此判 Hang。现场需另映射实际字段。</td><td data-label="现场复核与排除条件">对照历史推进间隔，延迟时先查日志与采集心跳。用观测时刻减最近完成时间。超过作业允许更新间隔时查采集及进程状态。超时不能直接判停滞、节点故障或数据缺失。</td></tr>
 <tr data-metric="sre_training_phase_duration_seconds" data-method="窗内变化"><td data-label="检查项与来源"><b>阶段耗时</b><code>sre_training_phase_duration_seconds</code><small>阶段 · <a href="#src-lab">CPU Demo</a></small></td><td data-label="程序执行条件"><b class="tag">窗内变化</b>完成步或阶段耗时持续升高，核实同轮次、角色、负载和保存动作。可选策略：末尾 N 点均满足现场比较条件才列候选。现场需另映射实际字段。 可选自动历史与同组比较（原值）。</td><td data-label="现场复核与排除条件">同角色同负载稳定，拉长时查取数、计算或通信记录。同一步、同角色比较墙钟和进程 CPU 时间，作为取数、主机或等待方向的线索。CPU 时间可能多线程累加。墙钟减 CPU 不能直接当网络等待。</td></tr>
 <tr data-metric="sre_training_phase_cpu_seconds" data-method="窗内变化"><td data-label="检查项与来源"><b>阶段 CPU 时间</b><code>sre_training_phase_cpu_seconds</code><small>阶段 · <a href="#src-lab">CPU Demo</a></small></td><td data-label="程序执行条件"><b class="tag">窗内变化</b>同一 Rank 和阶段 CPU 耗时持续偏移，联查阶段墙钟及等待。可选策略：末尾 N 点均满足现场比较条件才列候选。现场需另映射实际字段。 可选自动历史与同组比较（原值）。</td><td data-label="现场复核与排除条件">与阶段墙钟联合观察，显著偏离查调度和等待。同一步、同角色比较墙钟和进程 CPU 时间，作为取数、主机或等待方向的线索。CPU 时间可能多线程累加。墙钟减 CPU 不能直接当网络等待。</td></tr>
 <tr data-metric="sre_training_tokens_per_second" data-method="窗内变化"><td data-label="检查项与来源"><b>训练有效吞吐 tokens/s</b><code>sre_training_tokens_per_second</code><small>训练尝试 · <a href="#src-lab">训练日志适配</a></small></td><td data-label="程序执行条件"><b class="tag">窗内变化</b>相同批量和阶段下有效吞吐持续降低。可选策略：末尾 N 点均满足现场比较条件才列候选。现场需另映射实际字段。 可选自动历史与同组比较（原值）。</td><td data-label="现场复核与排除条件">相同批量和阶段下有效吞吐持续降低。项目归一化名称，需框架日志显式映射。不可把同一训练事件重复抓取当作多个独立样本</td></tr>
@@ -760,28 +760,28 @@ log_scan.sources[].rules[].rate
 <p class="kicker">附录　/　模块一 · 开发工作量　2026-12-29</p>
 <h2>集群智能巡检开发规模</h2>
 <p>按可独立验证的功能归类，巡检包含 <b>12 个功能模块、54 项特性</b>。其中 9 个核心模块提供 44 项特性，另有 3 个配套模块负责夜莺交互、管理展示和模拟验证。</p>
-<aside><b>实现代码 11,125 行</b>，其中巡检核心 9,209 行，专用配套 1,916 行。另有 5,698 行自动化测试，包含 298 个 Python 测试函数或方法。代码量反映当前源码规模，无法据此推算投入人天。</aside>
+<aside><b>实现代码 11,453 行</b>，其中巡检核心 9,353 行，专用配套 2,100 行。另有 5,885 行自动化测试，包含 311 个 Python 测试函数或方法。代码量反映当前源码规模，无法据此推算投入人天。</aside>
 <h3>功能分解</h3>
-<table><thead><tr><th>功能模块</th><th>特性数</th><th>已实现的功能</th><th>物理行数</th></tr></thead><tbody><tr><td data-label="功能模块">任务管理</td><td data-label="特性数">5</td><td data-label="已实现的功能">计划校验与发布、事故窗口解析、作业重名消歧、任务去重与并发控制、进度和历史回查</td><td data-label="物理行数">1,181</td></tr>
+<table><thead><tr><th>功能模块</th><th>特性数</th><th>已实现的功能</th><th>物理行数</th></tr></thead><tbody><tr><td data-label="功能模块">任务管理</td><td data-label="特性数">5</td><td data-label="已实现的功能">计划校验与发布、事故窗口解析、作业重名消歧、任务去重与并发控制、进度和历史回查</td><td data-label="物理行数">1,199</td></tr>
 <tr><td data-label="功能模块">资产与作业归属</td><td data-label="特性数">4</td><td data-label="已实现的功能">库存对账、历史分配快照、按时段匹配作业成员、缺测对象核对</td><td data-label="物理行数">534</td></tr>
 <tr><td data-label="功能模块">数据源与现场适配</td><td data-label="特性数">5</td><td data-label="已实现的功能">夜莺代理查询、指标与标签映射、日志字段适配、现场采样核对、请求预算预检</td><td data-label="物理行数">721</td></tr>
 <tr><td data-label="功能模块">领域编排与降级</td><td data-label="特性数">5</td><td data-label="已实现的功能">领域能力配置、按身份分派、查询配额与超时控制、故障隔离、领域覆盖对账</td><td data-label="物理行数">398</td></tr>
-<tr><td data-label="功能模块">批量取证与告警</td><td data-label="特性数">4</td><td data-label="已实现的功能">分批扫描、查询限额与重试、活动及历史告警检索、告警去重与覆盖核验</td><td data-label="物理行数">1,305</td></tr>
-<tr><td data-label="功能模块">指标判定</td><td data-label="特性数">7</td><td data-label="已实现的功能">指标适用性检查、内置判据、现场阈值覆盖、厂商条件判定、窗内变化检测、历史及同类基线比较、逐项判定台账</td><td data-label="物理行数">2,093</td></tr>
+<tr><td data-label="功能模块">批量取证与告警</td><td data-label="特性数">4</td><td data-label="已实现的功能">分批扫描、查询限额与重试、活动及历史告警检索、告警去重与覆盖核验</td><td data-label="物理行数">1,307</td></tr>
+<tr><td data-label="功能模块">指标判定</td><td data-label="特性数">7</td><td data-label="已实现的功能">指标适用性检查、内置判据、现场阈值覆盖、厂商条件判定、窗内变化检测、历史及同类基线比较、逐项判定台账</td><td data-label="物理行数">2,212</td></tr>
 <tr><td data-label="功能模块">日志判定</td><td data-label="特性数">4</td><td data-label="已实现的功能">模式与故障码匹配、投递完整性检查、事件去重与恢复识别、异常频率比较</td><td data-label="物理行数">705</td></tr>
-<tr><td data-label="功能模块">联合诊断与报告</td><td data-label="特性数">6</td><td data-label="已实现的功能">事件与共享域关联、跨指标交叉复核、按预算补查、按对象汇总证据、证据分页回查、离线报告导出</td><td data-label="物理行数">1,907</td></tr>
+<tr><td data-label="功能模块">联合诊断与报告</td><td data-label="特性数">6</td><td data-label="已实现的功能">事件与共享域关联、跨指标交叉复核、按预算补查、按对象汇总证据、证据分页回查、离线报告导出</td><td data-label="物理行数">1,912</td></tr>
 <tr><td data-label="功能模块">训练中断与专项工具</td><td data-label="特性数">4</td><td data-label="已实现的功能">Kubernetes 作业与事件查询、MindCluster 拓扑读取、失败 Pod 核实、专项诊断提交与回查</td><td data-label="物理行数">365</td></tr>
 <tr><td data-label="功能模块">夜莺 AI 巡检交互</td><td data-label="特性数">3</td><td data-label="已实现的功能">原生巡检卡、可配置进度跟踪、完成后自动解读</td><td data-label="物理行数">114</td></tr>
 <tr><td data-label="功能模块">巡检配置与展示</td><td data-label="特性数">3</td><td data-label="已实现的功能">巡检配置预览、模拟结果查看、巡检大盘生成与发布</td><td data-label="物理行数">872</td></tr>
-<tr><td data-label="功能模块">A3 巡检模拟</td><td data-label="特性数">4</td><td data-label="已实现的功能">千卡模拟拓扑、指标与日志生成、手动故障注入、模拟计划登记与回放</td><td data-label="物理行数">930</td></tr></tbody></table>
+<tr><td data-label="功能模块">A3 巡检模拟</td><td data-label="特性数">4</td><td data-label="已实现的功能">千卡模拟拓扑、指标与日志生成、手动故障注入、模拟计划登记与回放</td><td data-label="物理行数">1,114</td></tr></tbody></table>
 <p>前 9 项为核心模块，最后三项为配套。每项特性按表内一个可验证行为计数，使用顿号分隔。162 个指标目录项、33 条日志规则和两张预设卡均不逐项叠加。源码实现、合成回放和现场验收的边界见<a href="#p5">本地验证说明</a>。</p>
 <h3>代码量与统计边界</h3>
-<table><thead><tr><th>类别</th><th>文件数</th><th>物理行数</th><th>非空行数</th></tr></thead><tbody><tr><td data-label="类别">巡检核心</td><td data-label="文件数">51</td><td data-label="物理行数">9,209</td><td data-label="非空行数">8,456</td></tr>
-<tr><td data-label="类别">专用配套</td><td data-label="文件数">14</td><td data-label="物理行数">1,916</td><td data-label="非空行数">1,766</td></tr>
-<tr><td data-label="类别">实现小计</td><td data-label="文件数">65</td><td data-label="物理行数">11,125</td><td data-label="非空行数">10,222</td></tr>
-<tr><td data-label="类别">自动化测试</td><td data-label="文件数">41</td><td data-label="物理行数">5,698</td><td data-label="非空行数">5,136</td></tr>
-<tr><td data-label="类别">实验、验收及文档生成工具</td><td data-label="文件数">34</td><td data-label="物理行数">5,204</td><td data-label="非空行数">4,675</td></tr>
-<tr><td data-label="类别">全部统计文件</td><td data-label="文件数">140</td><td data-label="物理行数">22,027</td><td data-label="非空行数">20,033</td></tr></tbody></table>
+<table><thead><tr><th>类别</th><th>文件数</th><th>物理行数</th><th>非空行数</th></tr></thead><tbody><tr><td data-label="类别">巡检核心</td><td data-label="文件数">51</td><td data-label="物理行数">9,353</td><td data-label="非空行数">8,595</td></tr>
+<tr><td data-label="类别">专用配套</td><td data-label="文件数">14</td><td data-label="物理行数">2,100</td><td data-label="非空行数">1,933</td></tr>
+<tr><td data-label="类别">实现小计</td><td data-label="文件数">65</td><td data-label="物理行数">11,453</td><td data-label="非空行数">10,528</td></tr>
+<tr><td data-label="类别">自动化测试</td><td data-label="文件数">43</td><td data-label="物理行数">5,885</td><td data-label="非空行数">5,288</td></tr>
+<tr><td data-label="类别">实验、验收及文档生成工具</td><td data-label="文件数">35</td><td data-label="物理行数">5,608</td><td data-label="非空行数">5,050</td></tr>
+<tr><td data-label="类别">全部统计文件</td><td data-label="文件数">143</td><td data-label="物理行数">22,946</td><td data-label="非空行数">20,866</td></tr></tbody></table>
 <p>按工作区快照统计。物理行含注释和空行，非空行仍含注释。实现小计为前两行之和，合计时每个文件只计一次。实验、验收和生成工具单列。排除灰障定界、上游夜莺、通用工具桥等共享文件、依赖、配置、数据、Skill 文本、生成报告和归档。专用前端源码计入配套。共享文件中的巡检改动未拆分计行，统计范围偏保守。</p>
 <details><summary>展开文件清单与复算方式</summary>
 <p>以下路径相对 modules。测试统计 cluster_inspection/tests 及下列四个专用测试文件。实验工具包含 cluster_inspection/lab 和 src/render_catalog.py。目录扫描只计非空 Python 和 Go 文件。</p>

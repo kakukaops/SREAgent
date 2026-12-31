@@ -29,7 +29,7 @@ BRIEF = "get_inspection_brief"
 TOOLS = {BRIEF, PLANS, START, STATUS, SUMMARY, EVIDENCE, DIAGNOSIS, workflow.MANUAL, workflow.HISTORY}
 DETAIL_KINDS = {"node_event", "domain_event", "baseline", "code_event", "log_event", "log_context"}
 MAX_ACTIVE = 8
-RESULT_VERSION = "inspection-reference-v12"  # invalidate old summaries on rule/identity changes
+RESULT_VERSION = "inspection-review-v14"  # invalidate old summaries on rule/identity changes
 
 
 def _unique_fields(pairs):
@@ -131,7 +131,8 @@ def validate_registry(config, namespace):
 
 class Inspections:
     """One process per state file. No user-provided paths or backend parameters."""
-    def __init__(self, database, namespace, path, *, fetch=batch.post, selector=None, clock=time.time, alert_fetch=alerts.get):
+    def __init__(self, database, namespace, path, *, fetch=batch.post, selector=None, clock=time.time, alert_fetch=alerts.get, attachment=None):
+        self.attachment = attachment
         self.database, self.namespace, self.path = database, namespace, Path(path)
         self.fetch, self.selector, self.clock = fetch, selector, clock
         self.lock = threading.RLock()
@@ -180,6 +181,8 @@ class Inspections:
                     at REAL, namespace TEXT, actor TEXT, operation TEXT, target TEXT, status INTEGER
                 );
             """)
+            if attachment:
+                db.execute("CREATE TABLE IF NOT EXISTS inspection_view_versions(job TEXT PRIMARY KEY, version TEXT)")
             pending = db.execute("""SELECT j.*,r.registration FROM inspection_jobs j
                 LEFT JOIN inspection_runs r ON j.id=r.job WHERE namespace=? AND state IN ('queued','running')""",
                 (namespace,)).fetchall()
@@ -262,6 +265,10 @@ class Inspections:
             if active >= MAX_ACTIVE:
                 raise ToolError(429, "inspection queue full")
             task = uuid.uuid4().hex
+            if self.attachment:
+                bound = self.attachment.version(item)
+                if bound:
+                    db.execute("INSERT INTO inspection_view_versions VALUES (?,?)",(task,bound))
             if "policy" in item["plan"]:
                 db.execute("INSERT OR IGNORE INTO inspection_policies VALUES (?,?)",
                            (registration, batch.encode(item["plan"]["policy"])))
@@ -456,9 +463,19 @@ class Inspections:
         if current[1] == original:
             return current
         if row["state"] == "completed" and any(fingerprint(current[0], v) == original
-                                                  for v in ("inspection-a3-v11", "inspection-catalog-v10", "inspection-library-v9", "inspection-rules-v8", "inspection-joint-v7", "inspection-metrics-v6", "inspection-policy-v5", "inspection-logs-v4")):
+                                                  for v in ("inspection-step-history-v13", "inspection-reference-v12", "inspection-a3-v11", "inspection-catalog-v10", "inspection-library-v9", "inspection-rules-v8", "inspection-joint-v7", "inspection-metrics-v6", "inspection-policy-v5", "inspection-logs-v4")):
             # Exact legacy registration only. Do not reuse old summaries for a new run.
             return current
+        # Old demo plans wrote the retired progress field. Accept only an exact
+        # reconstruction of that completed v12 registration, never new work.
+        plan = current[0]["plan"]
+        if (row["state"] == "completed" and plan["source"] == "synthetic"
+                and plan["inspection_id"] == "a3-inspection"
+                and plan["cluster_id"] in ("synthetic-a3-1024", "synthetic-a3-inspection")
+                and "progress_limit_ms" not in plan):
+            legacy = dict(current[0], plan=dict(plan, progress_limit_ms=30000))
+            if fingerprint(legacy, "inspection-reference-v12") == original:
+                return (legacy, original, *current[2:])
         # Archived reports may only survive policy-only changes. Never relax a
         # changed user, source, inventory, workload or time-window authorization.
         if row["state"] != "completed" or "policy" not in current[0]["plan"]:
@@ -566,10 +583,13 @@ class Inspections:
                 domains = domain_coverage.load(db, task)
                 if domains and domains != domain_coverage.collect(db, task, registration[0]):
                     raise ValueError("inconsistent domain evidence")
-                return render(records(), task_id=task, domain_results=domains, metric_summary=audit, metric_tables=tables, combined=combined,
+                html = render(records(), task_id=task, domain_results=domains, metric_summary=audit, metric_tables=tables, combined=combined,
                               diagnosis=json.loads(row["diagnosis"] or "null"),
                               log_checks=log_scan.load(db, task) if "log_scan" in registration[0] else None,
                               alert_scan=scan).encode("utf-8")
+                if self.attachment:
+                    return self.attachment.attach(db,task,registration[0],json.loads(row["summary"]),combined,html)
+                return html
             except (ValueError, TypeError, KeyError, IndexError, OverflowError) as exc:
                 raise ToolError(409, "inspection evidence inconsistent") from exc
 

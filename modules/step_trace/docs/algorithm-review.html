@@ -15,7 +15,7 @@
 <h2>一、当前代码允许走到哪一步</h2>
 <p>源码位于 modules/step_trace/src。下列限制适用于当前观测入口。图中下行是应保留的信息，现有实现尚未全部输出。</p>
 <table><tr><th>判断</th><th>当前条件</th><th>定界上限</th></tr>
-<tr><td>作业慢步</td><td>fault_isolation.py 的 baseline 要求同桶至少五个健康样本，严格超过健康中位数的 1.10 倍和 P95，连续三步才 confirmed。</td><td>按<a href="minimum-evidence.html#p2">已有逐步回放</a>，单次极慢、隔步慢、每次只慢两步均未启动。周期中若有连续三步超限可触发。超时不判 Hang。</td></tr>
+<tr><td>作业慢步</td><td>fault_isolation.py 的 baseline 要求同桶至少五个健康样本，严格超过<a href="../../cluster_inspection/docs/step-baseline.html">动态上界</a>，连续三步才 confirmed。</td><td><a href="minimum-evidence.html#p2">早期回放</a>保留历史结论。现行路径允许同一可比段最近十步内的第二次超限进入调查，单次只留证。周期中若有连续三步超限可触发。超时不判 Hang。</td></tr>
 <tr><td>候选</td><td>rank_screening.py 比较自身历史和同组中心，常规路径至少两次命中。observed_window.py 在有空位时可用同次通信迟到者补查。</td><td>迟到只提供查询线索。整组偏移或共享通信慢可报域，不能把全组都判为异常。</td></tr>
 <tr><td>节点支持</td><td>node_scope.py 核对绑定、可比工作量、同 Rank 同阶段超健康值 10% 的至少两步且含目标步，并要求匹配的资源旁证。等待排除的缺省处理见下表。</td><td>以事故时 UID 去重。同机多卡合并，跨机分别复核。绑定缺失、仅一步阶段信息、工作量不同的独立回放均无复核节点。</td></tr></table>
 <h2 id="wait">二、删除证据能让结论变强</h2>

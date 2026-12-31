@@ -430,6 +430,7 @@ bash deploy/site-assist.sh build field field-all all</pre>
 
 <section id="p07"><h2>07　Prometheus 对接和指标映射</h2><p>9.4.0-sre.9 的<a href="../../docs/system/ascend-sre-brief.html#appendix">判定规则附录</a>覆盖指标、日志与人工复核资料。所有 162 个目录项都有程序判据或证据检查。先核对目标清单及字段映射，已有现场策略和双基线优先。芯片频率阈值需在 baseline.members 登记对应节点与 Die 的有效绑定及已核实的活跃负载。规则版本更新会生成独立任务，切换前按授权留存原报告。</p>
 <h3 id="reference-groups">可选历史查询与同组比较</h3>
+<p>自动历史对比需核对依赖字段。对 AI Core 频率同时登记同一 Die 的 AI Core 利用率，对 Step 耗时同时登记最近完成时间。配置原始字段、标签和时间单位，并预留每个分片的两项历史查询预算。缺字段、时间错位、空闲卡或重复完成记录不得形成双侧候选。其他独立检查继续执行。<a href="../../modules/cluster_inspection/docs/review-fixes.html">规则复测与配置</a></p>
 <p>参考<a href="../../modules/cluster_inspection/examples/reference-groups.json">六节点模拟计划</a>。在 plan 增加 reference_groups，复用夜莺数据源 ID、标签、单位与库存。先预检再小范围验证。</p>
 <ol><li>每组指定 metric、objects、cohort、revision。对象使用库存完整标签，比例指标同时登记分母，光模块温度和电压还须登记在位指标。同一指标不与旧 baseline 混用。</li>
 <li>确认规格、角色、活跃负载、阶段、采样和对象绑定一致后才设 verified=true。按节点 UID、交换机 UID、Rank、尝试或运行 ID 识别独立代表。每组同一个代表只选一个对象，至少 6 个代表。不能用同机多个盘充当多台主机。</li>
@@ -440,7 +441,7 @@ bash deploy/site-assist.sh build field field-all all</pre>
 <p>旧的纯固定计划可在与 plan 同级的位置加 cross_checks=true 启用联合分析。常规工作流、带日志、告警或自动历史的任务默认开启，可用 false 关闭新增组合提示。移除 reference_groups 和新增日志库登记即可恢复原查询范围。</p>
 <p><b>首次使用全量规则。</b> 在 plan 登记 max_gap_ms。窗内变化规则至少需要 23 个连续有效采样点，相邻增量、速率和比值需要 24 点。15 秒采样要为 24 点预留至少 345 秒并考虑抖动。首批可先预检查询量。窗口过短时保持未决，不应为凑点数增加训练负担。</p>
 <p><a href="../../docs/system/a3-inspection-review.html">A3 核心评审</a>列出各域可用条件。按实际采样周期和适用资产确定检查范围。K8s 按事故时 UID 映射，节点条件需区分 condition 与 status，PVC 确认驱动支持。4 项训练日志归一指标须显式映射，重复抓取同一次保存不能用于计算持续偏移。examples/a3-log-incident.json 为合成计划，现场需替换索引、模板、对象、告警绑定和投递心跳。</p>
-<p>模板名以 _X 结尾时在库存中给出 link 或 lane 的非负十进制编号。程序按编号分批，将 X 替换为数字，或使用映射后的统一序列及对应编号标签。up 按 job 和 instance 归属，作业阶段按 namespace、run_id、rank 和 phase 归属。非设备对象不发起伪造的设备日志查询。最近完成时间为 Unix 秒，延迟线由 progress_limit_ms 给定。</p>
+<p>模板名以 _X 结尾时在库存中给出 link 或 lane 的非负十进制编号。程序按编号分批，将 X 替换为数字，或使用映射后的统一序列及对应编号标签。up 按 job 和 instance 归属，作业阶段按 namespace、run_id、rank 和 phase 归属。非设备对象不发起伪造的设备日志查询。最近完成时间为 Unix 秒。按至少 5 个有效历史推进间隔计算动态期限，旧字段 progress_limit_ms 仅保留登记兼容性。不要登记固定 Step 耗时门限。对齐同一作业的完成时刻和耗时，遇到不同轮次或工作量切换时分开查询。没有逐步数据只能筛查窗口。</p>
 <p>原模拟字段只在合成输入中可直接查询。客户现场需显式映射同义指标并确认单位，两个派生回放状态不接现场。每条判据的条件、来源与局限见<a href="../../docs/system/inspection-rule-sources.html#metrics">规则台账</a>。</p>
 <p><strong>先核对客户原始值。</strong> 选取一个具体物理节点、一个芯片、一个有连续样本的 5 分钟历史窗口。在客户查询台和夜莺使用同一查询时间。下例与试点模板一致，实际名称来自客户样本。</p>
 <pre><code class="language-text">site_chip_fault{cluster=&quot;replace-cluster&quot;,host_uid=&quot;replace-node&quot;,die=&quot;0&quot;}

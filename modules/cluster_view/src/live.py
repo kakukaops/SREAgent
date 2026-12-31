@@ -1,5 +1,5 @@
 """Read preset positions only on the live side of the view."""
-from modules.simulation.src import inspection_data as sim, inspection_fabric as fabric
+from modules.simulation.src import inspection_data as sim, inspection_fabric as fabric, targets
 
 
 def live(inv, control):
@@ -7,13 +7,30 @@ def live(inv, control):
         state = control.read()
     scene = state.get("fault", "healthy")
     last = (state.get("events") or [{}])[-1]
-    title = sim.SCENES[scene]
+    target=state.get("target")
+    focus=targets.resolve(target) if target else None
+    title=targets.title(scene,target,sim.SCENES)
     items = []
 
     def mark(obj, kind, text, endpoint=None):
         items.append(dict(obj=obj, kind=kind, text=text, endpoint=endpoint))
 
-    if scene in {"switch-fault","lingqu-fault","ub-shared","electrical","roce-link","optics","codes"}:
+    if focus:
+        if scene!="healthy":
+            if focus.rail and scene=="roce-link":
+                source,backup,peer,peer_backup=focus.rail
+                mark(inv.dual.dies[source]["roce"],"bad","本端 RoCE 断链",list(focus.ports[0].identity))
+                mark(backup,"impact","本端备用口承载两路流量")
+                mark(peer,"impact","对端原口健康，通信同步迁移")
+                mark(peer_backup,"impact","对端备用口承载两路流量")
+            elif focus.edges:
+                for key,port in zip(focus.edges,focus.affected,strict=True):
+                    mark(key,"bad",title,list(port.identity))
+                    if scene=="ub-shared":
+                        mark(fabric.NODES[port.node],"impact","预设受影响的下联主机")
+            else:
+                mark(target,{"scrape":"gap","idle":"pending"}.get(scene,"bad"),title)
+    elif scene in {"switch-fault","lingqu-fault","ub-shared","electrical","roce-link","optics","codes"}:
         for port in fabric.ports():
             if not fabric.hit(port,scene):
                 continue
@@ -43,5 +60,6 @@ def live(inv, control):
                 mark(node,"impact",title)
             else:
                 mark(node,"bad",sim.SCENES[local])
-    return dict(scene=scene, title=title, running=state["running"], since=last.get("@timestamp"),
+    return dict(scene=scene, title=title,target=target,
+                extra_ports=[list(p.identity) for p in focus.ports] if focus else [], running=state["running"], since=last.get("@timestamp"),
                 revision=str(last.get("event_id","initial"))+"-"+str(state["running"]), items=items)
