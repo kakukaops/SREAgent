@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import sqlite3
 import uuid
+import zlib
 import time
 import threading
 from collections import Counter
@@ -29,7 +30,7 @@ BRIEF = "get_inspection_brief"
 TOOLS = {BRIEF, PLANS, START, STATUS, SUMMARY, EVIDENCE, DIAGNOSIS, workflow.MANUAL, workflow.HISTORY}
 DETAIL_KINDS = {"node_event", "domain_event", "baseline", "code_event", "log_event", "log_context"}
 MAX_ACTIVE = 8
-RESULT_VERSION = "inspection-review-v14"  # invalidate old summaries on rule/identity changes
+RESULT_VERSION = "inspection-die-v15"  # invalidate old summaries on rule/identity changes
 
 
 def _unique_fields(pairs):
@@ -181,6 +182,7 @@ class Inspections:
                     at REAL, namespace TEXT, actor TEXT, operation TEXT, target TEXT, status INTEGER
                 );
             """)
+            db.execute("CREATE TABLE IF NOT EXISTS inspection_expansions(job TEXT PRIMARY KEY, snapshot BLOB NOT NULL)")
             if attachment:
                 db.execute("CREATE TABLE IF NOT EXISTS inspection_view_versions(job TEXT PRIMARY KEY, version TEXT)")
             pending = db.execute("""SELECT j.*,r.registration FROM inspection_jobs j
@@ -232,14 +234,28 @@ class Inspections:
             db.execute("INSERT INTO inspection_audit VALUES (?,?,?,?,?,?)",
                        (self.clock(), self.namespace, actor, operation, str(target)[:128], status))
 
+    @staticmethod
+    def _frozen(db, task, registration):
+        # Called only after checking the original registered plan and its owner.
+        row = db.execute("SELECT snapshot FROM inspection_expansions WHERE job=?", (task,)).fetchone()
+        if not row:
+            return registration
+        item, total, requests, preview = json.loads(zlib.decompress(row[0]))
+        return item, registration[1], total, requests, preview
+
     def _submit(self, owner, plan_id, request=None):
         plans = self.plans
         if not isinstance(plan_id, str) or plan_id not in plans or owner not in plans[plan_id][0]["users"]:
             raise ToolError(404, "inspection plan unavailable")
         item, registration, total, _, _ = plans[plan_id]
         now = self.clock()
+        expanded = None
         if request:
             try:
+                if self.attachment:
+                    expanded = self.attachment.expand(item, request)
+                    if expanded:
+                        item, digest, total, costs, preview = expanded
                 concrete = workflow.materialize(item, request)
                 base, *_ = fleet.prepare(concrete["plan"], fleet.Budget(**item["budget"]).size)
                 if "log_scan" in concrete:
@@ -251,6 +267,8 @@ class Inspections:
             except ValueError as exc:
                 raise ToolError(400, "window incompatible with plan") from exc
         key = {k: v for k, v in request.items() if k != "preview"} if request else None
+        if expanded:
+            key = dict(key, sampled_inventory=digest)
         if request and request["trigger"] == "alert":
             key = ["alert", request["rule_id"], request["event_id"]]
         version = hashlib.sha256(batch.encode([registration, key])).hexdigest() if key else registration
@@ -265,6 +283,9 @@ class Inspections:
             if active >= MAX_ACTIVE:
                 raise ToolError(429, "inspection queue full")
             task = uuid.uuid4().hex
+            if expanded:
+                snapshot = zlib.compress(batch.encode([item, total, costs, preview]), level=1)
+                db.execute("INSERT INTO inspection_expansions VALUES (?,?)", (task,snapshot))
             if self.attachment:
                 bound = self.attachment.version(item)
                 if bound:
@@ -376,7 +397,8 @@ class Inspections:
                 if not self.allowed(row, row["registration"]):
                     raise PermissionError("registration revoked")
                 request = json.loads(row["request"])
-                registered = self.plans[row["plan"]][0]
+                registration = self._frozen(db, task, self.plans[row["plan"]])
+                registered = registration[0]
                 item = workflow.materialize(registered, request)
                 deadline = time.monotonic() + (row["deadline"] - self.clock())
                 cfg = item.get("workflow")
@@ -405,7 +427,6 @@ class Inspections:
                 # Keep the first ES page per planned entity slice ahead of extra pages and retries.
                 first_pass = budget
                 if "log_scan" in item:
-                    registration = self.plans[row["plan"]]
                     raw_requests = registration[4]["log_queries"]
                     first_pages = registration[3]["es"] - raw_requests
                     reserve = min(raw_requests, max(0, budget.es_requests - max(1, first_pages)))
@@ -449,6 +470,13 @@ class Inspections:
                     db.execute("UPDATE inspection_runs SET diagnosis=? WHERE job=?", (batch.encode(diagnosis), task))
                     db.execute("UPDATE inspection_jobs SET state='completed',summary=? WHERE id=?",
                                (batch.encode(summary), task))
+                # Optional demo projection must never change a committed inspection result.
+                publish = getattr(self.attachment, "publish_dashboard", None)
+                if publish:
+                    try:
+                        publish(db, task, item, summary)
+                    except Exception:
+                        logging.exception("Could not publish simulation dashboard snapshot")
             except Exception:
                 db.rollback()
                 logging.exception("inspection task failed: %s", task)
@@ -463,7 +491,7 @@ class Inspections:
         if current[1] == original:
             return current
         if row["state"] == "completed" and any(fingerprint(current[0], v) == original
-                                                  for v in ("inspection-step-history-v13", "inspection-reference-v12", "inspection-a3-v11", "inspection-catalog-v10", "inspection-library-v9", "inspection-rules-v8", "inspection-joint-v7", "inspection-metrics-v6", "inspection-policy-v5", "inspection-logs-v4")):
+                                                  for v in ("inspection-review-v14", "inspection-step-history-v13", "inspection-reference-v12", "inspection-a3-v11", "inspection-catalog-v10", "inspection-library-v9", "inspection-rules-v8", "inspection-joint-v7", "inspection-metrics-v6", "inspection-policy-v5", "inspection-logs-v4")):
             # Exact legacy registration only. Do not reuse old summaries for a new run.
             return current
         # Old demo plans wrote the retired progress field. Accept only an exact
@@ -498,6 +526,7 @@ class Inspections:
         registration = self._read_registration(db, row) if row else None
         if not registration:
             raise ToolError(404, "inspection task unavailable")
+        registration = self._frozen(db, task, registration)
         if row["request"] and (request := json.loads(row["request"])):
             item = workflow.materialize(registration[0], request)
             preview = registration[4]

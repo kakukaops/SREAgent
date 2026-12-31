@@ -36,6 +36,7 @@ function short(id){
   if(chip)return chip.pod+" · P"+(chip.plane-1)+" · L2["+chip.index+"]";
   if(byNode.has(id))return byNode.get(id).slot+" · "+id;
   const [host,part,die]=id.split("/");
+  if(die==="optic"&&byHost.has(host))return byHost.get(host).slot+" / "+part+" / 400G 光模块";
   if(die?.startsWith("die-")&&byHost.has(host))return byHost.get(host).slot+" / "+part+" / "+die;
   if(byHost.has(host))return byHost.get(host).slot+" / "+(part?.startsWith("l1-p")?"L1["+(Number(part.slice(4))-1)+"]":part);
   if(id.includes("/l2-p"))return host+" · 模拟分组 "+id.split("cage").pop();
@@ -46,6 +47,7 @@ function project(){
   for(const it of items){
     if(it.edge)edgeMap.set(it.obj,it.edge);
     mark(it.obj,it.kind);
+    if(it.obj?.endsWith("/optic"))mark(it.obj.slice(0,-6),it.kind);
     const die=it.edge?.left.device||it.obj;
     if(die?.includes("/die-")){
       mark(die,it.kind);mark(die.split("/die-")[0],it.kind);
@@ -104,7 +106,7 @@ function overview(){
   return out;
 }
 function dieMap(){
-  if(!detail?.dies&&!detail?.die)return "";
+  if(!detail?.optic)return "";
   const pair=detail.dies||detail.pair;
   const d=pair[0];
   const rail=mode==="live"&&state?.scene==="roce-link"&&state.items.length===4&&state.target?.includes("/die-");
@@ -112,14 +114,22 @@ function dieMap(){
     '<div class="railNotice"><b>模拟借轨 · 双端同步切换</b>'+
     hint("原口 144 → 0 Gbit/s，备用口 144 → 176 Gbit/s。对端原口仍健康。")+
     state.items.map(it=>tile(it.edge?.left.device||it.obj,short(it.edge?.left.device||it.obj))).join("")+'</div>':"";
-  const body=pair.map(x=>'<div class="dieCol">'+tile(x.leaf,short(x.leaf))+
-    '<small>↕ '+esc(x.roce.split(":").pop())+'</small>'+
-    tile(x.roce,"独立光模块 "+x.phy+" · 200G")+'<small>↕ RoCE '+x.phy+'</small>'+
+  const optic=detail.optic;
+  const leaves=unique(pair.map(x=>x.leaf));
+  const body=pair.map(x=>'<div class="dieCol">'+
+    tile(x.roce,"逻辑口 "+x.index+" · 200G")+
+    '<small>参数面 IP　<code>'+esc(x.parameter_ip)+'</code></small>'+
+    '<small>↕ '+esc(short(x.leaf))+' / '+esc(x.roce.split(":").pop())+'</small>'+
     tile(x.id,"Die "+x.index+" · Phy-ID "+x.phy)+
     '<small>↓ 7 × 28 GB/s</small><div class="ubplanes">'+
     Object.entries(x.ub).map(([p,k])=>tile(k,"P"+(Number(p)-1))).join("")+'</div></div>').join("");
-  return '<section class="dieBox"><div class="flex">'+tile(d.card,"NPU "+d.card.split("-").pop())+
-    hint("模拟独立光模块 · 单向容量上限 · 按需采样")+'</div>'+migration+'<div class="diePair">'+body+'</div>'+
+  const down=mode==="live"&&state?.scene==="module-down"&&state.target===optic.id;
+  return '<section class="dieBox"><div class="flex">'+tile(d.card,"NPU "+optic.slot)+
+    hint("1 个物理光模块 · 2 个逻辑口 · 2 个模拟参数面 IP")+'</div>'+migration+
+    '<div class="center">'+leaves.map(x=>tile(x,short(x))).join("")+'</div>'+
+    '<div class="sharedOptic">'+tile(optic.id,"400G 共享光模块 · "+optic.serial)+
+    hint(down?"模块离位 · 双口均中断 · 同卡借轨不可用":(leaves.length>1?"对端分接，服务器侧仍共用一个模块":"双通道共用一个服务器侧面板口"))+
+    '</div><div class="opticFork"></div><div class="diePair">'+body+'</div>'+
     '<div class="center">'+tile(d.sio,"Die 0 ⇄ SIO ⇄ Die 1")+
     (detail.die?tile(detail.die.backup,"切换到另一 Die"):"")+'</div>'+
     hint("上方为 RoCE，底部 P0～P6 对应板载 L1。每 Die 灵衢 196 GB/s。")+'</section>';
@@ -129,7 +139,7 @@ function server(){
   const sw=view==="ub"?n.host+"/l1-p"+plane:n.leaf;
   const lower=view==="stack"?'<div class="server-ub"><b>灵衢 · 板载 L1</b><div class="ubplanes">'+
     unique(topol.chips.filter(c=>c.pod===n.pod).map(c=>c.plane)).map(p=>tile(n.host+"/l1-p"+p,"P"+(p-1))).join("")+'</div></div>':"";
-  return '<h2>'+esc(short(n.id))+'</h2>'+hint(n.host)+(detail?.die||detail?.dies?"":'<div class="center">'+tile(sw,(view==="stack"?"RoCE · ":"")+short(sw),"obj","fabric")+hint("↕ "+(view==="ub"?"P"+(plane-1)+" · 板载电连接":"RoCE 接入"))+'</div>')+'<div class="cards">'+
+  return '<h2>'+esc(short(n.id))+'</h2>'+hint(n.host)+(detail?.optic?"":'<div class="center">'+tile(sw,(view==="stack"?"RoCE · ":"")+short(sw),"obj","fabric")+hint("↕ "+(view==="ub"?"P"+(plane-1)+" · 板载电连接":"RoCE 接入"))+'</div>')+'<div class="cards">'+
     Array.from({length:8},(_,i)=>tile(n.host+"/npu-"+i,"NPU "+i)).join("")+'</div>'+dieMap()+lower+'<h3>主机资源证据</h3><div class="grid">'+
     [["CPU",/cpu|load1/i],["内存",/memory|oom|内存/i],["磁盘",/disk|io_|磁盘|挂载|nfs/i],["网卡",/network|eth0|网卡/i]].map(([name,re])=>{
       const matches=items.filter(it=>it.obj===node&&re.test(it.text));
@@ -244,14 +254,22 @@ function side(){
     if(n){
       const card=chosen.match(/\/npu-(\d+)$/);
       html+=hint("物理域 "+n.pod+" · 逻辑组 "+n.logical+" · "+(card?"Rank "+(n.rank_start+Number(card[1])):"Rank "+n.rank_start+"～"+(n.rank_start+7)));
-      if(detail?.dies)html+=hint("下方为卡级汇总。点击 Die 查看独立网口。")+detail.dies.map(d=>tile(d.id,"Die "+d.index+" · Phy-ID "+d.phy)).join("");
+      if(detail?.optic){
+        const m=detail.optic;
+        html+=tile(m.id,"共享光模块 · "+m.serial)+hint("整模块故障影响两个 200G 逻辑口，同卡借轨不可用。");
+        for(const x of detail.dies||detail.pair)
+          html+=tile(x.roce,"口 "+x.index+" · "+x.parameter_ip);
+        if(topol.nightingale)html+='<a target="_blank" rel="noopener" href="'+esc(topol.nightingale)+'/dashboards/7?node='+encodeURIComponent(n.id)+'&amp;card='+m.slot+
+          (detail.channel||detail.die?'&amp;die='+(detail.channel||detail.die).index:'')+'">光模块与逻辑口大盘 ↗</a>';
+      }
+      if(detail?.dies)html+=hint("点击 Die 查看逻辑口和借轨演练。")+detail.dies.map(d=>tile(d.id,"Die "+d.index+" · Phy-ID "+d.phy)).join("");
       if(detail?.die){
         const d=detail.die;
         html+=hint("卡级 Rank "+(n.rank_start+Math.floor(d.phy/2))+" · 备用口 "+short(d.backup))+
-          tile(d.card,"返回双 Die")+tile(d.roce,"RoCE 接入与光模块");
+          tile(d.card,"返回双 Die")+tile(d.roce,"200G 逻辑口");
         if(detail.peer)html+=hint("借轨演练对端 "+short(detail.peer)+"。假定双方均允许切换。仅断链请点 RoCE 接入。")+
           button("railpath","","查看演练通信对","fabric");
-        if(topol.nightingale)html+='<a target="_blank" rel="noopener" href="'+esc(topol.nightingale)+'/dashboards/7?node='+encodeURIComponent(n.id)+'&amp;card='+Math.floor(d.phy/2)+'">Die 按需指标 ↗</a>';
+
       }
     }
     if(detail?.channels)html+='<details><summary>逐 Die 端口 · '+detail.channels.length+'</summary>'+detail.channels.map(e=>tile(e.id,short(e.left.device)+" · "+e.right.port)).join("")+'</details>';
@@ -285,7 +303,7 @@ async function choose(id,start=0){
     }
     if(view!=="route"&&id.includes("|")&&!focusGraph&&!bundle){
       pod=data.pod;node="";
-      if(data.edges[0]?.segment==="sio"){node=data.node;view="stack"}
+      if(data.channel||data.edges[0]?.segment==="sio"){node=data.node;view="stack"}
       else view=data.plane?"ub":"roce";
       if(data.plane)plane=data.plane;
     }
@@ -404,7 +422,7 @@ async function click(b){
     if(b.id==="route"&&view!=="route"){
       routeNet=view==="ub"?"ub":"roce";
       const local=topol.nodes.find(n=>n.pod===pod);
-      if(node)from=!chosen.includes("|")&&chosen.startsWith(byNode.get(node).host+"/npu-")?chosen:node;
+      if(node)from=detail?.channel?.id||(!chosen.includes("|")&&chosen.startsWith(byNode.get(node).host+"/npu-")?chosen.replace(/\/optic$/,""):node);
       else if(local&&owner(from).pod!==pod)from=local.id;
       if(routeNet==="ub"&&(owner(from).logical!==owner(to).logical||
           (owner(from)===owner(to)&&(from===to||byNode.has(from)||byNode.has(to)))))sameDomain();
@@ -441,7 +459,7 @@ async function init(){
   ordered.forEach((n,i)=>{n.slot="H"+String(i+1).padStart(3,"0")});
   byNode=new Map(topol.nodes.map(n=>[n.id,n]));byHost=new Map(topol.nodes.map(n=>[n.host,n]));
   from=topol.nodes[0].host+"/npu-0";to=topol.nodes[3].host+"/npu-0";
-  $("scale").textContent=unique(topol.nodes.map(n=>n.pod)).length+" 超节点　/　"+byNode.size+" 服务器　/　"+byNode.size*8+" NPU　/　"+topol.dual.dies+" Die";
+  $("scale").textContent=unique(topol.nodes.map(n=>n.pod)).length+" 超节点　/　"+byNode.size+" 服务器　/　"+byNode.size*8+" NPU　/　"+topol.dual.dies+" Die　/　"+topol.dual.optics+" 光模块";
   $("objects").innerHTML=ordered.map(n=>opt(n.id,n.slot+" · "+n.host)).join("");
   $("plane").innerHTML=Array.from({length:7},(_,i)=>opt(i+1,"P"+i,plane)).join("");
   if(topol.nightingale){$("dashboard").href=topol.nightingale.replace(/\/$/,"")+"/dashboards/11";$("dashboard").hidden=false}

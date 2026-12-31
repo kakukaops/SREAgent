@@ -13,6 +13,7 @@ services:
       SRE_SIM_LOGICAL_HOSTS: ${SRE_SIM_LOGICAL_HOSTS:-32}
       SRE_SIM_DIE_LEAF: ${SRE_SIM_DIE_LEAF:-same}
       SRE_DEMO_VIEW_ATTACHMENT: "1"
+      SRE_DEMO_SAMPLING_DIR: /simulation
       SRE_INSPECTION_REGISTRY: /manual-inspection.json
       SRE_INSPECTION_QUERY_URL: http://127.0.0.1:17086
       SRE_INSPECTION_N9E_TOKEN: ${SRE_INSPECTION_N9E_TOKEN:-}
@@ -23,25 +24,21 @@ services:
       SRE_FAULT_WINDOW_ROOT: /state/fault-windows
       SRE_TOPOLOGY_ROOT: /state/topology
       SRE_TOOLS_NAMESPACE: ${SRE_TOOLS_NAMESPACE:-sre-demo}
-      SRE_SYNTHETIC_DIAGNOSIS_ROOT: /diagnosis-replay/dataset-a3-wired/input
       SRE_DIAGNOSIS_PROMETHEUS_URL: ${SRE_DIAGNOSIS_PROMETHEUS_URL:-}
       SRE_DIAGNOSIS_ELASTICSEARCH_URL: ${SRE_DIAGNOSIS_ELASTICSEARCH_URL:-}
       SRE_DIAGNOSIS_ES_INDEX: ${SRE_DIAGNOSIS_ES_INDEX:-sre-synthetic-training}
       SRE_DIAGNOSIS_STEP_METRIC: ${SRE_DIAGNOSIS_STEP_METRIC:-sre_sim_training_step_duration_seconds}
       SRE_DIAGNOSIS_RESOURCE_PREFIX: ${SRE_DIAGNOSIS_RESOURCE_PREFIX:-sre_sim_}
       SRE_DIAGNOSIS_DEVICE_EVENT_INDEX: ${SRE_DIAGNOSIS_DEVICE_EVENT_INDEX:-sre-a3-device-evidence-v1}
-      SRE_LIVE_DIAGNOSIS_PROMETHEUS_URL: http://127.0.0.1:${SRE_REPLAY_PROM_PORT:-29090}
-      SRE_LIVE_DIAGNOSIS_ELASTICSEARCH_URL: http://127.0.0.1:${SRE_REPLAY_ES_PORT:-29200}
-      SRE_RANK_VISUALIZATION_URL: ${SRE_RANK_N9E_BASE:-http://127.0.0.1:17086}
-      SRE_RANK_VISUALIZATION_ROUTE: /live-evidence/rank-dashboard.route
-      SRE_LIVE_DIAGNOSIS_TOPOLOGY: /live-evidence/topology
     volumes:
       - tools-state:/state
+      - inspection-control:/simulation:ro
       - "../../:/opt/sreagent/modules:ro"
       - "${SRE_DEMO_STATE:?set SRE_DEMO_STATE}/manual-inspection.json:/manual-inspection.json:ro"
-      - "${SRE_DEMO_STATE:?set SRE_DEMO_STATE}/diagnosis-replay:/diagnosis-replay:ro"
-      - "${SRE_REPLAY_DATA:-${SRE_DEMO_STATE:?set SRE_DEMO_STATE}/a3-replay}/live-evidence:/live-evidence:ro"
 volumes:
+  inspection-control:
+    external: true
+    name: sreagent-inspection-simulation_inspection-control
   tools-state:
     external: true
     name: sreagent-demo-tools-state

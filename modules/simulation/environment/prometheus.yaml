@@ -21,7 +21,7 @@ scrape_configs:
     http_sd_configs: *fixtures
   - job_name: a3-inspection
     metrics_path: /api/sim-metrics
-    # The PC admin selects no targets when paused, 60s for low frequency or 10s for an inspection demo.
+    # The PC admin selects no targets when paused, 60s for low frequency or 5s for an inspection demo.
     scrape_interval: 60s
     params:
       compact: ["1"]
@@ -29,4 +29,14 @@ scrape_configs:
     honor_labels: true
     http_sd_configs:
       - url: http://127.0.0.1:18090/api/pc-sim-targets
+        refresh_interval: 10s
+  - job_name: a3-die-base
+    metrics_path: /api/sim-die-base
+    scrape_interval: 60s
+    scrape_timeout: 4s
+    honor_labels: true
+    params:
+      compact: ["1"]
+    http_sd_configs:
+      - url: http://127.0.0.1:18090/api/pc-die-targets
         refresh_interval: 10s

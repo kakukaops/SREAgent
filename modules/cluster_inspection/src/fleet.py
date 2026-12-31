@@ -155,6 +155,8 @@ def prepare(plan, size):
         policy.validate(plan["policy"], devices, plan.get("max_gap_ms"))
         base["policy"] = plan["policy"]
     base["_links"] = events.bindings(plan, devices)
+    if plan.get("network_inventory", {}).get("rail_pairs") and not plan.get("max_gap_ms"):
+        raise ValueError("rail correlation needs bounded sample gaps")
     base["_comparison"] = baseline.prepare(plan, devices)
     if "reference_groups" in plan:
         base["_references"] = references.prepare(plan, devices, size, slices)

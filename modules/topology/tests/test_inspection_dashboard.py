@@ -51,13 +51,13 @@ class DashboardTests(unittest.TestCase):
             self.assertFalse(cache.ok)
 
     def test_native_panels_and_scope(self):
-        overview,detail=board.dashboards(14,7,21,11,12)
+        overview,detail=board.dashboards(14,11,12)
         self.assertEqual(overview["var"],[])
         self.assertNotIn("$node",json.dumps(overview["panels"]))
         self.assertEqual(detail["var"][0]["datasource"]["value"],14)
         self.assertEqual(overview["links"][0]["url"],"/dashboards/12?node=sim-node-01")
         self.assertEqual(detail["links"][0]["url"],"/dashboards/11")
-        self.assertIn("prom=21",overview["links"][-1]["url"])
+        self.assertNotIn("?prom=",json.dumps(overview["links"]))
         for config in (overview,detail):
             self.check_layout(config,config is detail)
 
@@ -91,7 +91,7 @@ class DashboardTests(unittest.TestCase):
           CREATE TABLE board(id INTEGER PRIMARY KEY,group_id,name,ident,tags,public,create_at,update_at,create_by,update_by);
           CREATE TABLE board_payload(id PRIMARY KEY,payload);
           CREATE TABLE datasource(identifier,id,plugin_type);
-          INSERT INTO datasource VALUES('sre-topology-replay',5,'prometheus'),('sre-demo-prometheus',2,'prometheus');
+          INSERT INTO datasource VALUES('sre-demo-prometheus',2,'prometheus');
           INSERT INTO board(id,group_id,ident) VALUES(7,1,'sreagent-server-fleet');
           INSERT INTO board_payload VALUES(7,'{"panels":[{"name":"existing"}],"links":[{"title":"other"}]}');
         """)
@@ -117,3 +117,95 @@ class DashboardTests(unittest.TestCase):
         data["facts"]=snapshot()["facts"]
         data["facts"][0]["evidence"][0]["decision"]="signal"
         self.assertIn('node_uid="sim-node-01"} 3',results.render(data,True,101))
+
+
+class DualProjectionTests(unittest.TestCase):
+    def test_migration_only_and_independent_signals(self):
+        data = snapshot()
+        data['facts'] = data['facts'][:1]
+        fact = data["facts"][0]
+        fact.update(relation="allocated", evidence=[dict(rail_role="migrated",
+            name="npu_chip_info_bandwidth_tx",decision="candidate",binding=dict(vdie_id="d15"))])
+        text = results.render(data,True,101)
+        self.assertIn('node_uid="sim-node-01"} 4',text)
+        self.assertIn('kind="impact_only_nodes"} 1',text)
+        self.assertIn('card="7",die="1",status="迁移影响"',text)
+        self.assertNotIn('decision="candidate"',text)
+        self.assertIn('node_uid="sim-node-01"} 0',next(line for line in text.splitlines() if "node_findings{" in line))
+        data['facts'].append(dict(fact,evidence=[dict(name="temperature",decision="candidate")]))
+        self.assertIn('node_uid="sim-node-01"} 2',results.render(data,True,101))
+        data['facts'].append(dict(fact,evidence=[dict(name="ecc",decision="signal")]))
+        text=results.render(data,True,101)
+        self.assertIn('node_uid="sim-node-01"} 3',text)
+        self.assertIn('kind="impact_only_nodes"} 0',text)
+        self.assertIn('kind="direct_nodes"} 1',text)
+        self.assertNotIn('die_finding{',results.render(data,True,251))
+
+    def test_observed_width_resets(self):
+        from modules.simulation.src.inspection_live import InspectionSimulation
+        with TemporaryDirectory() as tmp:
+            runtime=InspectionSimulation(Path(tmp),autostart=False)
+            keys={'sre_sim_a3_electrical_lane_width{port="p1"}'}
+            self.assertIn(" 0.0",runtime.width_metrics(1000,keys,10))
+            self.assertIn(" 10.0",runtime.width_metrics(11000,keys,10))
+            self.assertIn(" 0.0",runtime.width_metrics(50000,keys,10))
+            self.assertEqual(runtime.width_metrics(60000,set(),10),"")
+            self.assertIn(" 0.0",runtime.width_metrics(70000,keys,10))
+
+    def test_die_speed_and_optics_do_not_change_parent_or_uplinks(self):
+        from modules.cluster_view.src.inventory import inventory
+        from modules.simulation.src import inspection_data as sim
+        inv=inventory()
+        obj=next(iter(inv.dual.dies))
+        d=inv.dual.dies[obj]
+        edge=inv.dual.links[d["roce"]]
+        parent=inv.links[inv.access[d["card"]]]
+        def speed(link,rows):
+            ep=link["right"]
+            return next(float(v) for key,v in rows.items() if "live_port_link_speed_bytes_per_second" in key
+                        and f'switch_uid="{ep["device"]}",port="{ep["port"]}"' in key)
+        rows=dict(line.rsplit(" ",1) for line in sim.render(30,"healthy",{}, {},0,d["roce"]).splitlines())
+        self.assertEqual(speed(edge,rows)*8,200e9)
+        self.assertEqual(speed(parent,rows)*8,400e9)
+        self.assertTrue(any(key.startswith("sre_sim_die_optical_rx_mw") for key in rows))
+        labels=results.live_labels("healthy",d["roce"])
+        self.assertIn('die="0"',labels)
+        self.assertIn('vdie_id="d0"',labels)
+        self.assertNotIn("sre_patrol_die_binding",results.live_labels("healthy"))
+
+    def test_snapshot_keeps_distinct_die_denominators(self):
+        from unittest.mock import patch
+        from modules.cluster_view.src.inventory import inventory
+        inv=inventory()
+        def metric(label, reading, decision):
+            return dict(labels=dict(node_uid=next(iter(inv.hosts)),vdie_id=label),
+                        reading=reading,decision=decision)
+        ledger=[metric('0','observed','normal_samples'),metric('d0','observed','signal'),
+                metric('d0','observed','normal_samples'),metric('d1','observed','normal_samples'),
+                metric('d1','missing','not_evaluated'),metric('d2','missing','not_evaluated')]
+        result=dict(start_ms=0,end_ms=100000,coverage="partial",joint=dict(groups=0))
+        with patch.object(results.metric_audit,"summary",return_value={}), \
+             patch.object(results.log_scan,"load",return_value=({},[])), \
+             patch.object(results.evidence_pages.metrics,"pages",return_value=[(0,ledger)]), \
+             patch.object(results.evidence_pages.findings,"pages",return_value=[]):
+            data=results.snapshot(None,"audit",result)
+        self.assertEqual(data["die_scope"],dict(expected=len(inv.dual.dies),registered=3,observed=2,complete=1))
+
+
+class SavedWindowTests(unittest.TestCase):
+    def test_newest_window_survives_restart_without_becoming_live(self):
+        with TemporaryDirectory() as tmp:
+            card=Path(tmp)/"card.dashboard"
+            self.assertEqual(results.latest_metrics(None,1000,card),"")
+            results.publish_card(card,dict(snapshot(),start_ms=100000,end_ms=700000))
+            results.publish_card(card,dict(snapshot(),start_ms=10000,end_ms=610000))
+            saved=results.latest_metrics(snapshot(),1000,card)
+            self.assertIn('sre_patrol_saved_node_state{',saved)
+            self.assertNotIn('sre_patrol_node_state{',saved)
+            self.assertIn('origin="夜莺手动任务"',saved)
+            self.assertIn('sre_patrol_saved_span_seconds{cluster_id=',saved)
+            self.assertIn('} 700.0\n',saved)
+            self.assertIn('origin="后台报告"',results.latest_metrics(dict(snapshot(),end_ms=950000),1000,card))
+            self.assertEqual(results.latest_metrics(None,600,card),"")
+            card.write_text("broken")
+            self.assertIn('origin="后台报告"',results.latest_metrics(snapshot(),1000,card))

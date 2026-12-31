@@ -17,7 +17,11 @@ def live(inv, control):
 
     if focus:
         if scene!="healthy":
-            if focus.rail and scene=="roce-link":
+            if focus.module:
+                mark(focus.module,"bad",title)
+                for die,p in zip(focus.observed_dies,focus.ports,strict=True):
+                    mark(inv.dual.dies[die]["roce"],"impact","共享模块不可用 · 200G 逻辑口中断",list(p.identity))
+            elif focus.rail and scene=="roce-link":
                 source,backup,peer,peer_backup=focus.rail
                 mark(inv.dual.dies[source]["roce"],"bad","本端 RoCE 断链",list(focus.ports[0].identity))
                 mark(backup,"impact","本端备用口承载两路流量")
@@ -45,6 +49,15 @@ def live(inv, control):
             mark(fabric.NODES[0],"bad","内存 ECC 事件 · 码表验证")
     elif scene == "chassis":
         mark(inv.leaves[fabric.NODES[0]],"bad",title)
+    elif scene.startswith("rank-"):
+        if scene in ("rank-mild","rank-concurrent","rank-intermittent"):
+            mark(inv.hosts[fabric.NODES[0]]+"/npu-0","bad",title)
+            if scene=="rank-concurrent":
+                mark(inv.hosts[fabric.NODES[-1]]+"/npu-7","bad",title)
+        elif scene=="rank-shared-node":
+            mark(fabric.NODES[0],"bad",title)
+        else:
+            mark(None,"gap" if scene=="rank-sparse" else "pending",title)
     elif scene in {"input","checkpoint","loss","schedule","pod"}:
         mark(None,"pending",title+" · 工作负载证据，不能归因到硬件")
     elif scene != "healthy":

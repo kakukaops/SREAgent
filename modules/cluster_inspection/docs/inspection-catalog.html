@@ -390,7 +390,7 @@ small{color:#4d6378}form{position:sticky;top:0;background:#f5f8fb;padding:8px 0}
 <td><b>网络 · 协商速率</b><br><small>仅模拟 / A3 端口回放</small>
 <code>sre_sim_a3_live_port_link_speed_bytes_per_second{superpod=&quot;${superpod}&quot;,device=&quot;${device}&quot;,port=&quot;${port}&quot;}</code></td>
 <td><b>交换端口</b><br>双端链路库存中纳管的交换侧端口，区分管理关闭和应在线<code>cluster_id,switch_uid,port</code></td>
-<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>状态与变化 · 协商速率或宽度比上次读数降低，查变更与链路降级</p>符合设计速率；降速查介质和协商</td>
+<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>状态与变化 · 检测协商速率或宽度下降。有明确在用端口额定配置时，最近连续 3 点低于该值也列为候选，需核对维护和计划降速</p>符合设计速率；降速查介质和协商</td>
 <td>查 HCCL / VRP 同窗事件、端口对端和实际路径</td></tr>
 <tr data-group="网络" data-status="仅模拟">
 <td><b>网络 · 接收流量</b><br><small>仅模拟 / A3 端口回放</small>
@@ -486,7 +486,7 @@ small{color:#4d6378}form{position:sticky;top:0;background:#f5f8fb;padding:8px 0}
 <td><b>网络 · 电链路宽度</b><br><small>仅模拟 / A3 端口快照</small>
 <code>sre_sim_a3_electrical_lane_width{superpod=&quot;${superpod}&quot;,device=&quot;${device}&quot;,port=&quot;${port}&quot;,scenario=&quot;${scenario}&quot;,phase=&quot;${phase}&quot;}</code>仅取采样计划内端口，快照不能认作连续实采。</td>
 <td><b>电端口</b><br>交换侧电互联端口，核对介质和链路规格<code>cluster_id,switch_uid,port</code></td>
-<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>状态与变化 · 协商速率或宽度比上次读数降低，查变更与链路降级</p>符合设计宽度；降宽查训练与误码</td>
+<td><b>趋势</b> · 若按窗内偏移检查，至少 23 点。独立阈值或双基线按登记条件<p>状态与变化 · 检测协商速率或宽度下降。有明确在用端口额定配置时，最近连续 3 点低于该值也列为候选，需核对维护和计划降速</p>符合设计宽度；降宽查训练与误码</td>
 <td>查 HCCL / VRP 同窗事件、端口对端和实际路径</td></tr>
 <tr data-group="网络" data-status="仅模拟">
 <td><b>网络 · 光模块温度</b><br><small>仅模拟 / A3 端口快照</small>

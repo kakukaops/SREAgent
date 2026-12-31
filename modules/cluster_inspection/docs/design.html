@@ -1,10 +1,12 @@
 <!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>从告警到巡检报告</title><style>body{font:17px/1.7 system-ui;max-width:1050px;margin:auto;padding:4vw;background:#f6f9fc;color:#18344a}h1,h2{line-height:1.35}h1{font-size:clamp(25px,4vw,42px)}a{color:#005e84;text-decoration-thickness:1px;text-underline-offset:.18em}nav a{margin-right:16px}aside,pre{background:#13374e;color:white;padding:20px;border-radius:12px;overflow:auto}section{margin:1em 0;background:white;border:1px solid #d2e0eb;border-radius:10px;padding:1em;overflow:auto}li{margin-bottom:.42em}small{color:#4f6978}code{overflow-wrap:anywhere}th,td{text-align:left;vertical-align:top;padding:10px;border-bottom:1px solid #d2e0eb}th{background:#e1eef2}table{border-collapse:collapse;width:100%}p,li,td{overflow-wrap:anywhere}</style>
-<nav><a href="#nightingale-tools">夜莺 AI 调用链</a><a href="tools.html#use">9 个巡检工具</a><a href="../../../docs/system/inspection-rule-sources.html">巡检判据与来源</a><a href="datasource-plan.html">夜莺统一数据源接入计划</a><a href="index.html">模块首页</a><a href="../../../docs/system/modules.html">双模块导航</a></nav><h1>从告警到巡检报告</h1>
+<nav><a href="a3-die-progress.html">A3 双 Die 补充设计与验收</a><a href="#nightingale-tools">夜莺 AI 调用链</a><a href="tools.html#use">9 个巡检工具</a><a href="../../../docs/system/inspection-rule-sources.html">巡检判据与来源</a><a href="datasource-plan.html">夜莺统一数据源接入计划</a><a href="index.html">模块首页</a><a href="../../../docs/system/modules.html">双模块导航</a></nav><h1>从告警到巡检报告</h1>
 <aside><b>巡检范围</b>　服务器侧只采集带内证据。保留 NPU Exporter、驱动、CANN、操作系统日志以及 RoCE 和灵衢交换机遥测与告警。服务器 BMC、iBMC 的事件和传感器不参与模拟、判定或覆盖率计算，缺少这些来源不计为采集缺口。</aside><p><a href="detection-algorithms.html">逐项异常检测算法与代码定位</a> · <a href="detection-algorithms.html#pairs">组合复核条件</a></p><p><a href="domain-refactor.html">八领域编排和降级执行</a> · <a href="domain-matrix.html">指标及日志依赖矩阵</a>。未接入保留分母，缺测不判健康；独立证据继续展示，跨域关联须满足全部输入和时间条件。</p><section id="nightingale-tools">
 <small>夜莺开源版 v9.4.0　·　2026-12-30 源码核对</small>
 <h2>Nightingale AI 怎样调用巡检引擎？</h2>
 <p>运维负责人在夜莺新建会话中点击巡检卡。卡片发送预设消息，模型返回工具名和业务参数。夜莺原生 Agent 执行工具调用，由 Go 工具桥提交给 Python 服务。巡检引擎负责冻结时间窗、批量取证、规则判定和跨领域关联。<a href="../skills/training-inspection/SKILL.md">training-inspection Skill</a> 说明如何选择工具、核实证据和报告未决项，本身不执行查询。</p>
+<h3>按时间窗补充 Die 证据</h3>
+<p>模拟器成功生成按需采样正文后记录时间、对象和拓扑版本。夜莺工具只读查询清单，按原有身份核对登记后冻结扩展范围。后台手动报告使用相同选取方式。训练成员与网络接入分别绑定，日志切换、端口健康和流量变化在证据层核对。查询完成、样本可用、对象归属与作业影响分别报告。详见<a href="a3-die-progress.html">判据与适用范围</a>。</p>
 <h3>工具怎样注册到夜莺</h3>
 <ol>
 <li><b>构建与启动。</b> <a href="../../assistant/src/nightingale/install_overlay.py">install_overlay.py</a> 将工具源和巡检 Skill 装入 v9.4.0 源码，并在路由初始化前注册下方钩子。夜莺运行时通过它为当前登录用户取得工具源。</li>

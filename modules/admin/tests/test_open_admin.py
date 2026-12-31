@@ -91,24 +91,39 @@ class AdminTests(unittest.TestCase):
                     cold = InspectionSimulation(root/"control-static", autostart=False)
                     self.assertEqual(cold.metrics(), b"")
                     self.assertFalse(cold.update("sim-status", {})["running"])
+                    cold.control.write(cold.control.state_file,dict(cold.control.read(),pc_interval=10))
+                    self.assertEqual(cold.control.pc_interval(),60)
+                    self.assertFalse(cold.update("sim-status", {})["running"])
+                    cold.set_interval(5)
+                    with patch("modules.simulation.src.inspection_live.time",return_value=220):
+                        for stamp in range(100000,220001,5000):
+                            cold.observe_warmup(stamp,5,"healthy",None)
+                        warm=cold.sampling_status()
+                        self.assertEqual((warm["warmup_seconds"],warm["healthy_samples"]),(120,25))
+                        cold.observe_warmup(220000,5,"healthy","sim-node-01")
+                        self.assertEqual(cold.sampling_status()["healthy_samples"],1)
+                        cold.observe_warmup(220000,5,"ecc","sim-node-01")
+                        self.assertEqual(cold.sampling_status()["healthy_samples"],0)
                     def interval():
                         row, = json.load(urlopen(discovery))
                         self.assertEqual(row["targets"], [f"127.0.0.1:{server.server_port}"])
                         return row["labels"]["__scrape_interval__"]
                     self.assertEqual(interval(), "60s")
-                    self.assertEqual(json.load(post("interval", seconds=10))["interval"], 10)
-                    self.assertEqual(interval(), "10s")
-                    self.assertEqual(InspectionSimulation(root/"control").control.pc_interval(), 10)
-                    with self.assertRaises(HTTPError) as invalid:
-                        post("interval", seconds=1)
-                    self.assertEqual(invalid.exception.code, 400)
+                    self.assertEqual(json.load(post("interval", seconds=5))["interval"], 5)
+                    self.assertEqual(interval(), "5s")
+                    self.assertEqual(InspectionSimulation(root/"control").control.pc_interval(), 5)
+                    for invalid_value in (1,10,True,None,"5"):
+                        with self.assertRaises(HTTPError) as invalid:
+                            post("interval", seconds=invalid_value)
+                        self.assertEqual(invalid.exception.code, 400)
+                    self.assertEqual(interval(), "5s")
                     post("stop").close()
                     self.assertEqual(json.load(urlopen(discovery)), [])
                     self.assertEqual(json.load(urlopen(fixtures)), [])
                     self.assertEqual(urlopen(base+"/api/sim-metrics?compact=1").read(), b"")
                     self.assertTrue(json.load(urlopen(base+"/api/cluster-view/topology"))["nodes"])
                     post("start").close()
-                    self.assertEqual(interval(), "10s")
+                    self.assertEqual(interval(), "5s")
                     post("interval", seconds=60).close()
                     self.assertEqual(interval(), "60s")
                 with patch.dict("os.environ", {"SRE_ADMIN_PC_SAMPLING":"0"}):

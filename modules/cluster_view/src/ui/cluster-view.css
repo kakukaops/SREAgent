@@ -152,3 +152,11 @@ h2,h3,p{margin:0 0 10px}h2{font-size:16px}h3{font-size:14px;margin-top:14px}
 .dieCol .ubplanes button{padding:6px 0;min-width:0;font-size:12px}
 .railNotice{padding:8px;background:#fff5df;border-left:3px solid #b26d16}
 .railNotice button{margin:3px;font-size:12px}
+
+.sharedOptic{margin:8px auto 0;max-width:420px;text-align:center}
+.sharedOptic button{width:100%;font-weight:700;min-height:38px;border:2px solid #43837f}
+.sharedOptic button.bad{border-color:#c53e34}
+.opticFork{width:50%;margin:8px auto -8px;height:12px;border:2px solid #568687;border-bottom:none;border-radius:6px 6px 0 0;position:relative}
+.opticFork:before{content:"";position:absolute;bottom:100%;left:50%;height:10px;border-left:2px solid #568687}
+.dieCol code{font-size:14px;color:#123f50}
+@media(max-width:600px){.opticFork{display:none}}

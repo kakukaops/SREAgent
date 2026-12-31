@@ -6,13 +6,11 @@ scrape_configs:
     honor_labels: true
     metrics_path: /api/sim-metrics
     static_configs: [{targets: ["admin:18090"]}]
-  - job_name: a3-live-status
-    metrics_path: /a3-live-status.prom
-    static_configs: [{targets: ["exporter:8000"]}]
-  - job_name: a3-live-evidence
-    metrics_path: /a3-live-evidence.prom
-    static_configs: [{targets: ["exporter:8000"]}]
-  - job_name: a3-rank-diagnostic-evidence
-    metrics_path: /a3-rank-evidence.prom
-    scrape_interval: 15s
-    static_configs: [{targets: ["exporter:8000"]}]
+  - job_name: a3-die-base
+    metrics_path: /api/sim-die-base
+    scrape_interval: 60s
+    scrape_timeout: 4s
+    honor_labels: true
+    params:
+      compact: ["1"]
+    static_configs: [{targets: ["admin:18090"]}]

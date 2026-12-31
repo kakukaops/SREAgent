@@ -65,9 +65,8 @@ assert len(set(m["physical_npu"] for m in item["workload"]["segments"][0]["membe
             self.assertEqual(before,read())
 
     def test_review_scope_and_layout(self):
-        from modules.topology.src.n9e_rank_dashboard import dashboard
         boards=scale.build(2)
-        boards[8]=dashboard(5)
+        self.assertTrue(all(p["datasourceValue"]==2 for p in boards[8]["panels"]))
         for i,board in boards.items():
             grid=set()
             for p in board["panels"]:
@@ -79,6 +78,9 @@ assert len(set(m["physical_npu"] for m in item["workload"]["segments"][0]["membe
         for i in (4,6):
             detail=True
             for p in boards[i]["panels"]:
+                if p["id"] in ("sampling","report-status"):
+                    self.assertTrue(all("$" not in t["expr"] for t in p["targets"]))
+                    continue
                 if p["id"]=="context":
                     detail=False
                 for t in p.get("targets",[]):
@@ -102,3 +104,59 @@ assert len(set(m["physical_npu"] for m in item["workload"]["segments"][0]["membe
                 self.assertIn('on(peer,peer_port)',expr)
                 self.assertIn('"peer","","switch_uid"',expr)
                 self.assertIn('"peer_port","","port"',expr)
+
+    def test_dashboard_granularity(self):
+        boards = scale.build(2)
+        index = {i:{p["id"]:p for p in b["panels"]} for i,b in boards.items()}
+        for i,b in boards.items():
+            self.assertEqual(len(index[i]),len(b["panels"]))
+            self.assertTrue(any("cluster-view.html" in link["url"] for link in b["links"]))
+            for p in b["panels"]:
+                for t in p.get("targets",[]):
+                    if "[1m]" in t["expr"] or "[3m]" in t["expr"]:
+                        for token in ("[1m]","[3m]","sre_patrol_scrape_interval_seconds","== 5","unless on()"):
+                            self.assertIn(token,t["expr"])
+        for i,key in ((11,"clock"),(11,"retry"),(11,"extreme"),(12,"node-current")):
+            for t in index[i][key]["targets"]:
+                if "npu_chip_" in t["expr"]:
+                    self.assertIn('vdie_id=~"[0-7]"',t["expr"])
+                    self.assertNotRegex(t["expr"],r"sre_patrol_host_info\{[^}]*vdie_id")
+        self.assertIn("die=\"\"",index[7]["card-identity"]["targets"][0]["expr"])
+        self.assertIn("&die=",index[12]["die-jump"]["custom"]["detailUrl"])
+        for key in ("RoCE-jump","L1-jump"):
+            url=index[7][key]["custom"]["detailUrl"]
+            for tag in ("node=","switch=","port="):
+                self.assertIn(tag,url)
+        for key in ("optical-in","optical-out"):
+            x=index[6][key]["targets"][1]["expr"]
+            self.assertIn("log10(",x)
+            self.assertIn(" > 0",x)
+            self.assertIn("on(node_uid,card,die)",x)
+        self.assertIn("resets(",index[4]["host-sio"]["targets"][0]["expr"])
+
+
+class AvailabilityTests(TestCase):
+    def test_inventory_is_independent_of_reports(self):
+        items={p["id"]:p for p in scale.build(2)[11]["panels"]}
+        for i in range(1,5):
+            expr=items[f"domain-{i}"]["targets"][0]["expr"]
+            for term in ("node_load1","sre_patrol_host_info","sre_patrol_saved_node_state","<= 150","or on(node_uid)"):
+                self.assertIn(term,expr)
+        self.assertIn("sre_patrol_saved_result",items["outcome"]["targets"][0]["expr"])
+
+    def test_baseline_is_display_only(self):
+        subprocess.run([sys.executable,"-B","-c",'''
+from modules.simulation.src import inspection_data as sim
+from modules.cluster_view.src.inventory import inventory
+from collections import Counter
+lines=sim.basic_die_metrics(100,"healthy",None).splitlines()
+assert len({r.split(" ",1)[0] for r in lines})==len(lines)==20480
+counts=Counter(r.split("{")[0] for r in lines)
+assert counts["sre_base_die_binding"]==counts["sre_base_die_health"]==2048
+assert counts["sre_base_roce_module_available_gbps"]==1024
+assert all(k.startswith("sre_base_") for k in counts)
+optic=next(iter(inventory().dual.optics))
+down=sim.basic_die_metrics(101,"module-down",optic).splitlines()
+assert sum(r.startswith("sre_base_die_link_up{") and r.endswith(" 0") for r in down)==2
+assert sum(r.startswith("sre_base_roce_module_available_gbps{") and r.endswith(" 0") for r in down)==1
+'''],env=dict(os.environ,SRE_SIM_SCALE="1024"),check=True)

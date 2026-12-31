@@ -77,7 +77,7 @@ class Inventory:
             self.logical[n] = f"{self.pods[n]}/group-{position//logical_hosts+1:02}"
         from .dual import Dual
         self.dual = Dual(self, os.getenv("SRE_SIM_DIE_LEAF","same"))
-        identity = [self.hosts, self.links, sorted(self.sample)]
+        identity = [self.hosts, self.links, sorted(self.sample), "shared-400g-v1", self.dual.by_ip]
         if logical_hosts != 32:
             identity.append(self.logical)
         if self.dual.policy != "same":
@@ -91,7 +91,7 @@ class Inventory:
                              uplinks={k:self.edge(k) for keys in self.bundles.values() for k in keys},
                              bundles=[dict(pod=pod, spine=spine, keys=keys)
                                       for (pod,spine),keys in self.bundles.items()],
-                             dual=dict(dies=len(self.dual.dies),sio=len(self.dual.by_card),
+                             dual=dict(optics=len(self.dual.optics),parameter_ips=len(self.dual.by_ip),dies=len(self.dual.dies),sio=len(self.dual.by_card),
                                        links=len(self.dual.links),policy=self.dual.policy),
                              links=len(self.links), sampled=len(self.sample))
 
@@ -109,6 +109,10 @@ class Inventory:
                     left=side("left"), right=side("right"))
 
     def locate(self, obj):
+        if obj in self.dual.optics:
+            module=self.dual.optics[obj]
+            return dict(pod=self.pods[module["card"]],node=module["node"],
+                        devices=[obj,*module["channels"]],plane=None)
         if obj in self.dual.links:
             edge = self.dual.links[obj]
             die = edge["left"]["device"]

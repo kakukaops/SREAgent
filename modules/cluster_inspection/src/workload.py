@@ -34,7 +34,9 @@ class Allocation:
         devices = {inventory.identity(a["labels"]) for a in snapshot["assets"]}
         self.data = workload
         self.links = links
-        self.starts, self.members, self.gaps = [], [], []
+        self.starts, self.members, self.gaps, self.children = [], [], [], []
+        self.demo = (workload["source"]=="synthetic" and workload["cluster_id"] in
+                     ("synthetic-a3-1024", "synthetic-a3-inspection") and workload["job_uid"]=="sim-training")
         self.counts, self.matched = Counter(), set()
         self.example = None
         self.incomplete = 0
@@ -50,9 +52,9 @@ class Allocation:
             if cursor < s["start_ms"]:
                 self.gaps.append((cursor, s["start_ms"] - 1))
             cursor = s["end_ms"] + 1
-            ranks, members = set(), {}
+            ranks, members, children = set(), {}, {}
             for m in s["members"]:
-                if (not isinstance(m, dict) or set(m) != {*MEMBER, "rank"} or not _tokens(m, MEMBER)
+                if (not isinstance(m, dict) or set(m) - {"die_ids"} != {*MEMBER, "rank"} or not _tokens(m, MEMBER)
                         or type(m["rank"]) is not int or not 0 <= m["rank"] < size):
                     raise ValueError("invalid workload member")
                 node, die = m["node_uid"], m["vdie_id"]
@@ -60,8 +62,24 @@ class Allocation:
                         or pods.setdefault(m["pod_uid"], node) != node
                         or inventory.identity(dict(node_uid=node, vdie_id=die)) not in devices):
                     raise ValueError("ambiguous or unregistered workload member")
+                # Only explicit, inventory-backed assignments inherit the parent rank.
+                ids = m.get("die_ids", [])
+                if not isinstance(ids, list):
+                    raise ValueError("invalid child Die list")
+                for child in ids:
+                    if (not isinstance(child, str) or not batch.ID.fullmatch(child)
+                            or (node, child) in children
+                            or inventory.identity(dict(node_uid=node, vdie_id=child)) not in devices):
+                        raise ValueError("ambiguous or unregistered child Die")
+                    link = links.get((node, child))
+                    if link and link["left"]["device"] != m["physical_npu"]:
+                        raise ValueError("child Die attached to another card")
+                    children[node, child] = m
                 ranks.add(m["rank"])
                 members[node, die] = m
+            if members.keys() & children.keys():
+                raise ValueError("a child Die cannot also be an independent rank")
+            self.children.append(children)
             self.incomplete += len(ranks) < size
             self.starts.append(s["start_ms"])
             self.members.append(members)
@@ -70,6 +88,13 @@ class Allocation:
         frozen = json.dumps([snapshot, workload, scope.get("network_inventory")],
                             sort_keys=True, separators=(",", ":"))
         self.scope_id = sha256(frozen.encode()).hexdigest()
+
+    def die_coverage(self):
+        if not self.demo:
+            return None
+        cards = {m["physical_npu"] for segment in self.members for m in segment.values()}
+        dies = {key for segment in self.children for key in segment}
+        return dict(cards=len(cards), registered_dies=len(dies), expected_dies=2*len(cards))
 
     def preview(self):
         return dict(scope_id=self.scope_id, gaps=len(self.gaps), incomplete_segments=self.incomplete,
@@ -89,9 +114,11 @@ class Allocation:
         labels = row["labels"]
         key = labels["node_uid"], labels["vdie_id"]
         members = self.members[i]
-        if key not in members:
+        member = members.get(key) or self.children[i].get(key)
+        if member is None:
+            if self.demo and key[1].startswith("d") and key[1][1:].isdigit():
+                return dict(status="missing_rank")
             return dict(status="other_device" if len(members) == self.data["world_size"] else "missing_rank")
-        member = members[key]
         result = dict(status="member", rank=member["rank"], pod_uid=member["pod_uid"],
                       physical_npu=member["physical_npu"], source_ref=segment["source_ref"])
         link = self.links.get(key)

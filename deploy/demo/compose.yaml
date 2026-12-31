@@ -1,9 +1,9 @@
 name: sreagent-a3-demo
 x-runtime: &runtime
-  image: sreagent/a3-demo:9.4.0-demo.6
+  image: sreagent/a3-demo:9.4.0-demo.8
   pull_policy: never
 x-internal: &internal
-  NO_PROXY: &bypass "localhost,127.0.0.1,::1,redis,elasticsearch,prometheus,offline-model,nightingale,init,tools,admin,exporter,${NO_PROXY:-},${no_proxy:-}"
+  NO_PROXY: &bypass "localhost,127.0.0.1,::1,redis,elasticsearch,prometheus,offline-model,nightingale,init,tools,admin,${NO_PROXY:-},${no_proxy:-}"
   no_proxy: *bypass
 x-shared: &shared
   <<: *internal
@@ -52,7 +52,7 @@ services:
     command: ["python","offline_model.py"]
     environment: *internal
   nightingale:
-    image: sreagent/a3-nightingale:9.4.0-demo.6
+    image: sreagent/a3-nightingale:9.4.0-demo.8
     pull_policy: never
     restart: unless-stopped
     depends_on:
@@ -77,10 +77,6 @@ services:
     volumes:
       - n9e:/n9e
       - config:/config
-      - fixtures:/fixtures
-      - control:/replay-control
-      - diagnosis:/diagnosis
-      - live:/live-evidence
   tools:
     <<: *runtime
     restart: unless-stopped
@@ -93,13 +89,9 @@ services:
       SRE_TOOLS_DATABASE: /state/tasks.sqlite3
       SRE_PROFILE_ROOT: /profiles
       SRE_DEMO_VIEW_ATTACHMENT: "1"
+      SRE_DEMO_SAMPLING_DIR: /simulation
       SRE_INSPECTION_REGISTRY: /config/registry.json
-      SRE_SYNTHETIC_DIAGNOSIS_ROOT: /diagnosis/dataset-a3-wired/input
-      SRE_LIVE_DIAGNOSIS_PROMETHEUS_URL: http://prometheus:9090
-      SRE_LIVE_DIAGNOSIS_ELASTICSEARCH_URL: http://elasticsearch:9200
-      SRE_LIVE_DIAGNOSIS_TOPOLOGY: /live-evidence/topology
-      SRE_RANK_VISUALIZATION_ROUTE: /live-evidence/rank-dashboard.route
-    volumes: [state:/state,config:/config:ro,profiles:/profiles:ro,diagnosis:/diagnosis:ro,live:/live-evidence:ro]
+    volumes: [simulation:/simulation:ro,state:/state,config:/config:ro,profiles:/profiles:ro]
   admin:
     <<: *runtime
     command: ["python","start.py","admin"]
@@ -113,25 +105,13 @@ services:
       SRE_ADMIN_BIND: 0.0.0.0
       SRE_ADMIN_PORT: "18090"
       SRE_ADMIN_CAPTURE_ROOT: /captures
-      SRE_ADMIN_REPLAY_DIRECTORY: /replay-control
-      SRE_ADMIN_DIAGNOSIS_DIRECTORY: /diagnosis
       SRE_ADMIN_INVESTIGATION_DB: /state/tasks.sqlite3
       SRE_ADMIN_SIMULATION_DIRECTORY: /simulation
       SRE_ADMIN_INSPECTION_ROOT: /config
       SRE_PROFILE_ROOT: /profiles
       SRE_SIM_ES_URL: http://elasticsearch:9200
-    volumes: [state:/state:ro,config:/config,profiles:/profiles,diagnosis:/diagnosis,live:/captures/live-evidence:ro,simulation:/simulation,control:/replay-control]
-  exporter:
-    <<: *runtime
-    restart: unless-stopped
-    command: ["python","-m","modules.simulation.src.a3_fabric_exporter"]
-    depends_on: {init: {condition: service_completed_successfully}}
-    environment:
-      <<: *internal
-      SRE_RANK_EVIDENCE_DB: /state/tasks.sqlite3
-      SRE_REPLAY_ES_URL: http://elasticsearch:9200
-      SRE_TOOLS_NAMESPACE: sre-demo
-    volumes: [fixtures:/fixtures:ro,control:/replay-control,live:/live-evidence,state:/state:ro]
+    volumes: [state:/state:ro,config:/config,profiles:/profiles,captures:/captures:ro,simulation:/simulation]
+
 volumes:
   redis:
   es:
@@ -140,8 +120,5 @@ volumes:
   config:
   state:
   profiles:
-  diagnosis:
-  live:
   simulation:
-  control:
-  fixtures:
+  captures:

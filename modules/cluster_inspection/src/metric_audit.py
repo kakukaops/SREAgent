@@ -160,6 +160,8 @@ def decisions(db, task, item, scan):
                 position += 1
                 if name in batch.CODE_FIELDS and "last_code" in row:
                     result.update(last_code=row["last_code"], has_code=row.get("has_code"))
+                if "rail_samples" in row:
+                    result["rail_samples"] = row["rail_samples"]
                 if "review" in row:
                     result["review"] = row["review"]
                 if "faultdiag" in row:

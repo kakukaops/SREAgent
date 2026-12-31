@@ -210,8 +210,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("dataset", type=Path)
     parser.add_argument("output", type=Path)
-    parser.add_argument("--prometheus", default="http://127.0.0.1:29090")
-    parser.add_argument("--elasticsearch", default="http://127.0.0.1:29200")
+    parser.add_argument("--prometheus", required=True)
+    parser.add_argument("--elasticsearch", required=True)
     args = parser.parse_args()
     try:
         print(replay(args.dataset, args.output, args.prometheus.rstrip("/"), args.elasticsearch.rstrip("/")))

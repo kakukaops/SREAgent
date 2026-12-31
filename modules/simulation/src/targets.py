@@ -10,6 +10,10 @@ LINK_SCENES = {"hccs_electrical":("electrical",),"hccs_optical":("lingqu-fault",
                "roce_access":("roce-link","optics"),"roce_uplink":("switch-fault",)}
 NODE_SCENES = ("cpu","memory","disk","full","scrape")
 CARD_SCENES = ("card-slow","ecc","hbm","idle")
+EXTRA = {"module-down":"400G 光模块离位 · 两口中断，无法同卡借轨",
+         "sio-crc":"SIO 单向 CRC · Die 0 发往 Die 1",
+         "fiber-loss":"正向光纤衰减 · 交换侧收光低",
+         "rx-low":"反向收光低 · 服务器接收端"}
 SEP = "@"
 
 
@@ -24,6 +28,19 @@ class Focus:
     chassis: str | None = None
     die: str | None = None
     rail: tuple = ()
+    module: str | None = None
+
+    @property
+    def observed_dies(self):
+        if not self.die:
+            return ()
+        if self.module or "sio-crc" in self.scenes:
+            return (self.die, self.die[:-1]+"1")
+        if self.rail:
+            return self.rail
+        if self.ports and self.ports[0].role=="leaf_down":
+            return self.die,self.die[:-1]+str(1-int(self.die[-1]))
+        return (self.die,)
 
     @property
     def label(self):
@@ -39,6 +56,13 @@ def token(scene, obj):
 
 
 def title(scene, obj, scenes):
+    if scene=="optics" and obj and "/die-" in obj:
+        return "单通道发光弱"
+    if scene.startswith("rank-"):
+        from .live_rank_replay import SCENARIOS
+        return SCENARIOS[scene]
+    if scene in EXTRA:
+        return EXTRA[scene]
     if obj and scene=="roce-link" and obj.endswith(("/die-0","/die-1")):
         return "RoCE 断链与双端借轨（假定具备重执行条件）"
     return TITLES.get(scene,scenes[scene]) if obj else scenes[scene]
@@ -67,11 +91,19 @@ def resolve(obj):
     from modules.cluster_view.src.inventory import inventory
     inv=inventory()
     dual=inv.dual
+    if obj in dual.optics:
+        a,b=dual.optics[obj]["channels"]
+        edges=tuple(dual.dies[x]["roce"] for x in (a,b))
+        left,right=map(resolve,edges)
+        return Focus(obj,("module-down",),left.nodes,left.card,left.ports+right.ports,
+                     die=a,module=obj)
     die=obj if obj in dual.dies else None
     if obj in dual.links:
         edge=dual.links[obj]
         if edge["segment"]=="sio":
-            raise ValueError("SIO 仅显示同模组互联")
+            source=edge["left"]["device"]
+            d=dual.dies[source]
+            return Focus(obj,("sio-crc",),(f.NODES.index(d["node"]),),d["phy"]//2,die=source)
         die=edge["left"]["device"]
     if die:
         d=dual.dies[die]
@@ -84,6 +116,8 @@ def resolve(obj):
         port=f.Port(i,role,b["device"],b["port"],die,a["port"],link["plane"],card)
         rail=()
         scenes=LINK_SCENES[link["segment"]]
+        if role=="leaf_down":
+            scenes+=("fiber-loss","rx-low")
         if die==obj:
             scenes=CARD_SCENES+("optics",)
             peer=dual.peer(die)

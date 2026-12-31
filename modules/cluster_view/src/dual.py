@@ -11,12 +11,18 @@ class Dual:
         self.dies, self.links, self.endpoints = {}, {}, {}
         self.by_card, self.by_switch = defaultdict(list), defaultdict(list)
         self.by_label = {}
+        self.optics, self.by_ip = {}, {}
+        host_index = {node:i for i,node in enumerate(inv.hosts,1)}
         self.policy = policy
         for card, aggregate in inv.access.items():
             node = inv.parents[card]
             leaf = inv.leaves[node]
             down = inv.links[aggregate]["right"]["port"]
             slot = int(card.rsplit("-", 1)[1])
+            optic=card+"/optic"
+            # Addresses are synthetic. Two /16 networks, stable across Leaf policies.
+            module=self.optics[optic]=dict(id=optic,card=card,node=node,slot=slot,
+                serial=f"SIM-{host_index[node]:03}-M{slot}",gbps=400,channels=[])
             for side in (0, 1):
                 obj = f"{card}/die-{side}"
                 switch = leaf
@@ -26,12 +32,16 @@ class Dual:
                         raise ValueError("paired Leaf absent from inventory")
                     switch = neighbor
                 phy = slot * 2 + side
+                ip=f"10.{200+side}.{host_index[node]}.{slot+1}"
+                self.by_ip[ip]=obj
+                module["channels"].append(obj)
                 self.by_card[card].append(obj)
                 self.by_label[node, f"d{phy}"] = obj
                 info = self.dies[obj] = dict(id=obj, card=card, node=node, index=side, phy=phy,
-                    leaf=switch, optic=obj+"/optic", backup=f"{card}/die-{1-side}", ub={})
+                    leaf=switch, optic=optic, parameter_ip=ip, gbps=200, backup=f"{card}/die-{1-side}", ub={})
                 info["roce"] = self.add(inv, obj, "roce_access", None,
-                    endpoint(obj, "roce", optic=info["optic"]), endpoint(switch, f"{down}-d{side}"))
+                    endpoint(obj, "roce", optic=optic, parameter_ip=ip, logical_port=side, gbps=200),
+                    endpoint(switch, f"{down}-d{side}"))
                 for plane in range(1, 8):
                     l1 = inv.links[inv.electric[card,plane]]["right"]["device"]
                     info["ub"][plane] = self.add(inv, obj, "hccs_electrical", plane,

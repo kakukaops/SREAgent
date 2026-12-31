@@ -17,11 +17,24 @@ def bindings(plan, devices):
     if "network_inventory" not in plan:
         return {}
     inv = plan["network_inventory"]
-    if (not isinstance(inv, dict) or set(inv) != {"source", "cluster_id", "revision", "bindings"}
+    if (not isinstance(inv, dict) or set(inv)-{"expected_electrical","rail_pairs"} != {"source", "cluster_id", "revision", "bindings"}
             or any(inv[k] != plan[k] for k in ("source", "cluster_id"))
             or not isinstance(inv["revision"], str) or not batch.ID.fullmatch(inv["revision"])
             or not isinstance(inv["bindings"], list)):
         raise ValueError("invalid network snapshot")
+    electrical = inv.get("expected_electrical", {})
+    if not isinstance(electrical, dict):
+        raise ValueError("invalid electrical reference")
+    for switch, entries in electrical.items():
+        if not isinstance(entries, dict):
+            raise ValueError("invalid electrical reference")
+        for port, spec in entries.items():
+            labels = dict(cluster_id=plan["cluster_id"], switch_uid=switch, port=port)
+            if (tuple(sorted(labels.items())) not in devices or not isinstance(spec, dict)
+                    or set(spec) != {"width","speed"} or type(spec["width"]) is not int
+                    or not 0 < spec["width"] <= 1024 or type(spec["speed"]) not in (float,int)
+                    or not 0 < spec["speed"] < 2**53):
+                raise ValueError("invalid or unregistered electrical profile")
     ports, result, switch_names, uplinks = set(), {}, {}, {}
     for asset in inv["bindings"]:
         fields = ("node_uid", "exporter_vdie_id", "physical_npu", "switch", "switch_uid", "port")
@@ -55,6 +68,19 @@ def bindings(plan, devices):
             raise ValueError("ambiguous switch identity")
         ports.add(port)
         result[die] = link
+    pairs = inv.get("rail_pairs", [])
+    if not isinstance(pairs, list):
+        raise ValueError("invalid rail mappings")
+    for pair in pairs:
+        if not isinstance(pair,list) or len(pair)!=4 or any(
+                not isinstance(entry,list) or len(entry)!=2 or not all(isinstance(v,str) for v in entry)
+                or tuple(entry) not in result for entry in pair):
+            raise ValueError("unregistered rail endpoint")
+        a,b,c,d = map(tuple,pair)
+        if (len({a,b,c,d})!=4 or a[0]==c[0] or any(
+                x[0]!=y[0] or result[x]["left"]["device"]!=result[y]["left"]["device"]
+                for x,y in ((a,b),(c,d)))):
+            raise ValueError("invalid backup or peer")
     return result
 
 

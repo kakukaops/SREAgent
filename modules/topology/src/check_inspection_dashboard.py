@@ -50,51 +50,80 @@ def verify(config, fetch):
     return dict(panels=len(config["panels"]),queries=sum(counts.values()),empty=empty)
 
 
-def verify_scale(configs, source, fetch):
-    from .n9e_scale import SCOPE as cluster
-    from .a3_wiring import topology, devices
+def verify_scale(configs, source, fetch, *, warm=True):
+    """Exercise all dashboard expressions, including conditional and manual windows."""
+    from .n9e_scale import NAMES, SCOPE as cluster
     from modules.simulation.src.inspection_fabric import SAMPLE
-    hosts=list(dict.fromkeys(host["id"] for _,_,host,_ in devices(topology(4))))
-    hosts=list(SAMPLE)+[h for h in hosts if h not in SAMPLE]
+    from .a3_wiring import devices, topology
+    if set(configs)!=set(NAMES):
+        raise ValueError("expected six A3 dashboards")
+    hosts=list(dict.fromkeys([*SAMPLE,*(h["id"] for _,_,h,_ in devices(topology(4)))]))
     counts=Counter()
     empty=[]
-    for i,d in configs.items():
-        for p in d["panels"]:
+    def query(expr):
+        reply=fetch("prom","/api/v1/query",dict(query=expr),10)
+        if reply.get("status")!="success" or reply.get("warnings") or reply.get("partial") or reply.get("isPartial"):
+            raise ValueError("incomplete dashboard response")
+        return reply["data"]["result"]
+    rank_ready=bool(query('sre_sim_rank_evidence_current{cluster_id="synthetic-a3-1024"}'))
+    report=bool(query("sre_patrol_saved_window_end_seconds{"+cluster+"}"))
+    required={
+        11:"training topology-count scene modules",
+        12:"node-current cards die-jump die-clock die-network host-binding",
+        7:"card-identity clock health die-frequency_mhz die-temperature die-health die-link_up die-usage optic-traffic",
+        4:"endpoint width map-l1_down map-l1_up",
+        6:"endpoint chassis map-leaf_down module-capacity module-traffic host-rails host-link",
+        8:"rank-state rank-coverage rank-conclusion rank-heat rank-step" if rank_ready else ""}
+    if report:
+        required[11]+=" outcome node-outcomes quality coverage"
+    if warm:
+        required[11]+=" retry delay extreme"
+    for bid,board in configs.items():
+        needed=set(required[bid].split())
+        if bid!=8:
+            needed.add("sampling")
+        seen=set()
+        for p in board["panels"]:
+            key=p["id"]
             for t in p.get("targets",[]):
-                if cluster not in t["expr"] or p["datasourceValue"]!=source:
-                    raise ValueError("foreign scope or data source")
-                for slot in ([0,3,74,127] if i!=11 else [0]):
+                template=t["expr"]
+                scrape=key=="sampling" and template=='max(up{job="a3-inspection"} == bool 0) or vector(0)'
+                if (not scrape and 'cluster_id="synthetic-a3-1024"' not in template) or p["datasourceValue"]!=source:
+                    raise ValueError((bid,key,"foreign scope or data source"))
+                slots=(0,3,74,127) if warm and "$node" in template else (0,)
+                for slot in slots:
                     node=f"sim-node-{slot+1:02d}"
-                    host=hosts[slot]
-                    leaf=host.split("-host")[0]
-                    port="sim-chip-1" if i==4 else f"sim-down-{(int(host[-2:])-1)*8+1:02d}"
-                    switch=host+"/l1-p1" if i==4 else leaf
-                    expr=t["expr"].replace("$node",node).replace("$card","0").replace("$switch",switch).replace("$port",port)
-                    body=fetch("prom","/api/v1/query",dict(query=expr),10)
-                    rows=body["data"]["result"]
-                    key=p["id"]
-                    if body.get("status")!="success" or body.get("warnings") or body.get("partial"):
-                        raise ValueError("incomplete response")
-                    if not rows:
-                        if key=="chassis" and i==4:continue
-                        if key in ("optical-in","optical-out") and (i==4 or t["legend"].startswith("对端")):
-                            continue
-                        if key not in ("nodes","missing","local-events","evidence","port-observations","logs"):
-                            raise ValueError((key,node,"empty"))
-                        empty.append(key)
+                    switch=hosts[slot]+"/l1-p1" if bid==4 else hosts[slot].split("-host")[0]
+                    port="sim-chip-1" if bid==4 else f"sim-down-{(int(hosts[slot][-2:])-1)*8+1:02d}"
+                    expr=(template.replace("$node",node).replace("$card","0").replace("$die","0")
+                          .replace("$switch",switch).replace("$port",port)
+                          .replace("${scope}","all").replace("${rank}","auto"))
+                    rows=query(expr)
+                    counts[bid]+=1
+                    if rows:
+                        seen.add(key)
+                    else:
+                        empty.append((bid,key,t["refId"]))
                     if key.startswith("domain-"):
-                        domain=int(key[-1])
-                        expected={f"sim-node-{j+1:02d}" for j,h in enumerate(hosts) if h.startswith(f"A3-{domain:02d}-")}
+                        expected={f"sim-node-{j+1:02d}" for j,h in enumerate(hosts) if h.startswith(f"A3-0{key[-1]}-")}
                         if len(rows)!=32 or {r["metric"]["node_uid"] for r in rows}!=expected:
-                            raise ValueError("domain membership mismatch")
+                            raise ValueError((key,"domain membership mismatch"))
                     if key=="cards" and {r["metric"]["vdie_id"] for r in rows}!=set("01234567"):
                         raise ValueError("missing cards")
-                    if i!=11 and any(r["metric"].get("node_uid")!=node for r in rows):
-                        raise ValueError((i,key,node,"cross-node data"))
-                    if key!="chassis" and "$switch" in t["expr"] and not t["legend"].startswith("对端") and any((r["metric"]["switch_uid"],r["metric"]["port"])!=(switch,port) for r in rows):
-                        raise ValueError("wrong physical port")
-                    counts[i]+=1
-    return dict(queries=dict(counts),empty=empty)
+                    if key in ("die-clock","die-jump","die-frequency_mhz","die-health"):
+                        expected=16 if bid==12 else 2
+                        if len(rows)!=expected or len({(r["metric"]["card"],r["metric"]["die"]) for r in rows})!=expected:
+                            raise ValueError((key,"missing or duplicate Die"))
+                    if "$node" in template and any(r["metric"].get("node_uid",node)!=node for r in rows):
+                        raise ValueError((bid,key,"cross-node data"))
+                    if "$switch" in template and key!="chassis" and not t["legend"].startswith("对端") and any(
+                            (r["metric"].get("switch_uid"),r["metric"].get("port"))!=(switch,port) for r in rows):
+                        raise ValueError((bid,key,"wrong physical port"))
+        if bid==11:
+            needed.update(f"domain-{n}" for n in range(1,5))
+        if needed-seen:
+            raise ValueError((bid,"missing core panels",sorted(needed-seen)))
+    return dict(queries=dict(counts),empty=empty,report=report,rank_window=rank_ready)
 
 
 def main():
@@ -109,8 +138,8 @@ def main():
     fetch=nightingale.reader(dict(nightingale=dict(prom=prom,es=ids["sre-demo-elasticsearch"])))
     if "synthetic-a3-1024" in boards[IDENT]:
         with sqlite3.connect(args.database.resolve().as_uri()+"?mode=ro",uri=True) as db:
-            configs={i:json.loads(v) for i,v in db.execute("select id,payload from board_payload where id in (4,6,7,11,12)")}
-        if len(configs)!=5:
+            configs={i:json.loads(v) for i,v in db.execute("select id,payload from board_payload where id in (4,6,7,8,11,12)")}
+        if len(configs)!=6:
             raise ValueError("missing operational board")
         print(json.dumps(verify_scale(configs,prom,fetch)))
         return

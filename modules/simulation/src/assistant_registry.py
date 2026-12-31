@@ -7,10 +7,10 @@ from modules.cluster_inspection.src import service
 from . import inspection_data as sim
 
 
-def build(prom=2, es=4):
+def build(prom=2, es=4, *, targets=()):
     # The demo has a constant placement. Never infer this interval for customer jobs.
     lo, hi = 1767225600000, 1893455999999  # 2026 through 2029 UTC
-    config = sim.registry(lo + 3600000, 150, prom, es)
+    config = sim.registry(lo + 3600000, 150, prom, es, target=targets)
     item, = config["plans"]
     for scope in (item["plan"], item["snapshot"]):
         scope["start_ms"] = lo

@@ -1,0 +1,33 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>千卡集群 · Rank 拖尾筛查与演练验收</title>
+<style>body{max-width:1070px;margin:auto;padding:3vw;background:#f4f7fa;color:#18364b;font:16px/1.75 system-ui,sans-serif}a{color:#006e69}h1,h2{line-height:1.35}aside,figure{margin:1.1em 0;background:white;padding:1.2em;border-left:4px solid #00786d}img{width:100%;height:auto}table{width:100%;background:white;border-collapse:collapse}td,th{border:1px solid #cbdce2;padding:.7em;vertical-align:top;text-align:left}th{background:#133c50;color:white}small{color:#486778}code{overflow-wrap:anywhere}.flow{display:grid;grid-template-columns:1fr auto 1fr auto 1fr;gap:12px;align-items:center;text-align:center}.flow div{border:1px solid #aac8cf;background:#ecf7f6;padding:12px;border-radius:7px}li{margin:.35em 0}@media(max-width:680px){.flow{display:block}.flow span{display:block;transform:rotate(90deg)}td,th{padding:.35em}}</style>
+<nav><a href="../../topology/docs/scale.html">大盘清单</a> · <a href="../../cluster_view/docs/guide.html">仿真操作手册</a> · <a href="../../step_trace/docs/xing-topology.html">候选并行布局</a></nav>
+<h1>同一千卡场景，怎样区分本地拖尾与同步等待？</h1>
+<aside>2026-12-31　#8 已迁移到 <code>sre-demo-prometheus</code>。主机、卡、Die、光模块和 Rank 取自同一套 4 × 256 卡模拟库存。时间窗按照当前演练场景合成，无法证明客户现场的训练行为。生产训练 Trace 采集仍处于暂停状态。</aside>
+<h2>操作步骤</h2>
+<ol><li>打开<a href="http://127.0.0.1:18090/simulation.html#rank-window">故障模拟</a>。先核对当前场景。选择「两处同时拖尾」，或在<a href="http://127.0.0.1:18090/cluster-view.html">集群仿真</a>选择 H128 的卡 7、Die 1，注入 NPU 活跃低频。</li>
+<li>保持场景至少 7 秒，手动点击「生成并筛查当前窗口」。页面立即返回可比 Rank、候选数、节点清单和下载入口。仅在需要实时巡检指标及日志时另按其规则预热。</li>
+<li>打开<a href="http://127.0.0.1:17086/dashboards/8?scope=all&amp;rank=auto">夜莺 #8</a>。等下一次正常采集后刷新。日常约 60 秒，演示约 5 秒。先核对生成时间和场景一致性。选择 all 查看 32 个 CP 组，选择 CP-00 等组查看组内 32 个 Rank。auto 优先展示首选候选，无候选时使用 Rank 0 参考。</li>
+<li>看候选与等待对照。健康、纯等待、证据不足等场景可能没有候选，阈值和候选表可为空。单独等待变长不构成故障节点。若要保留本轮细节，生成下一轮前下载 JSON.gz。</li>
+<li>演练结束恢复「健康对照」。如需大盘回到健康状态，请再次生成窗口。没有新窗口时保留上一次结果，并按场景变化标注历史状态。暂停采集后可下载已有文件。</li></ol>
+<figure><img src="images/rank-window.png" alt="隔离浏览器中双节点拖尾筛查返回 2 个候选 Rank 和 2 台主机"><figcaption>隔离环境演练。双节点对照不影响本机已保存的健康窗口。</figcaption></figure>
+<h2>数据如何产生</h2>
+<figure><div class="flow"><div>128 台主机<br>1,024 张 NPU<br>2,048 个 Die</div><span>→</span><div>当前故障和选点<br>5 个合成参考步<br>3 个观察步</div><span>→</span><div>同角色比较<br>同步阻塞对照<br>按主机 UID 汇总</div></div><figcaption>故障选择只用于产生合成观测。筛查器读取分组与时序，未使用注入答案决定候选。</figcaption></figure>
+<p>沿用 <a href="../../step_trace/fixtures/xing/config.json">Xing4.1 千卡候选配置</a>，PP 1、TP 4、CP 32、分片 2、复制 4。缺少权威 EP 成员表，未构造 EP 物理选路。各组按逻辑轴生成，物理归属从任务登记反查。比较仅使用 CP 视图，后续 TP、分片及复制同步用于模拟传播。该顺序和耗时是演练假设。跨交换机流量、客户实际并行组与真实训练时序需要现场证据。</p>
+<p>下载文件包含作业和轮次、拓扑版本、成员与候选分组、每步各 Rank 的输入、计算、就绪、等待、通信及后续同步依赖。1,024 份明细按需生成，原主机级代表 Rank 的常驻序列仍为 128 条。参考步按可比工作量生成，未从 Prometheus 历史插值。Step 编号仅限本窗口。前 8 个候选展示逐步详情，全部候选和主机映射可下载。</p>
+<p>同一场景手动生成后只保留最近一份本机压缩文件。每次采集发送窗口标记，首次及约每 15 分钟重发缓存。大盘回看 30 分钟的缓存并按最新窗口 ID 限定，避免跨窗口拼接。健康样本一次约 6,344 条时序，单独 gzip 压缩约 48 KB，未计 Prometheus 索引和其他指标。没有常驻逐步追踪或自动提交诊断。</p>
+<h2>已复核场景</h2>
+<table><tr><th>合成条件</th><th>预期与复测结果</th></tr>
+<tr><td>健康对照</td><td>1,024 / 1,024 可比，无局部候选。实际夜莺代理复核总览覆盖和偏差各 96 个点，单 CP 组同样各 32 × 3 个位置。</td></tr>
+<tr><td>H128 卡 7 Die 1 降频</td><td>Rank 1023，对应 sim-node-128。只定位至候选主机与卡，不能从 Rank 结果单独推断物理 Die 根因。</td></tr>
+<tr><td>同机八卡共慢、两处同时拖尾</td><td>8 个候选归入一台主机。两个不同主机上的候选分别保留。混合主机故障对照为 16 个候选和 2 个节点。</td></tr>
+<tr><td>纯同步等待、RoCE 断链及模块离位</td><td>观察到阻塞，未判本地计算拖尾。通信侧异常仍由巡检证据核对。</td></tr>
+<tr><td>全作业等幅变慢、采样缺失</td><td>等幅变化保留组级偏移。稀疏场景 768 / 1,024 可比，标记覆盖不足，不给出全群正常结论。</td></tr></table>
+<h2>迁移验收</h2>
+<p>2026-12-31　#8 与 #11 配置已备份并更新。全项目 788 项测试、1,077 个子测试通过。demo.7 在独立空卷 Compose 安装后核对 1,024 卡、1/1 采集目标。注入双节点场景后，夜莺代理读取 #8 的 11 项面板查询均有结果，候选表为 sim-node-01 与 sim-node-128。测试环境及临时卷已清理。日常主环境保持 60 秒健康对照。<a href="../../../deploy/docs/a3-demo-deploy.html">部署手册</a>。</p>
+<p>历史离线包位于 <code>output/releases/sreagent-a3-demo-9.4.0-demo.7-linux-amd64.tar.gz</code>，已通过同目录 SHA-256 文件校验。旧 demo.6 包未覆盖。旧大盘配置备份 <code>.sre-demo/boards-before-rank1024-1798721302411326225.json</code>。</p>
+<h2 id="demo8">当前客户演示包 · demo.8</h2>
+<p><code>output/releases/sreagent-a3-demo-9.4.0-demo.8-linux-amd64.tar.gz</code>，SHA-256 为 <code>d64cdb0d5ae71be1a7a102c6ac018e45eccaa83e61c479c32a50877e1c7259be</code>。<a href="../../../deploy/docs/a3-demo-deploy.html">部署手册</a> · <a href="../../topology/docs/scale.html#availability">六张大盘的采集与验收</a>。</p>
+<p>本机独立 Compose 空卷安装通过。首次无报告、无 Rank 窗口时完成 281 条大盘查询。注入两处同时拖尾，1,024 个 Rank 可比，#8 全部 11 项有值，候选为 sim-node-01 和 sim-node-128。通过任务卡使用的工具接口显式提交一次 10 分钟模拟巡检，完成后经夜莺代理读到了任务报告来源。此检查不覆盖大模型对话、客户网络及真实训练负载。</p>
+<p>随后修正面板标题和报告链接文字，复核最终包的查询、布局和链接地址与安装测试版相同，未二次安装。全模块 791 项测试和 1,077 个子测试通过，文字调整后重跑拓扑测试通过。</p><h2>迁移边界</h2><p>旧 1,536 卡回放已<a href="legacy-retirement.html">归档并移除</a>。历史结果单独保留，未导入千卡指标库。</p>
+<p><a href="../src/rank_window.py">窗口生成与缓存</a> · <a href="../../step_trace/src/screening/rank_screening.py">筛查算法</a> · <a href="../../topology/src/n9e_rank_dashboard.py">夜莺查询</a> · <a href="../tests/test_rank_window.py">离线复核用例</a></p></html>

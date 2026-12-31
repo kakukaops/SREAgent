@@ -55,7 +55,7 @@ add(fabric("live_port_link_up optical_module_present"),"fall","同一端口从 1
 add(fabric("switch_health switch_fan_ok switch_psu_ok"),"zero","规范化健康位出现 0，复核机箱或部件状态")
 add(fabric("optical_rx_alarm"),"one","接收告警位出现 1，查收光和对端")
 add(fabric("switch_uptime_seconds"),"decrease","运行秒数发生回退，核实重启或更换")
-add(fabric("live_port_link_speed_bytes_per_second electrical_lane_width"),"decrease","协商速率或宽度比上次读数降低，查变更与链路降级")
+add(fabric("live_port_link_speed_bytes_per_second electrical_lane_width"),"decrease","检测协商速率或宽度下降。有明确在用端口额定配置时，最近连续 3 点低于该值也列为候选，需核对维护和计划降速")
 add(DERIVED,"derived","回放状态 3 标记已有异常，1 表示样本正常，0 未采样。只作辅助证据，不重复计票")
 add([HCCS]+fabric("trend_crc_errors_total trend_fec_uncorrectable_total trend_link_down_total trend_discards_total trend_port_discards_total"),
     "increase","同链路计数无回退且本窗增量大于零，按方向核对误码、断链或丢弃")
@@ -338,7 +338,23 @@ def evaluate(name, points, end, gap, *, support=(), active=False, step_limit=Non
     return ok
 
 
-def apply(plan, reports, samples):
+def sustained_link(spec, name, points, verdict):
+    """Only explicit in-service profiles qualify. Keep the original transition rule."""
+    field = {"sre_sim_a3_electrical_lane_width":"width",
+             "sre_sim_a3_live_port_link_speed_bytes_per_second":"speed"}.get(name)
+    if not field or not spec or verdict["status"]!="not_met":
+        return verdict
+    limit = spec[field]
+    if points[-1]["value"] >= limit:
+        return verdict
+    if len(points)<TAIL or not all(p["value"]<limit for p in points[-TAIL:]):
+        return dict(status="unknown",reason="insufficient_rated_samples")
+    return dict(status="candidate",reason="below_registered_capacity",basis="rated",
+                value=points[-1]["value"],reference_limit=limit,
+                start_ms=points[-TAIL]["timestamp_ms"],end_ms=points[-1]["timestamp_ms"])
+
+
+def apply(plan, reports, samples, history=None):
     """Evaluate only the current slice. Site thresholds and registered baselines take priority."""
     for name, entry in reports.items():
         if name not in CHECKS or name in plan.get("baseline_metrics", ()):
@@ -380,8 +396,20 @@ def apply(plan, reports, samples):
                     continue
                 completions=samples.get(LAST_STEP,{}).get(key,())
             try:
-                row["review"] = evaluate(name, samples[name][key], plan["end_ms"], plan.get("max_gap_ms"),
-                                         support=support, active=active, completions=completions)
+                points = samples[name][key]
+                verdict = evaluate(name, points, plan["end_ms"], plan.get("max_gap_ms"),
+                                   support=support, active=active, completions=completions)
+                if (verdict.get("reason")=="insufficient_window_reference" and history
+                        and TAIL<=len(points)<MIN_HISTORY+TAIL):
+                    prior = history.get((name,key), [])[-MIN_HISTORY:]
+                    if len(prior)==MIN_HISTORY:
+                        # Freeze only the reference. Never emit a pre-window finding.
+                        extended = evaluate(name, prior+points, plan["end_ms"], plan.get("max_gap_ms"))
+                        if extended["status"]!="unknown":
+                            verdict = dict(extended,reference_start_ms=prior[0]["timestamp_ms"])
+                profiles = plan.get("network_inventory",{}).get("expected_electrical",{})
+                spec = profiles.get(labels.get("switch_uid"),{}).get(labels.get("port"))
+                row["review"] = sustained_link(spec, name, points, verdict)
             except (RuntimeError, ArithmeticError):
                 row["review"] = dict(status="unknown", reason="rule_error")
 

@@ -38,7 +38,7 @@
 <tr><td><a href="https://docs.nvidia.com/networking-ethernet-software/cumulus-linux-51/Monitoring-and-Troubleshooting/ASIC-Monitoring/">交换芯片缓冲监测示例</a></td><td>Spectrum 支持出口队列长度直方图。</td><td>可在设备侧保留分布信息。客户交换机是否支持峰值、事件或直方图必须按型号确认。</td></tr>
 </tbody></table></section>
 <section><h2>3　整改前的巡检会在哪里丢失证据？</h2>
-<p><a href="../src/batch.py">batch.py</a> 通过夜莺查询时间范围内已保存的样本。10 分钟、15 分钟是手动任务的回看窗口。<a href="../../../deploy/demo/prometheus.yml">离线包</a>千卡模拟抓取 5 秒，<a href="../../topology/docs/scale.html#pc">本机</a>日常 60 秒、演示 10 秒。后台刷新与任务跟踪间隔不决定训练数据的时间分辨率。</p>
+<p><a href="../src/batch.py">batch.py</a> 通过夜莺查询时间范围内已保存的样本。10 分钟、15 分钟是手动任务的回看窗口。<a href="../../../deploy/demo/prometheus.yml">离线包</a>千卡模拟抓取 5 秒，<a href="../../topology/docs/scale.html#pc">本机</a>日常 60 秒、演示 5 秒。后台刷新与任务跟踪间隔不决定训练数据的时间分辨率。</p>
 <p><a href="../../simulation/src/inspection_data.py">千卡模拟器</a>按抓取生成当前场景读数，<a href="../lab/metric_samples.py">Step 耗时示例</a>为 1.2 和 2.1 秒。最近完成时间由模拟器按抓取时钟生成。当前未逐步重放训练更新，不能用持续注入通过来证明单步故障也会命中。</p>
 <p><a href="step-baseline.html">后续改动</a>　下表保留原对照。新版 Step 专项规则已支持孤立尖峰，普通 A4 仍按连续点处理。源端未记录的步无法补回。</p><table><thead><tr><th>源码函数对照</th><th>输入</th><th>实际返回与含义</th></tr></thead><tbody>
 <tr><td><a href="../src/catalog_checks.py">A4 · evaluate / shift</a></td><td>5 秒间隔的 30 点，前 20 点均为 200 ms，后续仅一个 600 ms，其余 200 ms。</td><td>not_met。即使采到这一个高点，也达不到连续三点的要求。把连续三点改为 600 ms 后返回 candidate，命中第 100～110 秒。</td></tr>

@@ -7,15 +7,12 @@ import time
 from pathlib import Path
 from urllib.request import Request, urlopen
 
-from modules.simulation.src import assistant_registry, provision_live_diagnosis, inspection_live
-from modules.simulation.src.replay_control import ReplayControl
-from modules.simulation.src.generate_training_topology import write_scenarios, topology, CASES
-from modules.topology.src import n9e_scale, n9e_rank_dashboard, n9e_server_dashboard
+from modules.simulation.src import assistant_registry, inspection_live
+from modules.topology.src import n9e_scale
 
 BASE = "http://nightingale:17086/api/n9e"
 CONFIG = Path("/config")
 DB = "/n9e/n9e.db"
-FIX = Path("/fixtures")
 
 
 def request(url, data=None, token=None):
@@ -58,8 +55,7 @@ def seed():
     ids={row["name"]:row["id"] for row in api("/datasource/list",{})}
     for name, kind, address in [
         ("sre-demo-prometheus","prometheus","http://prometheus:9090"),
-        ("sre-demo-elasticsearch","elasticsearch","http://elasticsearch:9200"),
-        ("sre-topology-replay","prometheus","http://prometheus:9090")]:
+        ("sre-demo-elasticsearch","elasticsearch","http://elasticsearch:9200")]:
         if name in ids:
             continue
         prom = kind=="prometheus"
@@ -72,7 +68,7 @@ def seed():
         api("/ai-llm-configs",dict(name="离线演示（规则脚本）",api_type="openai",
             api_url="http://offline-model:8000/v1/chat/completions",api_key="demo-only",model="sre-demo-script",
             enabled=True,is_default=True))
-    return dict(prom=ids["sre-demo-prometheus"],es=ids["sre-demo-elasticsearch"],replay=ids["sre-topology-replay"])
+    return dict(prom=ids["sre-demo-prometheus"],es=ids["sre-demo-elasticsearch"])
 
 
 def boards(db, ids):
@@ -81,8 +77,7 @@ def boards(db, ids):
     if not re.fullmatch(r"[a-zA-Z0-9.-]+",host) or not 0<port<65536:
         raise ValueError("invalid public host or admin port")
     configs=n9e_scale.build(ids["prom"],port)
-    configs[8]=n9e_rank_dashboard.dashboard(ids["replay"])
-    names={**n9e_scale.NAMES,8:n9e_rank_dashboard.TITLE}
+    names=n9e_scale.NAMES
     with db:
         db.execute("BEGIN IMMEDIATE")
         for key, board in configs.items():
@@ -94,10 +89,11 @@ def boards(db, ids):
             if not record:
                 db.execute("""INSERT INTO board(id,group_id,name,ident,tags,public,create_at,update_at,create_by,update_by)
                            VALUES (?,1,?,?,'SREAgent',0,?,?,'sre-demo','sre-demo')""",(key,names[key],ident,stamp,stamp))
+            else:
+                db.execute("UPDATE board SET update_at=?,name=? WHERE id=?",(stamp,names[key],key))
             payload=json.dumps(board,ensure_ascii=False).replace(f"http://127.0.0.1:{port}",f"http://{host}:{port}")
             db.execute("INSERT INTO board_payload(id,payload) VALUES (?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload",
                        (key,payload))
-    Path("/live-evidence/rank-dashboard.route").write_text("/dashboards/8")
 
 
 def seed_history():
@@ -192,32 +188,26 @@ def main():
     first=not marker.exists()
     ids=seed() if first else json.loads(marker.read_text())
     public=[os.environ["DEMO_WEB_HOST"],os.environ["ADMIN_PORT"]]
-    print("Demo datasource IDs:", {k:ids[k] for k in ("prom","es","replay")})
+    print("Demo datasource IDs:", {k:ids[k] for k in ("prom","es")})
     with sqlite3.connect(DB,timeout=30) as db:
         if not db.execute("SELECT 1 FROM busi_group WHERE id=1").fetchone():
             raise RuntimeError("Empty demo business group")
-        if first or ids.get("public")!=public:
+        if first or ids.get("public")!=public or ids.get("dashboard_revision")!=8:
             boards(db,ids)
         if not first and not ids.get("inband"):
             migrate_demo(CONFIG,db)
         ids["inband"]=True
-        provision_live_diagnosis.provision(db,1,"sre-topology-replay",
-            "http://tools:8086/tools/submit_nightingale_fault_alert",os.environ["SRE_TOOLS_TOKEN"])
+        if not first and not ids.get("rank1024"):
+            with db:
+                db.execute("""UPDATE alert_rule SET disabled=1,update_at=?
+                    WHERE group_id=1 AND update_by='sre-a3-live' AND disabled=0
+                      AND name='训练作业连续变慢（模拟）'
+                      AND rule_config LIKE '%sre_sim_a3_live_diagnosis_current_duration_seconds%'
+                      AND rule_config LIKE '%a3-live%'""",(int(time.time()),))
+        ids["rank1024"]=True
+        ids["dashboard_revision"]=8
     if not (CONFIG/"registry.json").exists():
         save(CONFIG/"registry.json",assistant_registry.build(ids["prom"],ids["es"]))
-    print("[init] 正在准备训练拓扑与回放数据",flush=True)
-    if not (FIX/".ready").exists():
-        snapshot=topology()
-        save(FIX/"topology.json",snapshot)
-        write_scenarios(FIX,snapshot)
-        (FIX/".ready").touch()
-    if not (FIX/"server-status.prom").exists():
-        reports={name:json.loads((FIX/name/"diagnosis-report.json").read_text()) for name in CASES}
-        n9e_server_dashboard.write_metric(FIX/"server-status.prom",
-            n9e_server_dashboard.status_metrics(json.loads((FIX/"topology.json").read_text()), reports))
-    control=ReplayControl(Path("/replay-control"), Path("/diagnosis"), "sre-demo")
-    if not control.state_file.exists():
-        control.status(True)
     if first:
         print("Preparing synthetic heartbeat and request history")
         seed_history()

@@ -1,0 +1,46 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>A3 巡检大盘与双 Die 一致性评审</title>
+<style>body{font:16px/1.72 system-ui,"Microsoft YaHei",sans-serif;max-width:1100px;margin:auto;padding:3vw;background:#f4f7fa;color:#19364a}a{color:#006b69}h1,h2{line-height:1.35}table{width:100%;border-collapse:collapse;background:white}th,td{padding:12px;border:1px solid #cfdee5;vertical-align:top;text-align:left}th{background:#173b52;color:white}td:first-child{min-width:6em}aside,figure{background:white;margin:1em 0;padding:1em;border-left:4px solid #00796c}b{color:#a22d1a}strong{color:#006756}em{color:#95550b;font-style:normal}code,td{overflow-wrap:anywhere}.bar{background:#f0f3f6;margin:.5em 0}.bar span{display:block;color:white;text-align:center;background:#a84b28}.bar+.bar span{background:#08796b}small{color:#486578}li{margin:.45em 0}@media(max-width:650px){th,td{padding:.4em}body{font-size:14px}td:first-child{min-width:4em}}</style>
+<nav><a href="scale.html">千卡大盘验收</a> · <a href="../../cluster_inspection/docs/a3-die-progress.html">巡检 v15 整改</a> · <a href="../../../docs/references/a3/a3-die-roce-verification.html">硬件核查</a></nav>
+<h1>双 Die 大盘整改与验收</h1><aside>最新接线修正见<a href="scale.html#optic">共享 400G 光模块及两个逻辑口</a>。以下保留此前的版本验收记录。本节为当时的六盘 180 个面板、258 条查询。后续 <a href="../../simulation/docs/rank-window.html">#8 已迁移至 1,024 卡主数据源</a>。</aside>
+<small>2026-12-31　夜莺 v9.4.0　／　本机已发布　／　PC 日常 60 秒</small>
+<aside><strong>已更新 #11、#12、#7、#6、#4，原编号及历史报告保留。</strong> #8 独立回放的配置未改。后台 150 秒报告提供大盘判定，夜莺 10／15 分钟任务卡保留独立报告。原 demo.6 离线包不含本轮修改。</aside>
+<h2>从故障范围到确切端口</h2>
+<p>在 #11 点击服务器蜂窝进入 #12。选择逐 Die 入口可将节点、卡号和 Die 带入 #7。#7 保留双侧曲线用于比较，Die 选择器仅控制直连入口。存在已采样的绑定才显示对应的 RoCE 或 L1 跳转，点击时携带节点、交换机和端口。无新数据时用顶部静态拓扑入口查接线，不能据此断定网口健康。</p>
+<table><tr><th>范围</th><th>当前行为</th><th>已复核的结果</th></tr>
+<tr><td>P0 · #11</td><td>直接异常、独立候选、仅迁移影响互斥计数。红、橙、蓝优先级依次降低，灰色缺证、绿色仅表示登记范围内未命中。迁移不增加候选组数，原始审计保留。Die 分列库存、登记、有观测、登记项已判或辅助。</td><td>仅迁移的对端为蓝色，复核组数 0。叠加独立候选后变橙，叠加直接信号后变红。过期报告不发布当前判定。</td></tr>
+<tr><td>P0 · #12、#7</td><td>主频与重传按 0～7 号卡统计。逐 Die 另列主频、网口、ECC、SIO、收发光功率和借轨角色。汇总接入不含独立端口。</td><td>H128 选点降频时，卡级最低与卡 7 约 1,597 MHz，Die 1 约 1,177 MHz。卡级参考不能用作任一 Die 的健康证明。</td></tr>
+<tr><td>P0 · #6</td><td>独立接入按 200 Gbit/s，卡级汇总按 400 Gbit/s。交换机间沿用双端端口匹配，逐 Die 直连用 node_uid、card、die 和所选物理口绑定。仿真光道 1 的正值读数以 10 × log10(mW) 转 dBm。缺绑定或非正值留空。</td><td>144 Gbit/s 显示 72%，借轨备用口 176 Gbit/s 显示 88%。反向低光示例中交换侧 TX 约 −2.5 dBm，对端 RX 约 −9.2 dBm。</td></tr>
+<tr><td>P1 · #4</td><td>宽度同时显示额定值与观测值。连续降宽秒数从第一条低于额定的样本起算，采样间隔超过预设周期的 1.5 倍、暂停、重启或恢复均中断累计。SIO 在机内单列。</td><td>额定 8 Lane、观测 4 Lane，电口 112 Gbit/s，单 Die 理论容量 182 GB/s。SIO 计数器复位时不拼接增量。</td></tr>
+<tr><td>P2 · 时效</td><td>五张常用大盘增加采样状态、抓取失败与最近 24 小时内样本年龄。空白、暂停和无目标均不能解释为健康。计数器随采样周期切换，日常 60 秒用 3 分钟，演示 5 秒用 1 分钟；负载 1 分钟仍是原始指标定义。</td><td>暂停后两套 Prometheus 活跃目标均为 0。12 秒复核中 ES 模拟索引写入增量为 0。灵衢和 RoCE 路径仍可查询。</td></tr></table>
+<h2>采样周期切换复测</h2><p>本机已恢复日常采集，重传、主频的卡号选择器只应用于 NPU 序列，主机映射不按卡号过滤。更新后的六盘共 242 条查询，通过空数据和 33 个离线样本断言。五张巡检大盘以示例节点和端口通过夜莺代理执行 234 条查询，四域六类汇总均有返回。无有效报告、未选择 Die 或端口不适用时部分结果为空。切换前备份为 .sre-demo/boards-before-cadence-1798719015980412017.json。</p>
+<h2>P3 · 此前静态模式验收</h2>
+<p>从本机数据库读取全部六张大盘，与生成器核对。总计 167 个面板、232 条查询。Prometheus 3.2.1 断网环境中执行空数据检查及 29 项定向结果断言，含断链、降宽、光衰、迁移、计数复位、零分母、无效光功率及缺失绑定。全项目 783 项测试和 1,074 个子测试通过。没有重新开启本机动态数据，没有验证客户真实流量或登录后的逐面板显示。</p>
+<p>本机备份 <code>.sre-demo/boards-before-v15-1798715798823075488.json</code> 仅用于本轮大盘恢复，勿恢复旧归档或手工清空数据库。<a href="scale.html#v15">查看发布后的查询</a> · <a href="../tests/test_inspection_dashboard.py">状态与指标测试</a> · <a href="../tests/test_scale.py">面板和链接测试</a></p><hr>
+<h2>整改前的评审记录</h2><small>2026-12-31　夜莺 v9.4.0　／　本机已发布配置与当前源码　／　整改前评审</small>
+<aside>保留现有六个大盘。优先统一借轨角色、端口速率和卡级与 Die 级数据。独立 Rank 回放保持原样。以下整改为建议，未改线上查询、数据库或采集状态。</aside>
+<h2>三项优先修正</h2>
+<figure><b>① 健康对端被计入故障候选</b><p>构造一条仅含 <code>rail_role=migrated</code> 的已分配端点流量候选。拓扑返回 impact，巡检指标投影却输出 node_state=2、node_findings=1。全景因此显示橙色，服务器页也会展示一组线索。仅受影响的节点不能据此列入待排障范围。</p>
+<strong>验收</strong>　分别展示直接异常、独立候选、仅受影响和缺证。迁移只标影响，保留同一节点上其他独立的 ECC、链路或主机异常。保留原始审计总数并单列影响，避免对标签重复计数。</figure>
+<figure><b>② 每 Die 接入带宽沿用整卡值</b>
+<p>H128 → 卡 7 → Die 1 → Leaf 08 的 sim-down-32-d1。健康样本 18 GB/s，即 144 Gbit/s。#6 使用同口速率作分母，公式可保留。模拟端口却输出 50 GB/s，导致利用率减半。</p>
+<div class="bar"><span style="width:36%">当前 36%</span></div><div class="bar"><span style="width:72%">按模拟规格 72%</span></div>
+<strong>验收</strong>　逐 Die 使用登记的 25 GB/s，卡级汇总保留 50 GB/s。按设备及端口规格独立取值，不要统一修改所有 Leaf、Spine 和灵衢端口。验证 176 Gbit/s 对应 88%，缺速率或分母为零时保留未决。该数值只适用当前模拟配置。</figure>
+<figure><b>③ 同一服务器上的两套读数互相矛盾</b>
+<p>在 H128 注入 d15 降频的离线样本中，#12 的“八卡最低主频”为 1,177 MHz，八卡明细最低约 1,597 MHz。#7 的 Die 1 曲线为 1,177 MHz，卡 7 主频仍约 1,597 MHz。#11 的最低频率与重传汇总也未筛选对象粒度。断链样本中 #7 的卡级网络健康为 1，Die 1 与 #6 端口均为 0。</p>
+<strong>验收</strong>　卡级总览与明细使用同一套筛选。单列按需 Die 信号、采样数和最小值。计数器只汇总一个粒度，不能将父卡和子 Die 相加。只采到一侧时禁止将父卡读数外推为两个 Die 都正常。</figure>
+<h2>逐盘复核</h2>
+<table><tr><th>大盘</th><th>结论</th><th>保留内容及建议</th></tr>
+<tr><td>#11 千卡全景<br>34 面板</td><td><b>P0</b></td><td>保留四域布局、卡数与卡级 RoCE 接入去重。修正节点状态、关联节点和重传汇总。显示独立 Die 登记、实际观测和未判定数量。注明结果来源是后台最近一次有效的 150 秒手动报告，夜莺 10／15 分钟卡各自保存。保留过期抑制。</td></tr>
+<tr><td>#12 服务器<br>32 面板</td><td><b>P0</b></td><td>保留八卡、主机、存储和 K8s 区块。统一最低频率口径，单列异常子设备与仅受影响数量，支持携带卡和 Die 下钻。</td></tr>
+<tr><td>#7 单卡详情<br>23 面板</td><td><b>P0</b></td><td>保留 8 张按需 Die 曲线。区分卡级汇总接入和逐 Die 物理接入，区分计算健康与网口健康。建议补光模块 RX、逐 Die ECC 和 SIO 收发 CRC 增量、主备迁移证据。当前运行库 card-identity 的字段重命名仍写“代表 Die”，源码已改为“卡号”。</td></tr>
+<tr><td>#6 RoCE<br>23 面板</td><td><b>P0</b></td><td>保留 Leaf / Spine 层次、同口分母保护与现有交换机间双端匹配。修正逐 Die 速率。直连口对端曲线仅查询交换侧 dBm，服务器侧功率按 mW 输出。补充有时间和物理口绑定的同通道对照，仅正值使用 10 × log10(mW)。无映射、非正值或未采样明确列缺口。多 Lane 不可直接平均 dBm。</td></tr>
+<tr><td>#4 灵衢<br>23 面板</td><td><em>P1</em></td><td>保留电口宽度、速率、SNR 和 L2 光口。半宽样本正确读出 4 Lane、112 Gbit/s，#7 单 Die 合计上限为 182 GB/s。建议补充登记宽度、持续降宽候选和同机 SIO 下钻。SIO 不应算成 L1 或 L2 端口。</td></tr>
+<tr><td>#8 拖尾调查<br>8 面板</td><td><strong>保留</strong></td><td>独立历史回放，已发布配置与生成器一致。保留原有 Rank、轮次和历史绑定，不能用本次模拟 Die 编号替代。</td></tr></table>
+<h2>静态模式和跳转</h2>
+<ul><li>源码确认暂停时模拟器不输出新数据，报告超过 150 秒不再输出节点结论。大盘时间范围仍可包含旧样本。建议标注最后采样时间与报告窗口，优先提供静态拓扑入口。不要为消除空白开启常驻采集。</li>
+<li>#11 蜂窝携带实际节点，#12 八卡下钻携带节点和卡。#11 顶部服务器入口固定到 sim-node-01，应标明示例。#7 跳到 #4、#6 时只传 node，不能假设已选中故障口。仅在对象及端口能唯一对应时补传参数。</li>
+<li>1 分钟 rate / increase 在 60 秒采样下通常凑不齐两点。建议根据采样周期设置查询窗口并同步标题。计数回退、序列中断和缺测须保留缺口。</li></ul>
+<h2>验证范围</h2>
+<p>只读检查本机 board 与 board_payload 共 6 个大盘、143 个面板、185 条查询。将已声明变量代入后，使用断网容器中的 Prometheus 3.2.1 promtool 验证表达式。17 组结果断言复现健康、反向低光、降频、断链和电链路降宽的当前表现，其中包含预期为空或数值有偏的反例。另对仅迁移候选、报告过期、SIO 和 ECC 做离线检查。既有大盘测试 13 项和 5 个子测试通过。未启动动态采集，未做全量浏览器交互或客户现场验证。</p>
+<p>复核入口包括 <a href="../src/panel_sections.py">面板组合和双端查询</a>、<a href="../src/n9e_scale.py">变量与链接</a>、<a href="../../simulation/src/inspection_data.py">模拟值生成</a>、<a href="../../simulation/src/inspection_results.py">巡检指标投影</a>、<a href="../../cluster_view/src/evidence.py">拓扑标记</a> 和 <a href="../tests/test_scale.py">大盘回归</a>。</p></html>

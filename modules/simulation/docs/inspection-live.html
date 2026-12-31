@@ -5,7 +5,7 @@
 <p>从两个超节点各取 3 台主机。48 张 NPU、42 颗板载 L1，按平面采样 L2 光支路，RoCE 共享 Leaf 和 Spine。162 项、9,538 个对象指标对、33 条规则、258 个对象规则对。</p>
 <a href="http://127.0.0.1:18090/">打开管理后台</a>　<a href="http://127.0.0.1:17086/nightingale-ai">打开夜莺</a></header><aside>本页保留整合前记录，当前演示请查看<a href="../../topology/docs/scale.html">千卡运行与验收指南</a>。请勿将旧版配置导入当前大盘。</aside>
 <nav><a href="#wiring">A3 组网与验证</a>　<a href="http://127.0.0.1:17086/dashboards/11">查看夜莺大盘</a>　<a href="../../topology/docs/inspection-dashboard.html">大盘验收记录</a>　<a href="#run">怎么使用</a>　<a href="#results">实测结果</a>　<a href="#cases">26 个场景</a>　<a href="#metrics">逐项指标</a>　<a href="#logs">日志事件</a>　<a href="#start">启动与停止</a></nav>
-<aside>本组专门验证智能巡检，使用独立场景状态。智能巡检模拟和原 1,536 卡拓扑回放在同一页面分别控制。这里的节点、事件码和作业均为模拟，不能用来证明客户指标覆盖、真实告警或万卡性能。</aside>
+<aside>本组专门验证智能巡检，使用独立场景状态。当前千卡操作见<a href="rank-window.html">统一演练说明</a>。下文六节点测试为历史记录。这里的节点、事件码和作业均为模拟，不能用来证明客户指标覆盖、真实告警或万卡性能。</aside>
 <h2 id="run">如何复现两台节点同时异常</h2>
 <ol><li>在部署机打开<a href="http://127.0.0.1:18090/">管理后台首页</a>，进入<a href="http://127.0.0.1:18090/simulation.html">故障模拟</a>，确认采集中、健康对照。首次启动至少预热 2 分钟。完整 150 秒日志频率对照需要当前窗及三个不重叠历史窗，建议预热 10 分 20 秒。暂停期间不会补造心跳。</li>
 <li>选择“主机 01 磁盘慢、02 内存压力”，保持 30～40 秒后下载 150 秒报告。核对 sim-node-01 的读写时延、队列和 I/O 重试，sim-node-02 的可用内存、OOM 和容器状态。作业级数据只提示影响。</li>
@@ -88,12 +88,12 @@ sre_inspection_log_delivery_ok</pre>
 <tr><td>hccl-retry</td><td>pod</td><td>hccl-retry</td><td>frequency</td><td>template=hccl-retry · action=retry</td></tr>
 <tr><td>data-read-retry</td><td>pod</td><td>data-read-retry</td><td>frequency</td><td>template=data-read-retry · action=retry</td></tr>
 </tbody></table></section>
-<h2 id="start">启动与复核</h2><p>本机演示只需记住 <a href="http://127.0.0.1:18090/">管理后台首页</a>。首页“故障模拟”含智能巡检和原 A3 回放两组独立控制。“巡检配置”进入<a href="http://127.0.0.1:18090/inspection.html">规则与计划页</a>。两页均可互相跳转或返回首页。仅演示环境开放故障注入。</p>
+<h2 id="start">启动与复核</h2><p>本机演示只需记住 <a href="http://127.0.0.1:18090/">管理后台首页</a>。首页“故障模拟”提供千卡模拟和手动生成 Rank 窗口。“巡检配置”进入<a href="http://127.0.0.1:18090/inspection.html">规则与计划页</a>。两页均可互相跳转或返回首页。仅演示环境开放故障注入。</p>
 <p>按 A3 环境说明准备好演示依赖和环境变量后，在仓库根目录使用统一启动脚本。该脚本复用模拟状态卷，后台通过本机回环连接夜莺和 ES。Prometheus 默认从 127.0.0.1:18090/api/sim-metrics 取数。修改管理端口时须同步更新抓取配置。</p>
 <pre>bash modules/simulation/environment/start_a3.sh
 python3 -B -m modules.simulation.src.inspect_live --seconds 150 --report /tmp/sim-inspection.html
 python3 -B -m modules.simulation.src.inspect_live --registry /tmp/sim-registry.json --user root --prom 2 --es 4</pre>
 <p>命令要求新输出路径。--registry 生成指定时点的独立巡检登记。若要从 Agent 发起，按已有模拟环境的登记流程导入并锁定窗口，以 sim-training 为任务名，使用登记中的结束时间。不会自动替换现有巡检配置。不要将演示参数用于生产。</p>
-<p>日常暂停或恢复请用故障模拟页面对应按钮。新旧模拟组分别保存状态。巡检配置保存在 SRE_DEMO_STATE/inspection，演示配置默认命名空间 training，A3 作业命名空间沿用 sre-demo。发布配置不会替换模拟面板内置的临时巡检计划。</p>
+<p>日常暂停或恢复请用故障模拟页面对应按钮。巡检配置保存在 SRE_DEMO_STATE/inspection，演示配置默认命名空间 training，A3 作业命名空间沿用 sre-demo。发布配置不会替换模拟面板内置的临时巡检计划。</p>
 <p>源码　<a href="../src/inspection_data.py">对象与时序</a> · <a href="../src/inspection_live.py">面板和日志</a> · <a href="../src/inspect_live.py">夜莺巡检</a> · <a href="../tests/test_inspection_live.py">验证用例</a> · <a href="simulation-inventory.html">改造前盘点</a></p>
 <script>document.querySelector('input').oninput=e=>{document.querySelectorAll('tbody tr').forEach(r=>r.hidden=!r.textContent.toLowerCase().includes(e.target.value.toLowerCase()))}</script></html>

@@ -85,7 +85,7 @@ python -m modules.simulation.src.replay_cpu_fault healthy.jsonl delayed.jsonl --
 
 ```bash
 python -m modules.simulation.src.diagnosis_acceptance /tmp/sre-fault-dataset \
-  --prometheus http://127.0.0.1:29090 --elasticsearch http://127.0.0.1:29200
+  --prometheus "${LAB_PROM_URL:?请指定隔离实验库}" --elasticsearch "${LAB_ES_URL:?请指定隔离实验库}"
 ```
 
 门禁使用实际观测窗口读取入口和历史拓扑查询，对 19 个场景做结论检查。它另外查询 5 个错误关联或缺失用例，通过临时拓扑副本注入错设备、缺链、链路过期，并用错误轮次与提前截止查询验证隔离。门禁只读访问后端，失败返回非零退出码并说明哪条结论或证据出现断点。需要匹配隔离测试索引时传入 `--training-index` 和 `--device-index`。普通 Python 回归覆盖其它模拟负例，真集群验收结果单独记录。

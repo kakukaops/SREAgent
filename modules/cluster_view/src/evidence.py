@@ -30,13 +30,22 @@ def inspection(inv, data, ok, identity):
         return result
     result.update(extra_ports=data.get("extra_ports",[]),coverage=data["coverage"], counts=data["by_node"],
                   gaps=data["joint"].get("gaps",{}))
+    for optic in data.get("module_events",[]):
+        result["items"].append(dict(obj=optic,kind="bad",text="400G 模块离位与双口掉线同窗",endpoint=None))
+        for die in inv.dual.optics[optic]["channels"]:
+            key=inv.dual.dies[die]["roce"]
+            result["items"].append(dict(obj=key,kind="impact",text="共享光模块影响",endpoint=None))
     for fact in data["facts"]:
         for e in fact["evidence"]:
             labels=e.get("binding",{})
             fallback=fact["entity"] if fact["entity_type"]=="node_uid" else None
             obj,endpoint=binding(inv,labels,fallback)
+            if e.get("module_impact"):
+                # Both logical ports are shown below the single device marker.
+                # Retain their individual observations in the original report.
+                continue
             direct=e["decision"] in ("signal","active")
-            result["items"].append(dict(obj=obj,endpoint=endpoint,kind="bad" if direct else "pending",
+            result["items"].append(dict(obj=obj,endpoint=endpoint,kind="impact" if e.get("rail_role")=="migrated" else "bad" if direct else "pending",
                 text=e["name"],ref=e["ref"]+" #"+str(e["position"]),decision=e["decision"],
                 relation=fact["relation"],start=e["start_ms"],end=e["end_ms"],
                 value=e.get("value",e.get("count")),entity=fact["entity"]))

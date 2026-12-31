@@ -24,7 +24,7 @@ class DualTest(unittest.TestCase):
         self.assertEqual(len(d.dies), 16*len(sim.NODES))
         self.assertEqual(len(d.links), 17*8*len(sim.NODES))
         self.assertEqual(len(d.endpoints), 2*len(d.links))
-        self.assertEqual(len({v["optic"] for v in d.dies.values()}), len(d.dies))
+        self.assertEqual(len({v["optic"] for v in d.dies.values()}), len(d.by_card))
         for card, (a,b) in d.by_card.items():
             self.assertEqual(d.dies[a]["backup"], b)
             self.assertEqual(d.dies[b]["backup"], a)

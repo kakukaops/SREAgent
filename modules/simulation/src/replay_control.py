@@ -15,6 +15,7 @@ FAULTS = {"healthy": "健康", "card-slow": "NPU 降频", "switch-fault": "RoCE 
 
 
 class ReplayControl:
+    run_id = "a3-live"
     faults = FAULTS
     def __init__(self, directory, diagnosis_directory=None, namespace="training"):
         self.directory = directory
@@ -110,7 +111,7 @@ class ReplayControl:
                 when = datetime.fromtimestamp(now, timezone.utc).isoformat()
                 event = {"@timestamp": when, "event_time": when, "event_id": str(int(now * 1_000_000)),
                          "source": "synthetic", "kind": "simulation_transition",
-                         "run_id": "a3-live", "fault": fault, "previous_fault": previous,
+                         "run_id": self.run_id, "fault": fault, "previous_fault": previous,
                          "elapsed_seconds": elapsed,
                          "severity": "info" if fault == "healthy" or fault in SCENARIOS else "warning",
                          "message": f"{self.faults[previous]} → {self.faults[fault]}"}

@@ -4,14 +4,19 @@
 <style>body{font:16px/1.75 system-ui,sans-serif;color:#163149;background:#f5f8fa;margin:auto;max-width:1060px;padding:3vw}h1,h2{line-height:1.35}h2{margin-top:1.6em}aside,pre,table{background:white}aside,pre{padding:1em;border-left:4px solid #007b74}table{border-collapse:collapse;width:100%}td,th{padding:.8em;border:1px solid #d8e1e6;vertical-align:top;text-align:left}th{background:#173e52;color:white}td:first-child{width:20%}a,b{color:#006b66}code,pre{overflow-wrap:anywhere;white-space:pre-wrap}small{color:#456278}li{margin:.55em 0}</style>
 <main><small>2026-12-31　／　硬件资料复核　／　Atlas 900 A3 SuperPoD　／　无现场实测</small>
 <h1>两个 Die 的 RoCE 接口接到哪里？</h1>
-<aside>按每台 8 个 HiAM 模组的口径，每台有 16 个 Die 级 RoCE 端点。仅凭端点数无法计算面板插槽数、在用光模块数或 Leaf 数。之前把同模组两个 Die 画成共享一个模块，缺少配对证据。</aside>
-<h2>本轮仿真采用的接线假设</h2>
-<p>每张卡两个独立的 200 Gbit/s RoCE 接口，服务器侧每口一只独立光模块。按 4 × 256 卡计，共 1,024 个模组、2,048 个 Die、2,048 个端口及 2,048 只服务器侧光模块。交换机侧不计入。仿真不采用跨 NPU 共用光模块的布局。客户设备以实测端口表为准。</p>
-<pre>同一 HiAM 模组
-Die 0 ─── RoCE 0 ─── 光模块 0 ─── Leaf 接口 A
-  ↕ SIO
-Die 1 ─── RoCE 1 ─── 光模块 1 ─── Leaf 接口 B</pre>
-<p>接口 A 与 B 的交换机归属取决于配线。独立模块与运行时借轨可以同时成立。光模块环回设置的同步行为属于硬件共享约束，不能用来判断流量已切换。<a href="https://www.hiascend.com/doc_center/source/zh/HDK/260RCx/A3/A3HCCN/a3hccntoolrcx-099.html">HCCN 环回说明</a></p>
+<aside>本项目按用户确认的组网建模。每张 NPU 只接一个 400G 服务器侧光模块，内部拆成两个 200G 逻辑口，各配置一个参数面 IP。下方厂商资料用于区分物理共享与借轨机制。该配线适用于本项目，尚未读取客户实机序列号。</aside>
+<h2>物理库存与逻辑通道</h2>
+<table><tr><th>范围</th><th>400G 物理模块</th><th>200G 逻辑口</th><th>参数面 IP</th></tr>
+<tr><td>1 张 NPU</td><td>1</td><td>2</td><td>2</td></tr>
+<tr><td>1 台服务器</td><td>8</td><td>16</td><td>16</td></tr>
+<tr><td>256 卡超节点</td><td>256</td><td>512</td><td>512</td></tr>
+<tr><td>全群</td><td>1,024</td><td>2,048</td><td>2,048</td></tr></table>
+<pre>H128 · NPU 7
+Die 0 ── 逻辑口 0 · 200G · 10.200.128.8 ──┐
+  ↕ SIO                                    ├── 400G 光模块 SIM-128-M7 ── Leaf
+Die 1 ── 逻辑口 1 · 200G · 10.201.128.8 ──┘</pre>
+<p>地址和序列号均为合成示例。从节点与卡号定位物理模块，按逻辑口区分端点。只统计服务器侧 RoCE 模块，不把交换侧或灵衢光模块计入。两条逻辑链路共享故障点，不能作为两份物理冗余。<a href="../../../modules/cluster_view/docs/guide.html#optic">仿真实测截图</a></p>
+<p>共享模块的硬件操作会联动。具体说明见<a href="https://www.hiascend.com/doc_center/source/zh/HDK/260RCx/A3/A3HCCN/a3hccntoolrcx-099.html">HCCN 环回说明</a>。只有一个逻辑口失效、另一个口仍可用时才可能借轨。整模块离位时两口均失效，不能在同卡内恢复。</p>
 <h2>借轨为何影响健康的对端</h2>
 <pre>正常　A.Die0 ──── 200G ──── B.Die0
 　　　A.Die1 ──── 200G ──── B.Die1
@@ -22,8 +27,8 @@ Die 1 ─── RoCE 1 ─── 光模块 1 ─── Leaf 接口 B</pre>
 <table><tr><th>关系</th><th>怎样确认</th><th>对故障定界的含义</th></tr>
 <tr><td>同模组</td><td>HiAM 内部经 SIO 互联。按服务器与模组核对两个 Phy-ID。</td><td>具备互为备用的硬件关系，能否借轨另查作业配置。</td></tr>
 <tr><td>共用光模块</td><td>分别查询两端点的模块厂商、料号、有效序列号，核对本机槽位和通道。</td><td>若共用模块，两个网口同时异常可能只有一个共享故障点。未核实前不要合并。</td></tr>
-<tr><td>共用 Leaf</td><td>记录两端点的 LLDP 对端机箱、端口与交换机资产，核实堆叠、板卡及拆分口。</td><td>即使模块分开，两条链路仍可能共用交换机。IP 网段不能证明物理隔离。</td></tr></table>
-<h2>六项核查结果</h2>
+<tr><td>共用 Leaf</td><td>记录两端点的 LLDP 对端机箱、端口与交换机资产，核实堆叠、板卡及拆分口。</td><td>两路逻辑口的交换机接入关系单独核验。IP 网段不能证明物理隔离。</td></tr></table>
+<h2>六项公开资料核查记录（项目配线确认前）</h2>
 <table><tr><th>核查项</th><th>公开资料支持的结论</th><th>限制与来源</th></tr>
 <tr><td>1　面板口数量</td><td>Atlas 900 A3 的 Phy-ID 范围为 0～15。每台 8 个模组，每模组 2 个 Die。按 128 台推算共 2,048 个 Die 端点。</td><td>未查到匹配客户机型与板卡版本的面板口表。不能将 16 个 ID 当成 16 个插槽。<a href="#src">[1–4]</a></td></tr>
 <tr><td>2　光模块规格与拆分</td><td>CloudMatrix384 论文 v2 给出每 Die 独立 RDMA 接口最高单向 200 Gbit/s。HCCN 文档明确存在两个物理 ID 共用光模块的情况。</td><td>只有在全部 16 个端点均光接入且每两个合用一只时才得到服务器侧 8 只。不能据此指定 400G 型号、分支线缆或通道顺序。灵衢交换端口规格不能套到 RoCE。<a href="#src">[2,5,6]</a></td></tr>

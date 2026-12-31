@@ -32,7 +32,7 @@ function renderReplay(result) {
 }
 
 async function updateReplay(action, data) {
-    if (replay.hidden) return;
+    if (!replay || replay.hidden) return;
     const status = action === "replay-inject" ? faultStatus : replayStatus;
     const currentRequest = ++replayRequest;
     replayStart.disabled = replayStop.disabled = true;
@@ -54,11 +54,11 @@ async function updateReplay(action, data) {
     }
 }
 
-replayRefresh.addEventListener("click", () => updateReplay("replay-status"));
-replayStart.addEventListener("click", () => updateReplay("replay-start"));
-replayStop.addEventListener("click", () => updateReplay("replay-stop"));
-inject.addEventListener("click", () => updateReplay("replay-inject", {fault: fault.value}));
-recover.addEventListener("click", () => updateReplay("replay-inject", {fault: "healthy"}));
+replayRefresh?.addEventListener("click", () => updateReplay("replay-status"));
+replayStart?.addEventListener("click", () => updateReplay("replay-start"));
+replayStop?.addEventListener("click", () => updateReplay("replay-stop"));
+inject?.addEventListener("click", () => updateReplay("replay-inject", {fault: fault.value}));
+recover?.addEventListener("click", () => updateReplay("replay-inject", {fault: "healthy"}));
 updateReplay("replay-status");
 
 const simulation = document.querySelector("#inspection-sim");
@@ -71,26 +71,81 @@ if (simulation && !simulation.hidden) {
     const errorBox = document.querySelector("#sim-error");
     const retry = document.querySelector("#sim-retry");
     const reports = simulation.querySelectorAll("[data-window]");
+    const generate=document.querySelector("#rank-generate");
+    const windowStatus=document.querySelector("#window-status");
+    function showWindow(w) {
+        if (!w) return;
+        document.querySelector("#rank-export").hidden=false;
+        windowStatus.textContent="已保存 · "+new Date(w.created_ms).toLocaleString()+" · "+w.scenario+
+            " · 可比 "+w.comparable+"/"+w.expected+" Rank · 候选 "+w.candidates+
+            " 个 Rank，涉及 "+w.nodes.length+" 台主机。"+(w.nodes.length?w.nodes.join("、")+"。":"")+
+            "夜莺在下次采集后显示。切换场景后请重新生成。";
+    }
+    generate.addEventListener("click",async()=>{
+        generate.disabled=true;
+        try { showWindow(await request("sim-rank-window")); }
+        catch(e) { windowStatus.textContent=e.message; }
+        finally { generate.disabled=!running; }
+    });
     let running = false;
+    let progressTimer;
+    let generation = 0;
+    const speed = document.querySelector("#pc-speed");
+
+    function showSampling(result, seq) {
+        const slow = result.interval === 60;
+        const info = document.querySelector("#pc-info");
+        document.querySelector("#pc-sampling").hidden = false;
+        speed.textContent = slow ? "切换演示（5 秒）" : "切换日常（60 秒）";
+        speed.onclick = () => update("sim-interval", {seconds: slow ? 5 : 60});
+        const mode = slow ? "日常 · 60 秒采集 / 3 分钟统计" : "演示 · 5 秒采集 / 1 分钟统计";
+        if (!result.running) {
+            info.textContent = "静态模式 · 暂停采集。恢复后使用" + mode;
+            return;
+        }
+        if (slow) {
+            info.textContent = mode + "。适合日常查看，短窗口巡检可能缺证。";
+            return;
+        }
+        if (result.fault !== "healthy") {
+            info.textContent = mode + "。故障演练中，恢复健康后重新预热。";
+            return;
+        }
+        const {healthy_samples: count, warmup_seconds: seconds} = result;
+        const ready = seconds >= 120 && count >= 20;
+        info.textContent = mode + "。已连续生成 " + count + " 个健康样本，" +
+            (ready ? "达到建议预热量。日志历史覆盖另查。" :
+                "预热 " + seconds + " / 120 秒，建议至少 20 个样本。");
+        if (!ready && !document.hidden) {
+            progressTimer = setTimeout(async () => {
+                try {
+                    const current = await request("sim-status");
+                    if (generation === seq) showSampling(current, seq);
+                } catch {
+                    if (generation === seq) info.textContent = "预热状态暂不可读，请刷新页面。";
+                }
+            }, 5000);
+        }
+    }
+    document.addEventListener("visibilitychange", () => {
+        clearTimeout(progressTimer);
+        if (!document.hidden) update("sim-status");
+    });
 
     async function update(action, data = {}) {
+        clearTimeout(progressTimer);
+        const seq = ++generation;
+        speed.disabled = true;
         controls.querySelectorAll("button").forEach(button => button.disabled = true);
         retry.hidden = errorBox.hidden = true;
         try {
             const result = await request(action, data);
+            if (seq !== generation) return;
             running = result.running;
-            if (result.interval) {
-                const slow = result.interval === 60;
-                document.querySelector("#pc-sampling").hidden = false;
-                document.querySelector("#pc-info").textContent = !running
-                    ? "仅展示静态拓扑，千卡和样例抓取已暂停。继续采集后需重新预热。"
-                    : slow
-                    ? "本机低频 · 每 60 秒采集。巡检前请切回演示并重新预热，低频时部分判据未决。"
-                    : "本机演示 · 每 10 秒采集。切换后请重新积累基线，演示结束可切回低频。";
-                const speed = document.querySelector("#pc-speed");
-                speed.textContent = slow ? "切换演示（10 秒）" : "切换低频（60 秒）";
-                speed.onclick = () => update("sim-interval", {seconds: slow ? 10 : 60});
-            }
+            generate.disabled=!running;
+            showWindow(result.rank_window);
+            if (result.interval) showSampling(result, seq);
+            speed.disabled = false;
             state.textContent = "当前场景　" + result.scenes[result.fault] + "　" + (running ? "采集中" : "已暂停");
             if (!controls.querySelector("[data-fault]")) {
                 for (const [key, title] of Object.entries(result.scenes)) {
@@ -112,6 +167,7 @@ if (simulation && !simulation.hidden) {
                 events.append(row);
             }
         } catch (error) {
+            if (seq !== generation) return;
             state.textContent = "状态未确认";
             errorBox.textContent = error.message;
             retry.hidden = errorBox.hidden = false;

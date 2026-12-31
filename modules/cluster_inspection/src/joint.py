@@ -166,6 +166,7 @@ def combine(db, task, item, summary, audit, *, enrich=True):
                 key = (link["source"], link["rule_id"], tuple(sorted(row["labels"].items())))
                 unmatched[key].append(fact)
         _attach(groups,fact,row)
+    logs = []
     if "log_scan" in item:
         log_info, logs = log_scan.load(db,task)
         if log_info["coverage"] != "complete":
@@ -220,6 +221,10 @@ def combine(db, task, item, summary, audit, *, enrich=True):
     summary = describe(groups, gaps, summary)
     if related:
         summary["cross_check_groups"] = related.annotate(groups)
+        if membership.job and plan.get("network_inventory",{}).get("rail_pairs"):
+            from .domains.roce import rail
+            summary["cross_check_groups"] += rail.correlate(
+                plan, membership, logs, groups, metrics.pages(db,task))
     return summary, groups
 
 
@@ -326,6 +331,8 @@ def samples(db, task, job, uid, sources, *, detailed=False):
         event, relation = pair
         record = {k: event[k] for k in ("name", "position", "decision", "basis", "value", "count") if k in event}
         record["relation"] = relation
+        if event.get("rail_role"):
+            record["rail_role"] = event["rail_role"]
         if detailed:
             record.update({k: event[k] for k in ("start_ms", "end_ms", "severity", "rate", "unit", "code") if k in event})
             if event["ref"] == "log-checks":

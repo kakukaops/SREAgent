@@ -11,7 +11,7 @@ from .n9e_server_dashboard import variable, panel, drilldown_link
 from modules.observability.src.npu_metric_catalog import BY_KEY
 
 SCOPE='cluster_id="synthetic-a3-1024",source="synthetic"'
-NAMES={11:"A3 智能巡检 · 千卡全景",12:"A3 服务器 · 八卡与主机",7:"A3 NPU · 单卡详情",
+NAMES={8:"SREAgent A3 拖尾筛查证据",11:"A3 智能巡检 · 千卡全景",12:"A3 服务器 · 八卡与主机",7:"A3 NPU · 单卡详情",
        4:"A3 灵衢 · L1 与 L2",6:"A3 RoCE · Leaf 与 Spine"}
 IDENTS={1:"sreagent-server-detail",2:"sreagent-server-fleet",4:"sreagent-a3-fabric-l1",
         5:"sreagent-a3-fabric-l2",6:"sreagent-a3-fabric-roce",7:"sreagent-npu-detail",
@@ -41,11 +41,10 @@ def arrange(items):
 
 
 def build(source,admin_port=18090):
-    overview,node=json.loads(json.dumps(dashboards(source,2,5,11,12,admin_port)).replace(
+    overview,node=json.loads(json.dumps(dashboards(source,11,12,admin_port)).replace(
         "synthetic-a3-inspection","synthetic-a3-1024"))
     original={p["id"]:p for p in node["panels"]}
-    overview["links"]=[l for l in overview["links"] if not l["url"].startswith("/dashboards/2?")]
-    overview["links"]+=[link("拖尾调查 · 独立回放","/dashboards/8?scope=all")]
+    overview["links"]+=[link("拖尾筛查 · 千卡手动窗口","/dashboards/8?scope=all&rank=auto")]
     tiles=[]
     for n in range(1,5):
         domain=f"A3-{n:02}"
@@ -136,7 +135,10 @@ def build(source,admin_port=18090):
         b["panels"]=arrange(items)
         boards[i]=b
     from .panel_sections import refine
-    return refine(boards, source, SCOPE, arrange, admin_port)
+    from .n9e_rank_dashboard import dashboard
+    boards=refine(boards, source, SCOPE, arrange, admin_port)
+    boards[8]=dashboard(source,admin_port)
+    return boards
 
 
 def move_archived(db, restore=False):

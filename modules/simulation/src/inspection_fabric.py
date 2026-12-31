@@ -165,7 +165,20 @@ def topology_metrics(line):
 
 
 def port_binding(line,p,i):
-    return line("port_binding",1,node_uid=NODES[i],role=p.role,switch_uid=p.device,
+    detail={}
+    if p.role=="leaf_down":
+        from modules.cluster_view.src.inventory import inventory
+        dual=inventory().dual
+        if p.peer in dual.dies:
+            channel=dual.dies[p.peer]
+            detail.update(die=str(channel["index"]),optic=channel["optic"],parameter_ip=channel["parameter_ip"])
+        elif p.peer in dual.by_card:
+            a,b=(dual.dies[obj] for obj in dual.by_card[p.peer])
+            detail.update(optic=a["optic"],module_sn=dual.optics[a["optic"]]["serial"],
+                          ip0=a["parameter_ip"],ip1=b["parameter_ip"])
+    elif "/die-" in p.peer:
+        detail["die"]=p.peer.rsplit("-",1)[1]
+    return line("port_binding",1,node_uid=NODES[i],role=p.role,switch_uid=p.device,**detail,
                 port=p.port,peer=p.peer,peer_port=p.remote,superpod=HOSTS[i][:5],
                 plane=f"P{p.plane-1}" if p.plane else "RoCE",
                 card=str(p.card) if p.card is not None else "shared" if p.shared else "UB")

@@ -317,7 +317,7 @@ def collect(records):
         for segment in first["workload"]["segments"]:
             for m in segment["members"]:
                 report.rows["members"].append((utc(segment["start_ms"]), utc(segment["end_ms"]), m["rank"],
-                    m["pod_uid"], m["node_uid"], m["physical_npu"], m["vdie_id"], segment["source_ref"]))
+                    m["pod_uid"], m["node_uid"], m["physical_npu"], " / ".join([m["vdie_id"], *m.get("die_ids", [])]), segment["source_ref"]))
             missing = first["workload"]["world_size"] - len(segment["members"])
             if missing:
                 report.gap(segment["source_ref"], "作业成员", "成员不全", f"缺 {missing} 个 Rank",
@@ -484,6 +484,9 @@ def render(records, *, task_id=None, domain_results=None, diagnosis=None, alert_
         overview.append(f'成员版本 {job["revision"]} · 范围标识 {s["workload"]["scope_id"]}')
         overview.append(f'已保留的信号中，{s["workload"]["member_signal_nodes"]} 台节点的异常设备与该尝试的分配匹配。'
                         '分配和接入关系仅说明资源重合，无法据此判定作业变慢原因。其他统计仍按巡检范围展示。')
+        if detail := report.allocation.die_coverage():
+            overview.append(f'模拟范围 · {detail["cards"]} 张卡，独立 Die 登记 {detail["registered_dies"]}/{detail["expected_dies"]}。'
+                            '登记不代表已判定，未登记的 Die 不在逐端点结论内。')
         if report.allocation.incomplete or report.allocation.gaps:
             warnings.append("作业历史存在缺口，不能用未匹配结果排除影响。查询覆盖与成员历史完整性分别统计。")
     if report.remaining is not None:

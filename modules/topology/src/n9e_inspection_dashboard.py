@@ -57,7 +57,7 @@ def latency(op, all_nodes=False):
     return f"1000 * {t} / ({n} > 0)"
 
 
-def dashboards(source, fleet, topology_source, overview_id, detail_id, admin_port=18090):
+def dashboards(source, overview_id, detail_id, admin_port=18090):
     node=variable("node","当前节点",f'label_values({metric("node_load1")},node_uid)')
     node["datasource"]["value"]=source
     panels=[]
@@ -246,7 +246,7 @@ def dashboards(source, fleet, topology_source, overview_id, detail_id, admin_por
     admin=f"http://127.0.0.1:{admin_port}"
     links=[dict(title=title,url=url,targetBlank=True) for title,url in (
         ("巡检证据与日志查询",admin+"/inspection-results.html"),("下载最新巡检报告",admin+"/api/sim-latest-report"),
-        ("故障模拟",admin+"/simulation.html"),("原 A3 拓扑全景",f"/dashboards/{fleet}?prom={topology_source}&superpod=A3-02&plane=1"))]
+        ("故障模拟",admin+"/simulation.html"))]
     links.insert(0,dict(title="查看单节点详情",url=f"/dashboards/{detail_id}?node=sim-node-01",targetBlank=False))
     overview=dict(version="3.0.0",var=[],panels=overview_panels,links=links)
     for p in panels:
@@ -268,7 +268,6 @@ def provision(db, group, backup, admin_port=18090):
             raise ValueError("missing demo group")
         sources=dict(db.execute("SELECT identifier,id FROM datasource WHERE plugin_type='prometheus'"))
         source=sources["sre-demo-prometheus"]
-        original=sources["sre-topology-replay"]
         targets={}
         for ident in (FLEET,IDENT,DETAIL):
             matches=db.execute("""SELECT b.id,b.name,b.group_id,b.update_at,b.update_by,p.payload
@@ -279,7 +278,6 @@ def provision(db, group, backup, admin_port=18090):
                 targets[ident]=matches[0]
         if FLEET not in targets:
             raise ValueError("install original A3 overview first")
-        fleet=targets[FLEET][0]
         old=json.loads(targets[FLEET][-1])
         stamp=int(time())
         def write(key,data):
@@ -300,7 +298,7 @@ def provision(db, group, backup, admin_port=18090):
                            (group,title,ident,"SREAgent",stamp,stamp)).lastrowid
         key=ensure(IDENT,TITLE)
         detail_id=ensure(DETAIL,DETAIL_TITLE)
-        configs=dashboards(source,fleet,original,key,detail_id,admin_port)
+        configs=dashboards(source,key,detail_id,admin_port)
         for ident,uid,config in zip((IDENT,DETAIL),(key,detail_id),configs,strict=True):
             if ident not in targets or json.loads(targets[ident][-1])!=config:
                 write(uid,config)
@@ -308,7 +306,7 @@ def provision(db, group, backup, admin_port=18090):
         links=old.get("links",[])
         updated=[entry for entry in links if entry.get("title")!=link["title"]]+[link]
         if updated!=links:
-            write(fleet,dict(old,links=updated))
+            write(targets[FLEET][0],dict(old,links=updated))
         return link["url"]
 
 

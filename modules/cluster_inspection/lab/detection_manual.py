@@ -508,6 +508,7 @@ def render():
 <title>巡检引擎异常检测算法手册 · A3 集群</title><style>{STYLE}{detection_figures.STYLE}</style></head>
 <body id="top"><header><div><small>昇腾集群 SREAgent　/　模块一　/　夜莺 v9.4.0　/　2026-12-31</small>
 <h1>巡检引擎异常检测算法手册</h1>
+<p><a href="a3-die-progress.html">A3 双 Die 增补判据</a>涵盖主备网口同步迁移、持续降宽、光方向与短窗口历史参考。基础规则表按通用登记计数，按需登记的演练规则另列。</p>
 <p>按现场对象查找一个指标或日志，确认它怎样触发、哪些条件会使结果未决，以及到哪个函数复核。组合章节另列依赖、时间对齐与证据归属。</p>
 <div class="cards"><div><strong>{len(all_metrics)}</strong>指标目录项</div><div><strong>{sum(log_modes.values())}</strong>日志规则</div><div><strong>{len(pairs)}</strong>交叉复核条件</div><div><strong>{len(extra)}</strong>派生、关联与归属方法</div></div>
 </div></header>

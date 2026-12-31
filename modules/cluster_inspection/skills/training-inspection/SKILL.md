@@ -32,6 +32,8 @@ builtin_tools:
 
 6. 读取 domain_states。complete 只表示该领域已登记的检查执行完毕，partial 应报告缺口，failed 为查询或判定失败，unavailable 为未接入，absent 为明确不适用，unspecified 为未登记，unknown 为身份待核实。按返回顺序用 ref=inspection-domains 和从 0 开始的 position 复核分领域计数。缺失对端证据时只报告单侧信号，不推断共享故障或健康。历史任务可能没有领域台账。
 
+若返回 device_scope，按 registered_dies / expected_dies 报告独立 Die 登记范围，不能将卡级覆盖外推到所有 Die。rail_role=source 表示有独立故障信号且存在借轨旁证，migrated 表示流量迁移影响。仅有流量变化不能认定对端故障，保留其他独立异常。
+
 ## 按决策需要补查
 
 默认只读首屏。若仍有遗漏对象、直接证据冲突或归属未决，先查对象详细页，再决定是否需要单项点查。普通解读最多追加 3 次只读调用（翻页也计入），达到即结束并列出剩余范围。用户明确指定追加核查时按请求处理。不要为已经有证据的结论逐项重复验证，也不要为生成报告链接重复查询旧摘要。每个对象的 *_more_positions 仅给出部分未展示记录的原始位置。reference_limit 是窗内参考界限，不是厂商规格。

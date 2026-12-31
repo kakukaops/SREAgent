@@ -252,7 +252,8 @@ def scan(item, namespace, request, now, deadline, fetch):
     if job:
         for segment in job["segments"]:
             for member in segment["members"]:
-                assignments[member["node_uid"]].append((segment["start_ms"], segment["end_ms"], member))
+                for die in (member["vdie_id"], *member.get("die_ids", [])):
+                    assignments[member["node_uid"]].append((segment["start_ms"], segment["end_ms"], dict(member, vdie_id=die)))
     for key, row in events.items():
         if key in conflicts:
             row["status"] = "conflict"

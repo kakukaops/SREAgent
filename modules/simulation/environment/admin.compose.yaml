@@ -4,11 +4,11 @@ services:
     network_mode: host
     ports: !reset []
     environment:
+      SRE_ADMIN_LOCAL_DEMO: "1"
       SRE_ADMIN_PC_SAMPLING: "1"
       SRE_ADMIN_BIND: 127.0.0.1
       SRE_ADMIN_PORT: ${SRE_ADMIN_HTTP_PORT:-18090}
       SRE_ADMIN_INVESTIGATION_DB: /investigation-state/tasks.sqlite3
-      SRE_ADMIN_DIAGNOSIS_DIRECTORY: /diagnosis-replay
       SRE_ADMIN_SIMULATION_DIRECTORY: /inspection-control
       SRE_ADMIN_INSPECTION_ROOT: /inspection
       SRE_ADMIN_INSPECTION_NAMESPACE: ${SRE_ADMIN_INSPECTION_NAMESPACE:-training}
@@ -22,11 +22,9 @@ services:
     volumes: !override
       - "../modules:/opt/sreagent/modules:ro"
       - "${SRE_DEMO_STATE:?set SRE_DEMO_STATE}/profiles:/registry"
-      - "${SRE_DEMO_STATE:?set SRE_DEMO_STATE}/diagnosis-replay:/diagnosis-replay"
       - "${SRE_ADMIN_CAPTURE_DIRECTORY:?set SRE_ADMIN_CAPTURE_DIRECTORY}:/captures:ro"
       - "${SRE_DEMO_STATE:?set SRE_DEMO_STATE}/inspection:/inspection"
       - tools-state:/investigation-state:ro
-      - replay-control:/replay-control
       - inspection-control:/inspection-control
 volumes:
   tools-state:

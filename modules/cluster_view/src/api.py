@@ -35,7 +35,9 @@ def query(resource, params, runtime, nightingale):
         q=params["q"].strip().lower()
         if not q:
             raise ValueError
-        lookup={k.lower():k for k in (*inv.hosts,*inv.by_device,*inv.dual.dies)}
+        lookup={k.lower():k for k in (*inv.hosts,*inv.by_device,*inv.dual.dies,*inv.dual.optics)}
+        lookup.update(inv.dual.by_ip)
+        lookup.update({m["serial"].lower():m["id"] for m in inv.dual.optics.values()})
         lookup.update({h.lower():n for h,n in inv.nodes.items()})
         if q in lookup:
             ids=[lookup[q]]
@@ -53,6 +55,8 @@ def query(resource, params, runtime, nightingale):
         info=inv.locate(obj)
         if obj in inv.links or obj in inv.dual.links:
             keys=[obj]
+        elif obj in inv.dual.optics:
+            keys=[inv.dual.dies[x]["roce"] for x in inv.dual.optics[obj]["channels"]]
         elif obj in inv.dual.dies:
             keys=inv.dual.keys(obj)
         elif obj in inv.hosts:
@@ -66,6 +70,14 @@ def query(resource, params, runtime, nightingale):
             result["die"]=inv.dual.dies[obj]
             result["pair"]=[inv.dual.dies[x] for x in inv.dual.by_card[result["die"]["card"]]]
             result["peer"]=inv.dual.peer(obj)
+        if obj in inv.dual.optics:
+            result["pair"]=[inv.dual.dies[x] for x in inv.dual.optics[obj]["channels"]]
+        if obj in inv.dual.links and inv.dual.links[obj]["segment"]=="roce_access":
+            result["channel"]=inv.dual.dies[inv.dual.links[obj]["left"]["device"]]
+            result["pair"]=[inv.dual.dies[x] for x in inv.dual.by_card[result["channel"]["card"]]]
+        channels=result.get("pair") or result.get("dies")
+        if channels:
+            result["optic"]=inv.dual.optics[channels[0]["optic"]]
         if obj in inv.dual.by_switch:
             result["channels"]=[inv.edge(k) for k in inv.dual.by_switch[obj]]
         try:

@@ -1,0 +1,60 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>A3 双 Die 组网与巡检一致性评审</title>
+<style>
+body{font:16px/1.72 system-ui,sans-serif;color:#193047;background:#f3f7fa;margin:auto;max-width:1130px;padding:3vw}h1,h2{line-height:1.32}h2{margin-top:1.6em}a{color:#006764}aside,pre,table,figure{background:white}aside,pre,figure{padding:1em;margin:1em 0;border-left:4px solid #167875}table{width:100%;border-collapse:collapse}th,td{vertical-align:top;text-align:left;border:1px solid #d6e2e8;padding:.7em}th{color:white;background:#1c3b51}td:first-child{min-width:7em}code,td,pre{overflow-wrap:anywhere}pre{white-space:pre-wrap}b{color:#a63620}em{font-style:normal;color:#985500}strong{color:#006050}.pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}.pair div{background:#eef6f7;border-radius:8px;padding:12px}.pair div:last-child{background:#fff1e7}li{margin:.45em 0}small{color:#526478}@media(max-width:690px){.pair{grid-template-columns:1fr}td,th{padding:.35em}table{font-size:14px}td:first-child{min-width:4em}}@media print{body{background:white;padding:0}tr,figure{break-inside:avoid}}
+</style></head><body>
+<nav><a href="index.html">巡检首页</a> · <a href="algorithm-review.html">原算法评审</a> · <a href="../../../docs/references/a3/a3-die-roce-verification.html">A3 核查依据</a> · <a href="../../cluster_view/docs/project-plan.html#dual">仿真验收</a></nav>
+<p><small>2026-12-31　／　源码 197158a　／　夜莺 v9.4.0　／　离线复核</small></p>
+<p><a href="a3-die-progress.html">本页保留整改前反例，点击查看整改后的判据、验收和限制。</a></p><h1>拓扑能显示故障 Die，巡检能把它归到本次训练吗？</h1>
+<aside><b>暂未通过双 Die 端到端验收。</b> 建议优先修正对象归属和巡检覆盖范围，再校正选定场景的数据生成。保留八领域编排、健康状态、计数增量与动态 Step 基线。无需全量常驻采集，也无需为千卡规模另写算法。</aside>
+<p>目标是找出有直接异常证据的服务器、设备或共享链路，区分受影响节点与缺证范围。以 128 台、1,024 卡、2,048 个 Die、1,024 个模拟 Rank 为例。评审时的每 Die 独立模块假设已撤销，现按每卡一只 400G 模块拆两路 200G。客户资源分配粒度、物理接线和真实选路均未实测。本文没有恢复本机采集或提交巡检。</p>
+<h2>关键反例　H128 的卡 7、Die 1</h2>
+<figure><strong>同一个事件　sim-node-128 · d15 网络健康异常</strong>
+<div class="pair"><div>拓扑视图<br>节点 + d15 → NPU 7 / Die 1<br>→ Leaf 08 / sim-down-32-d1<br><strong>可展示独立端点</strong></div><div>作业归属<br>Rank 1023 登记卡级标识 7 → 查找 d15 未命中<br>→ other_device → other<br><b>单独保留这条信号时，关联节点数为 0</b></div></div>
+<figcaption>用同一清单直接调用 <a href="../src/workload.py">Allocation.resolve</a>、<a href="../src/joint.py">Membership.resolve、describe</a> 和<a href="../../cluster_view/src/evidence.py">拓扑 binding</a>。单信号反例用于隔离归属逻辑。完整报告仍可能通过其他同机证据列出该节点。此前 150 秒联调确认了信号和标记位置，未验证这条信号的作业归属。</figcaption></figure>
+<table><tr><th>离线实查</th><th>夜莺 10／15 分钟卡</th><th>后台 150 秒，选择 d15</th></tr>
+<tr><td>指标与标签对象对</td><td>62,836</td><td>62,926，增加 58 个 Die 指标对和 32 个端口指标对。与含大盘辅助序列的输出行数口径不同。</td></tr>
+<tr><td>网络绑定</td><td>1,024 条卡级绑定</td><td>仍为 1,024 条，本例登记 sim-down-32，缺少 d15 到 sim-down-32-d1 的直接网络绑定。</td></tr>
+<tr><td>断链场景</td><td>16 个命中注入配置的指标对中只有 3 个训练指标进入固定清单，未覆盖这条独立端口的直接指标。日志及其他来源另算。</td><td>可读取直接信号。若先结束选点再提交，当前目标会被清除，不能依赖当前选点还原历史窗口。</td></tr>
+</table>
+<h2>按功能模块复核</h2>
+<p>状态只针对双 Die 变化。原有单项规则测试通过，不代表跨层绑定、模拟真实性或客户现场已经验收。</p>
+<table><tr><th>功能</th><th>判断</th><th>核查结果和建议</th></tr>
+<tr><td>FR-01 手动入口</td><td><strong>保留</strong></td><td>沿用夜莺原生任务卡、手动触发和原权限。范围差异由登记处理，无需新增 Agent 或自动巡检。</td></tr>
+<tr><td>FR-02 资产拓扑</td><td><b>P0 未通过</b></td><td>卡级 0～7 与 d0～d15 复用 vdie_id。成员表全满时，未知子设备被排除。按作业轮次、时间、主机、模组、物理 Die、端口版本建立有效映射。仅有父卡证据时保留卡级精度，子设备是否被本作业使用不明时标未决。</td></tr>
+<tr><td>FR-03 数据接入</td><td><em>部分通过</em></td><td>保留夜莺代理。<a href="../../simulation/src/inspection_fabric.py">bindings</a> 仅输出卡级直连。<a href="../src/events.py">events.bindings</a> 已校验端口、有效性和重复绑定，可复用。按 Die 提供独立直连及光模块、通道身份。客户标签与模拟编号分开映射。</td></tr>
+<tr><td>FR-04 全量覆盖</td><td><b>P0 未通过</b></td><td><a href="../../simulation/src/assistant_registry.py">固定登记</a>不覆盖逐 Die 新信号，<a href="../../simulation/src/inspection_data.py">registry、selected</a> 只根据提交时选点补充。应按有效期冻结窗口实际采集的对象清单，与应查库存对账。明确列出仅卡级、未采、已采未判。清单不得携带故障类型或预设责任方。</td></tr>
+<tr><td>FR-05 单项检测</td><td><em>P1 部分通过</em></td><td>保留健康位、ECC、CRC、FEC、重传比例及动态 Step 基线。补齐持续降宽、参考样本不足和卡与 Die 同组比较保护。容量和样例时延均不能直接作为异常阈值。</td></tr>
+<tr><td>FR-06 日志与事件</td><td><em>P1 部分通过</em></td><td><a href="../../simulation/src/inspection_live.py">documents</a> 写入两条 component=HCCL 的 a3_resource_event，现有 HCCL 日志源按 Pod 与模板扫描。演练事件未形成可供规则核验的借轨证据。应提供独立的正常、失败、成功切换和恢复日志样例。仅以字段和模板匹配，不能消费注入真值。</td></tr>
+<tr><td>FR-07 专项工具</td><td><strong>保留边界</strong></td><td>未发现必须改变调用条件的依据。未重测客户工具。训练仍在推进时，不能从网络异常直接推断 Pod 已失败。</td></tr>
+<tr><td>FR-08 组合判断</td><td><b>归属 P0<br>借轨 P1</b></td><td><a href="../src/related_checks.py">Related.add</a> 排除 other 和 unknown，导致 d15 的低频与高温等组合可能被跳过。保留该保护，先修身份。现有同端点重传与 CNP／ECN、同端口 CRC 与 FEC 仍可用。缺主备、对端及切换时序的组合判断。</td></tr>
+<tr><td>FR-09 报告与智能体</td><td><b>P0 未通过</b></td><td>单条直接异常在拓扑可见，摘要可能排除作业归属。报告分别列出直接异常、影响、共享域和未决，区分端口候选与已确认节点。展示检查粒度，禁止把计划内查询完成外推为 2,048 个 Die 均已查。</td></tr>
+<tr><td>FR-10 配置与知识</td><td><em>待现场核验</em></td><td><a href="../../cluster_view/src/site_check.py">现场清单预检</a> 只做离线核查。按实际设备版本登记双端配线、模块规格、期望宽度与有效时间。不要把演练的同 Leaf、相邻 Leaf 或同号对端规则当作客户事实。</td></tr></table>
+<h2>哪些模拟数据和算法需要调整</h2>
+<table><tr><th>场景</th><th>证据或反例</th><th>最小调整与通过条件</th></tr>
+<tr><td>训练影响</td><td>本次选点的断链、光衰、降宽、ECC、降频、HBM 和低活跃均会触发相同的 Step、吞吐和 data_load 变化。H128 固定阶段序列为 Rank 1016，卡 7 的登记 Rank 是 1023。</td><td>将代表 Rank 明确标为采样参考。区分故障但训练未降速、通信等待、输入慢、全局降速四种对照。不能给每种故障附加取数慢，也不能从卡号推断实际受影响 Rank。</td></tr>
+<tr><td>RoCE 借轨</td><td>演练固定取另一物理域首台主机的同序号 Die。<a href="../../simulation/src/inspection_data.py">rail_metrics</a> 的 144、0、176 Gbit/s 序列用于展示，不能证明实际转发。健康对端未被误报的一次演练也未证明引擎识别了借轨。</td><td>原口直接异常 + 有效主备配对 + 同窗切换日志 + 备用口流量增加才提高关联等级。对端原口正常且同步迁移时列影响。无切换日志、备用不可用、对端独立异常分别测试，不以流量下降单独判坏。</td></tr>
+<tr><td>光模块方向</td><td>optics 同时压低服务器 TX 和交换侧 TX，缺同方向对端 RX 的联动。两个 TX 属于相反方向。</td><td>分别模拟本地发光异常、链路衰减、对端收光异常。按同链路方向核对 TX 与对端 RX，统一 mW 和 dBm，保留测量误差和模块规格。单侧缺测只报告已有信号。</td></tr>
+<tr><td>灵衢持续降宽</td><td>调用 <a href="../src/catalog_checks.py">evaluate</a>，宽度 8→4、速率 28→14 GB/s 均为候选。全窗 4→4、14→14 均为 not_met。端口持续 0→0 返回期望状态未明。单项不命中不代表其他信号也缺失。</td><td>有可信额定配置或历史健康值时比较持续偏低，豁免计划降速和未启用端口。缺基准时标明只查到了窗口内变化。上联数和容量损失不能直接换算成 Step 损失。</td></tr>
+<tr><td>统计参考</td><td>窗内偏移需 20 个参考值和至少 3 个连续异常值。10 秒采样、150 秒窗口最多 16 点。光功率 0.66→0.12 mW 和 −2.5→−10.8 dBm 的 16 点测试均未决，61 点对照均为低偏移候选。</td><td>优先按需向前读取同一绑定期健康参考，保持判定窗口不变。10 秒采样不能靠窗口外预热补足窗内点数。交付包默认 5 秒可容纳至少 23 点，仍需基线干净。不要降低最小样本量或恢复 PC 常驻采集。</td></tr>
+<tr><td>横向和纵向比较</td><td>引擎已有 <a href="../src/baseline.py">baseline</a> 与 <a href="../src/references.py">reference_groups</a>，本次模拟计划未登记这两种可选比较。窗内偏移与健康历史比较是两种不同能力。</td><td>按同型号、同角色、同负载和端口类型选参考，剔除被切换流量污染的主备和相同共享故障域。卡级合计和独立 Die 不混比。真实参考不足时保留未决。</td></tr>
+<tr><td>SIO 与灵衢</td><td>已存在 SIO 收发 CRC 增量规则。固定清单中每个方向覆盖 64 个卡级对象，无对应 SIO 故障注入。灵衢具有 CRC、光信号、降宽等检查，未验证每条物理路径。</td><td>补一组同模组 SIO 单向 CRC、复位、无故障及缺端点对照。共享 L2 故障需多条同窗同设备的直接证据，不能按所有可达节点扩散。优先级低于身份与覆盖。</td></tr>
+</table>
+<h2>验收顺序与复现</h2>
+<ol><li>先验证同一设备在库存、训练成员、网络绑定、报告和拓扑中的身份。给出明确的已分配、未分配、未核实三个对照，补换卡、跨版本和部分分配用例。保持 1,024 个模拟 Rank。</li>
+<li>对相同时间段、相同可见样本核对任务卡与后台的应查对象，覆盖选点切换、恢复后再查、缺失端口。无需复制全部常驻指标。静态模式不生成观测值。</li>
+<li>补双端借轨、光方向、持续降宽和无训练影响对照。每个反例都核对原始样本、引擎判定、摘要与拓扑。生产阈值、主备配置和日志格式需客户样本确认。</li></ol>
+<details><summary>离线复现关键归属与清单反例</summary><pre>在仓库根目录将 SRE_SIM_SCALE 设为 1024，运行以下 Python。仅在内存中构造计划。
+from modules.simulation.src import inspection_data as sim, assistant_registry
+from modules.cluster_inspection.src import joint
+t = 1800000000000
+fixed = assistant_registry.build()["plans"][0]
+item = sim.registry(t, target="A3-04-leaf-08-host-04/npu-7/die-1")["plans"][0]
+def pairs(x):
+    return sum(len(g["metrics"]) * len(g["inventory"]) for g in x["plan"]["groups"])
+print(pairs(fixed), pairs(item))
+member = joint.Membership(item)
+for label in ("7", "d15"):
+    print(label, member.resolve(dict(node_uid="sim-node-128", vdie_id=label), t-10000, t))</pre></details>
+<p>已有基线、规则、领域、作业、关联、Step 和双 Die 等专项测试 86 项与 273 个子测试通过。新增反例为本次独立离线探针，未计入上述测试。未访问客户环境，未调用真实大模型或对生产系统打流。</p>
+</body></html>

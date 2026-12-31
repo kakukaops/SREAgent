@@ -16,16 +16,24 @@
       <aside>独立模拟组 · 4 个超节点 · 128 台主机 · 1,024 卡<br>
         <span id="sim-state" role="status">正在读取巡检模拟状态…</span>
       </aside>
-      <p>先积累 2 分钟健康样本，再选择场景并保持至少 30 秒。恢复请选择健康对照。累计错误保留历史值。只操作本地合成数据。</p>
+      <p>故障演示建议使用 5 秒采集，先积累 2 分钟健康样本，再选择场景并保持至少 30 秒。恢复请选择健康对照。累计错误保留历史值。只操作本地合成数据。</p>
       <div class="sim-grid" id="sim-controls">
         <button type="button" id="sim-toggle" disabled>暂停采集</button>
       </div>
       <p id="pc-sampling" hidden>
         <button id="pc-speed" type="button"></button>
-        <span id="pc-info"></span>
+        <span id="pc-info" role="status"></span>
       </p>
       <p id="sim-error" role="alert" hidden></p>
       <button id="sim-retry" type="button" hidden>重新读取状态</button>
+      <section id="rank-window" hidden>
+        <h2>千卡拖尾筛查 · 当前故障场景</h2>
+        <p>与拓扑共用 128 台主机和 1,024 个 Rank。场景稳定约 7 秒后，手动生成 5 个合成健康参考步和 3 个当前场景步。仅用于演练，未接入真实训练 Trace。</p>
+        <button type="button" id="rank-generate">生成并筛查当前窗口</button>
+        <a href="http://127.0.0.1:17086/dashboards/8?scope=all&amp;rank=auto">打开夜莺 #8</a>
+        <a id="rank-export" hidden href="/api/sim-rank-evidence">下载全量阶段明细（JSON.gz）</a>
+        <p id="window-status" role="status">尚未生成窗口。</p>
+      </section>
       <h2>核对巡检结果</h2>
       <a href="http://127.0.0.1:17086/dashboards/11">千卡全景</a>　<a href="/inspection-results.html">查看最近巡检证据与日志</a>
       <p>下方按钮会新建巡检。浏览大盘、注入故障或读取历史报告不会发起巡检。150 秒窗口适合看持续变化，需约 10 分钟历史才能做完整日志频率比较。30 秒可查近期事件，窗内统计点数不足会显示未决。</p>

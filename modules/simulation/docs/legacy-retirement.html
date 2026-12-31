@@ -1,0 +1,27 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>千卡演示环境 · 单 Prometheus 与旧回放归档</title>
+<style>body{max-width:960px;margin:auto;padding:4vw;background:#f5f8fa;color:#19394a;font:16px/1.75 system-ui}a{color:#006759}aside,pre{background:#e2f4ef;padding:1em}table{width:100%;border-collapse:collapse;background:white}td,th{padding:.75em;border:1px solid #cddde3;text-align:left;vertical-align:top}code,pre{overflow-wrap:anywhere;white-space:pre-wrap}</style>
+<nav><a href="rank-window.html">Rank 演练</a> · <a href="../../topology/docs/scale.html">六张大盘</a> · <a href="../../../archive/index.html">历史资料</a></nav>
+<h1>千卡演示环境只运行一套指标库</h1>
+<aside>2026-12-31 本机核验。4 × 256 卡共用一个 Prometheus。夜莺内置数据源仍保留。Elasticsearch 负责日志。此记录仅涉及本机合成演示环境，未改动客户机器。</aside>
+<h2>当前数据流</h2>
+<pre>后台故障模拟 ── 日常指标与按需生成的 Rank 窗口
+      ├── Prometheus 19090 ── 夜莺数据源 2 ── 六张大盘、巡检指标查询
+      └── Elasticsearch 19200 ── 夜莺数据源 4 ── 巡检日志查询</pre>
+<p>日常采集 60 秒，可切到 5 秒或暂停。Rank 窗口需手动生成。核验时主 Prometheus 五个抓取任务均在线，其中一个为千卡模拟，另四个为演示样例。通过夜莺代理查询 #8，覆盖 1,024 / 1,024 个 Rank。无候选时部分曲线可为空。日志库 9 个主分片均可查，单节点有 7 个副本未分配，状态为黄色。</p>
+<h2>移除与保留</h2>
+<table><tr><th>范围</th><th>处理结果</th></tr>
+<tr><td>旧 1,536 卡回放</td><td>移除 exporter、Prometheus、Elasticsearch 及专用展示的夜莺和 Redis，共 5 个停止的容器、4 个专用卷、2 个网络。旧端口 29090、29200 不再使用。后台改挂 captures。</td></tr>
+<tr><td>夜莺 v9.4.0</td><td>移除 sre-topology-replay、关联引擎映射、已禁用的模拟连续慢步规则及其专用通知规则和渠道。保留 38 条历史告警、存档大盘及共享任务库。历史中仍能看到旧名称，旧数据源链接不再可查。</td></tr>
+<tr><td>源码</td><td>旧部署脚本和说明保存在 <code>archive/code/2026-12-31/</code>。仍供测试使用的离线回放工具要求显式指定隔离后端。旧实验未合并进千卡指标库。</td></tr></table>
+<h2>私有备份与恢复边界</h2>
+<p>本机归档有配置和凭据，仅限本机受控使用，不纳入 Git 或客户交付。先执行校验，任一文件不匹配时停止恢复。</p>
+<pre>cd .sre-demo/archives/replay-1536-20261231
+sha256sum -c SHA256SUMS</pre>
+<p>清单覆盖归档文件，另存的 originals 目录为原始工作副本。恢复时使用空目录、新卷和隔离网络，按 containers.txt 及 display-containers.txt 核对镜像，避免覆盖现用服务。</p>
+<table><tr><th>归档</th><th>恢复与核验</th></tr>
+<tr><td>prom.tar.zst、control.tar、fixtures.tar.zst</td><td>分别解到空的指标卷、控制卷和实验目录。压缩包用 <code>zstd -dc prom.tar.zst | tar -xf - -C 空目录</code>，普通 tar 直接解包。已与原文件比对，未启动恢复后的旧 Prometheus。</td></tr>
+<tr><td>es-data.tar.zst</td><td>旧服务停机后的数据目录副本。曾在隔离的 Elasticsearch 8.15.5 中读出 61,409 条记录，11 个分片查询均成功。仅作本机演练留档。</td></tr>
+<tr><td>nightingale-before.sqlite3、nightingale-legacy.sqlite3</td><td>前者为变更前主库快照，后者仅存退役相关行。用 SQLite 只读查看。nightingale.tar、dashboard-redis.tar 来自旧独立展示环境。</td></tr>
+<tr><td>old-investigations.sql.zst</td><td>解压后导入独立空 SQLite 库，已验证完整性及 36,445 条调查记录。仅为历史样本，不能按当前千卡结果计数。</td></tr></table>
+<p>本次验证覆盖备份校验、部分恢复及当前数据查询，未联合重建旧系统。后续交付见<a href="rank-window.html#demo8">demo.8</a>。</p></html>

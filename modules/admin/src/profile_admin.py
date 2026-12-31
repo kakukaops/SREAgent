@@ -198,6 +198,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json_response(404, {"error":"未启用巡检仿真"})
             from modules.cluster_view.src.api import serve
             return serve(self, requested)
+        if requested.path == "/api/sim-rank-evidence":
+            windows=getattr(self.server.admin.simulation,"rank_windows",None) if self.server.local_demo else None
+            if not windows or not windows.info:
+                return self.json_response(404, {"error":"尚无千卡窗口"})
+            return self.respond(200,"application/gzip",windows.path.read_bytes(),attachment="a3-1024-rank.json.gz")
         if requested.path in ("/inspection-results.html","/inspection-results.js","/api/sim-results","/api/sim-latest-report"):
             sim = self.server.admin.simulation
             if not self.server.local_demo or not sim:
@@ -214,20 +219,23 @@ class Handler(BaseHTTPRequestHandler):
                 return self.respond(200,"text/html; charset=utf-8",html,attachment=f"inspection-{end}.html")
             assets["/inspection-results.html"]=("inspection-results.html","text/html")
             assets["/inspection-results.js"]=("inspection-results.js","text/javascript")
-        if requested.path in ("/api/pc-sim-targets", "/api/pc-fixture-targets"):
+        if requested.path in ("/api/pc-sim-targets", "/api/pc-fixture-targets", "/api/pc-die-targets"):
             if not (self.server.local_demo and self.server.admin.simulation and
                     os.getenv("SRE_ADMIN_PC_SAMPLING") == "1"):
                 return self.json_response(404, {"error":"未启用本机采集配置"})
             control = self.server.admin.simulation.control
             if not control.read()["running"]:
                 return self.json_response(200, [])
+            if requested.path == "/api/pc-die-targets":
+                return self.json_response(200, [{"targets":[f"127.0.0.1:{self.server.server_port}"]}])
             if requested.path == "/api/pc-fixture-targets":
                 return self.json_response(200, [{"targets":["127.0.0.1:18088"]}])
             targets = [{"targets":[f"127.0.0.1:{self.server.server_port}"],
                         "labels":{"__scrape_interval__":f"{control.pc_interval()}s"}}]
             return self.json_response(200, targets)
-        if requested.path == "/api/sim-metrics" and self.server.local_demo and self.server.admin.simulation:
-            body = self.server.admin.simulation.metrics()
+        if requested.path in ("/api/sim-metrics","/api/sim-die-base") and self.server.local_demo and self.server.admin.simulation:
+            sim = self.server.admin.simulation
+            body = sim.basic_metrics() if requested.path == "/api/sim-die-base" else sim.metrics()
             # Only the workstation scrape opts in. Preserve raw responses for other consumers.
             encodings = self.headers.get("Accept-Encoding", "").lower().split(",")
             if body and requested.query == "compact=1" and any(e.strip()=="gzip" for e in encodings):
@@ -239,6 +247,9 @@ class Handler(BaseHTTPRequestHandler):
         if requested.path == "/simulation.html" and not simulation_enabled:
             return self.json_response(404, {"error": "未启用模拟环境"})
         dashboard = self.server.admin.rank_dashboard() if requested.path in ("/", "/simulation.html") else None
+        unified=self.server.local_demo and getattr(self.server.admin.simulation,"rank_windows",None)
+        if unified:
+            dashboard=None
         if dashboard and requested.query and self.server.local_demo:
             parameters = parse_qs(requested.query)
             identifiers = {key: parameters[value][0] for key, value in
@@ -269,7 +280,8 @@ class Handler(BaseHTTPRequestHandler):
         body = (Path(__file__).parent / "admin_ui" / name).read_bytes()
         if name in ("index.html", "simulation.html", "inspection.html"):
             if name == "simulation.html" and self.server.admin.nightingale_url:
-                base = escape(self.server.admin.nightingale_url.rstrip("/"), quote=True)
+                endpoint=urlsplit(self.server.admin.nightingale_url)
+                base=escape(f"{endpoint.scheme}://{endpoint.netloc}",quote=True)
                 body = body.replace(b"http://127.0.0.1:17086/dashboards/", (base+"/dashboards/").encode())
             if simulation_enabled:
                 body = body.replace(b'id="simulation" hidden', b'id="simulation"')
@@ -277,10 +289,15 @@ class Handler(BaseHTTPRequestHandler):
                 body = body.replace(b'id="inspection" hidden', b'id="inspection"')
             if self.server.admin.handoff is not None:
                 body = body.replace(b'id="handoff" hidden', b'id="handoff"')
-            if self.server.admin.replay is not None:
+            if self.server.admin.replay is not None and not unified:
                 body = body.replace(b'id="replay" hidden', b'id="replay"')
                 body = body.replace(b'id="fault-simulation" hidden', b'id="fault-simulation"')
-            if dashboard:
+            if unified:
+                body=body.replace(b'id="rank-window" hidden',b'id="rank-window"')
+                start=body.find(b'<details id="legacy-lab"')
+                if start!=-1:
+                    body=body[:start]+body[body.index(b'</details>',start)+len(b'</details>'):]
+            elif dashboard:
                 base, route, _ = dashboard
                 link = escape(base + route, quote=True).encode()
                 body = body.replace(b'id="rank-dashboard" hidden', b'id="rank-dashboard" href="' + link + b'"')
@@ -297,7 +314,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         action = self.path.removeprefix("/api/")
         if action == self.path or action not in {
-            "sim-status", "sim-start", "sim-stop", "sim-inject", "sim-report", "sim-interval",
+            "sim-rank-window", "sim-status", "sim-start", "sim-stop", "sim-inject", "sim-report", "sim-interval",
             "inspection-read", "inspection-preview", "inspection-publish",
             "browse", "preview", "import", "replay-status", "replay-start", "replay-stop", "replay-inject",
             "rank-investigations", "handoff-list", "handoff-detail", "handoff-confirm", "handoff-receipt",
@@ -318,6 +335,11 @@ class Handler(BaseHTTPRequestHandler):
             data = json.loads(self.rfile.read(size))
             if not isinstance(data, dict):
                 raise ValueError("无效的请求体")
+            if action == "sim-rank-window":
+                sim=self.server.admin.simulation
+                if not sim.rank_windows or data:
+                    raise ValueError("仅支持当前千卡模拟窗口")
+                return self.json_response(200,sim.rank_windows.capture(sim.control))
             if action == "sim-report":
                 html = self.server.admin.simulation.report(data.get("seconds"))
                 return self.respond(200, "text/html; charset=utf-8", html,
@@ -328,11 +350,11 @@ class Handler(BaseHTTPRequestHandler):
                 if action == "sim-interval":
                     if not pc:
                         return self.json_response(404, {"error":"未启用本机采集配置"})
-                    sim.control.pc_interval(data.get("seconds", 0))
+                    sim.set_interval(data.get("seconds"))
                     action = "sim-status"
                 result = sim.update(action, data)
                 if pc:
-                    result["interval"] = sim.control.pc_interval()
+                    result.update(sim.sampling_status())
                 return self.json_response(200, result)
             result = self.server.admin.request(action, data)
         except PermissionError:
@@ -372,9 +394,7 @@ def main():
                          os.getenv("SRE_ADMIN_INVESTIGATION_DB") if local_demo else None, handoff=handoff)
     if local_demo and os.getenv("SRE_ADMIN_SIMULATION_DIRECTORY"):
         from modules.simulation.src.inspection_live import InspectionSimulation
-        admin.simulation = InspectionSimulation(
-            Path(os.environ["SRE_ADMIN_SIMULATION_DIRECTORY"]),
-            autostart=os.getenv("SRE_ADMIN_PC_SAMPLING") != "1")
+        admin.simulation = InspectionSimulation(Path(os.environ["SRE_ADMIN_SIMULATION_DIRECTORY"]))
     if os.getenv("SRE_ADMIN_INSPECTION_ROOT") and (not local_demo or os.getenv("SRE_ADMIN_SIMULATION_DIRECTORY")):
         from modules.cluster_inspection.src.publication import Publication
         admin.publication = Publication(os.environ["SRE_ADMIN_INSPECTION_ROOT"],

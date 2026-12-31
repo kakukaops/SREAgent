@@ -1,0 +1,30 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>A3 巡检整改跟踪</title>
+<style>body{max-width:1050px;margin:auto;padding:3vw;font:16px/1.8 system-ui;color:#17364a}td,th{padding:10px;border:1px solid #cadae2;text-align:left;vertical-align:top}table{border-collapse:collapse}th{background:#e4f2f1}a{color:#087069}code{overflow-wrap:anywhere}</style>
+<nav><a href="a3-dual-review.html">评审原始证据</a> · <a href="research-status.html#current">巡检进展</a></nav>
+<h1>A3 双 Die 巡检整改跟踪</h1>
+<p>目标是让同一时间窗的任务卡和后台按相同对象定界，明确区分故障端、受影响端和证据不足。仅模拟环境按需补充端点，PC 保持静态。本次不修改训练或调度。</p>
+<table><tr><th>阶段</th><th>验收条件</th><th>状态</th></tr>
+<tr><td>P0 身份</td><td>子 Die 随明示分配归属父卡，拒绝冲突。d15 对应 Rank 1023 和下联 sim-down-32-d1。</td><td>通过 · 归属与反例</td></tr>
+<tr><td>P0 覆盖</td><td>冻结窗口对象并复用原授权。结束选点后可复查，拓扑切换不串接。</td><td>通过 · 冻结和权限</td></tr>
+<tr><td>P1 模拟</td><td>按收发方向、真实作用域生成。无性能影响时不附加慢步。</td><td>通过 · 离线演练</td></tr>
+<tr><td>P1 判定</td><td>验证持续降宽、窗口样本不足与双端借轨。</td><td>通过 · 离线演练</td></tr>
+<tr><td>P2 SIO</td><td>模拟单向 CRC，核查对端、复位及缺证。</td><td>通过 · 离线演练</td></tr></table>
+<h2>运行范围与版本</h2>
+<p>2026-12-31 · inspection-die-v15。原评审保存修复前的数据。本次变更适用于源码和本机更新后的服务。已分发的 demo.6 压缩包不会自动更新。原生手动任务卡、登录权限、1,024 个 Rank 与静态拓扑模式保持不变。</p>
+<h2>身份和覆盖</h2>
+<ol><li><a href="../src/workload.py">Allocation</a> 在每个有效时间段单独登记成员的 die_ids。子设备须在快照内、同节点唯一，不能兼任独立 Rank。冲突拒绝，跨时段或找不到模拟子设备分配时保留未决。d15 与卡 7 的 Rank 1023 对齐，网络端口为 sim-down-32-d1。现场不根据卡号推算 Die。</li>
+<li><a href="../../cluster_view/src/sampling.py">采样记录</a>仅在模拟端点按需输出时记录时间、拓扑版本及目标标识，随新记录保留最近 4 小时。它不证明数据已成功入库。后台和任务卡对各自窗口内的记录求并集，跨版本拒绝混查。没有扩展样本时仍使用原计划。</li>
+<li><a href="../../cluster_view/src/attachment.py">任务卡扩展</a> 仅适用于原始合成计划。只兼容旧版固定值为 30000 的已停用进度字段，其他权限、路由变动不会获得额外范围。<a href="../src/service.py">任务服务</a> 先校验原计划，再把本次派生登记冻结在任务库中，重启和回看不依赖当前选点。原有批次预算和缺证处理继续生效。</li>
+<li>在千卡样本选择 H128 卡 7 Die 1，两个窗口的示例清单均为 62,932 个指标对象对，规划 Prometheus 2,115 次、ES 56 次查询。摘要 device_scope 显示独立 Die 登记 4/2,048，因为这次只补充了通信双方的原口与备用口。四者采集项有差异，不能推断其余 Die 都已检查。</li></ol>
+<h2>新增判定与反例</h2>
+<table><tr><th>场景</th><th>判定条件</th><th>边界</th></tr>
+<tr><td>双端借轨</td><td><a href="../src/domains/roce/rail.py">capture、correlate</a> 用登记的四个端点和有效直连核对切换。原口健康位连续两点 1 后两点 0，双方原口正流量转零、双方备用口流量持续增大，三个其他接口健康，变化区间包含同一条 HCCL 切换日志时间，且候选配对唯一。</td><td>仅原口直接信号加 source 说明，已有的流量变化候选可标 migrated。日志缺失、对端也有故障、配对有歧义时不确认借轨。短窗缺流量候选时不凭空补画影响点。其他故障证据独立保留。演练日志按模板 hccl-rail-switch 归一化，现场需确认版本和字段。</td></tr>
+<tr><td>光衰</td><td>服务器发光弱时同向交换侧收光和告警联动，正向光纤衰减只压低交换侧接收，反向收光低只改变服务器接收。反向发光不随正向故障下降。</td><td>方向用于模拟对照。仅凭单侧功率不能分辨光纤或器件损坏。</td></tr>
+<tr><td>持续降宽</td><td><a href="../src/catalog_checks.py">sustained_link</a> 保留窗口内下降检测。登记了在用电口的额定宽度与速率时，最近 3 个连续有效读数持续低于额定也标候选。</td><td>示例 8→4 或 28→14 GB/s 仅供模拟，现场须使用经核实的配置。无配置时只判断变化。</td></tr>
+<tr><td>短窗统计</td><td><a href="../src/batch.py">read_metrics</a> 对内置双 Die 模拟短窗的部分光功率和发送速率序列最多向前读 240 秒。窗口样本不足时取紧邻的 20 个同对象历史点作参考，要求间隔合规且窗内至少 3 个点。覆盖、信号和计数仍限原窗。</td><td>不是已验证健康的客户历史库。未满足参考条件时维持未决。没有给生产查询扩大时间范围。未改变慢 Step 基线。</td></tr>
+<tr><td>SIO 与训练影响</td><td>点击同模组 SIO 可注入 Die 0 发送、Die 1 接收 CRC 同向增量。沿用原计数器规则，回退未决，空序列走缺测。网络、计算故障不再给代表 Rank 伪造 data_load 变化。光衰、SIO 等提供没有 Step 降速的对照。</td><td>当前只模拟一个方向。训练影响是演练假设，保留同窗和作业归属核对。</td></tr></table>
+<h2>验证口径</h2>
+<p>全模块 778 项测试和 1,074 个子测试通过，另以千卡规模复跑仿真模块 31 项测试和 43 个子测试。已更新本机夜莺 v9.4.0、工具及管理后台。静态模式复查两套 Prometheus 均无活跃采集目标，模拟 ES 索引在 12 秒复测中没有新增写入。</p>
+<p><a href="../../cluster_view/tests/test_inspection_scope.py">测试用例</a>覆盖同卡归属、换卡冲突、跨版本、主备与反证、权限、冻结回看、低光参考和持续降宽。另用千卡计划驱动真实任务服务，输入合成的选中端点时序及 ES 聚合响应，其余数据源留缺口。10 和 15 分钟均生成报告，观察到一个 source 和三个 migrated 标记。没有启动 PC 动态采集，没有向客户环境或真实模型提交任务。</p>
+<p>o200k_base 离线样本中 Skill 为 1,941 tokens。10／15 分钟首屏分别约 984／983 tokens。按固定上下文 2,000、两次工具调用各输出 60、答复 400，使用 <a href="../lab/token_budget.py">estimate_rounds</a> 估算总消耗 11,566／11,565，峰值上下文 5,445／5,444。未包含补查、思考或额外历史。</p>
+</html>

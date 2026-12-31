@@ -51,23 +51,31 @@ AFFECTED = {
     "lingqu-fault":names("@hccs_tx npu_chip_info_hccs_bandwidth_info_tx_X npu_chip_info_hccs_statistic_info_tx_cnt_X /optical_rx_alarm /optical_lane_rx_power_dbm /live_optical_rx_power_dbm /optical_media_snr_db /trend_crc_errors_total /trend_fec_uncorrectable_total /trend_fec_corrected_total /port_state sre_a3_switch_optical_rx_power_dbm"),
     "roce-link":names("@network_health npu_chip_info_link_status npu_chip_info_bandwidth_rx npu_chip_info_bandwidth_tx @roce_rx_total @roce_tx_total /live_port_link_up /trend_link_down_total /live_port_rx_bytes_per_second /live_port_tx_bytes_per_second /trend_port_rx_packets_total /trend_port_tx_packets_total /port_state"),
     "hbm":names("@hbm_used_mb @hbm_util @hbm_bandwidth_util @hbm_temperature"),
-    "optics":names("@optical_temp @optical_tx_mw @optical_vcc_mv /live_optical_tx_power_dbm /optical_lane_tx_power_dbm /optical_lane_tx_bias_amperes /optical_lane_host_snr_db /optical_lane_media_snr_db /optical_media_snr_db /optical_supply_voltage_volts /optical_temperature_celsius /trend_fec_corrected_total"),
+    "optics":names("@optical_tx_mw /live_optical_rx_power_dbm /optical_lane_rx_power_dbm /optical_rx_alarm"),
     "chassis":names("/switch_cpu_utilization_ratio /switch_memory_utilization_ratio /switch_fan_ok /switch_health /switch_psu_ok /switch_power_watts /switch_temperature_celsius /device_state"),
     "electrical":names("@hccs_crc_total @hccs_rx npu_chip_info_hccs_bandwidth_info_rx_X /live_electrical_hilink_snr_db /electrical_lane_width /live_port_link_speed_bytes_per_second /trend_crc_errors_total /port_state"),
     "visibility":names("machine_card_nums machine_npu_nums machine_healthy_npu_nums @hbm_total_mb"),
     "idle":names("@processes @core_util @overall_util"),
     "scrape":names("up machine_unknown_npu_nums machine_healthy_npu_nums node_filesystem_device_error"),
 }
+MODULE_FIELDS=names("@optical_present @optical_temp @optical_vcc_mv")
+AFFECTED["module-down"]=AFFECTED["roce-link"] | names("@optical_present /optical_rx_alarm")
+AFFECTED["fiber-loss"]=names("/live_optical_rx_power_dbm /optical_lane_rx_power_dbm /optical_rx_alarm")
+AFFECTED["rx-low"]=names("@optical_rx_mw")
+AFFECTED["sio-crc"]=names("@sio_tx_total @sio_rx_total")
 AFFECTED["ub-shared"]=AFFECTED["lingqu-fault"].copy()
 # Data runs from node 01 to 04. CNP travels in the reverse direction.
 RECEIVER=names("@roce_cnp_tx_total @roce_ecn_total @roce_rx_total npu_chip_info_bandwidth_rx")
 for key in ("disk","nfs"):
     AFFECTED[key].add("sre_training_data_wait_seconds")
 for key,metrics in AFFECTED.items():
-    if key!="scrape":
-        metrics.update(names("sre_training_phase_duration_seconds sre_training_step_duration_seconds sre_training_tokens_per_second"))
+    if key not in ("scrape","sio-crc","fiber-loss","rx-low","idle","optics","hbm"):
+        metrics.update(names("sre_training_step_duration_seconds sre_training_tokens_per_second"))
+    if key in ("input","nfs","disk","cpu","memory"):
+        metrics.add("sre_training_phase_duration_seconds")
 
 EVENTS = {
+    "module-down":"port-down switch.active-8130059",
     "electrical":"switch.active-F10509",
     "memory":"oom", "disk":"block-io-error io-retry storage-read-retry", "nfs":"storage-timeout nfs-unresponsive io-retry",
     "full":"filesystem-readonly no-space", "pod":"restart Unhealthy BackOff data-worker-exit",
@@ -78,6 +86,16 @@ EVENTS = {
     "lingqu-fault":"communication switch.active-8130059", "ub-shared":"communication switch.active-8130059",
     "codes":"memory-ecc " + " ".join(family+"-"+code for family,(_,_,codes) in log_library.FAMILIES.items() for code in codes),
 }
+
+
+def step_millis(fault):
+    """Use the same Step schedule in the job gauges and explicit Rank windows."""
+    name="sre_training_step_duration_seconds"
+    _,normal,slow,_=metric_samples.SHAPES[name]
+    if fault=="rank-mild":
+        return round(1100*normal)
+    return round(1000*(slow if fault.startswith("rank-") or fault=="mixed" or
+                       name in AFFECTED.get(fault,()) else normal))
 
 
 def local(fault,i):
@@ -213,6 +231,49 @@ def selected(obj):
     focus=placement.resolve(obj)
     rows={}
     changed=set().union(*(AFFECTED[k] for k in focus.scenes))
+    if focus.module:
+        # One physical sensor set and two independent RoCE counters. Reuse
+        # channel placement, never inherit the successful retry scenario.
+        from modules.cluster_view.src.inventory import inventory
+        observed=AFFECTED["module-down"] | MODULE_FIELDS | names(
+            "@optical_rx_mw @optical_tx_mw npu_chip_link_speed /live_port_link_speed_bytes_per_second "
+            "/live_optical_rx_power_dbm /live_optical_tx_power_dbm")
+        for die in focus.observed_dies:
+            key=inventory().dual.dies[die]["roce"]
+            for wire,(name,i,tags,_) in selected(key).items():
+                if name not in observed:
+                    continue
+                hits=(placement.token("module-down",obj),) if name in AFFECTED["module-down"] else ()
+                rows[wire]=(name,i,tags,hits)
+        # The parent has one 400G panel port. Its in-band carrier and traffic
+        # must follow both lost channels, but it is not a third channel.
+        i=focus.nodes[0]
+        parent=fabric.access()[i,focus.card]
+        for field in ("live_port_link_up","live_port_rx_bytes_per_second","live_port_tx_bytes_per_second"):
+            name="sre_sim_a3_"+field
+            tags=dict(switch_uid=parent.device,port=parent.port)
+            rows[wire_key(name,tags)]=(name,i,tags,(placement.token("module-down",obj),))
+        for name in names("@network_health npu_chip_info_link_status npu_chip_info_bandwidth_rx npu_chip_info_bandwidth_tx @optical_rx_mw @optical_tx_mw"):
+            tags=dict(node_uid=NODES[i],vdie_id=str(focus.card))
+            if name.endswith("_X"):
+                tags["lane"]="1"
+            rows[wire_key(name,tags)]=(name,i,tags,(placement.token("module-down",obj),))
+        for name in names("/live_optical_rx_power_dbm /optical_lane_rx_power_dbm sre_a3_switch_optical_rx_power_dbm"):
+            tags=dict(switch_uid=parent.device,port=parent.port)
+            field=next(field for field in FIELDS if field.name==name)
+            if "lane" in SCOPES[field.scope][1]:
+                tags["lane"]="1"
+            rows[wire_key(name,tags)]=(name,i,tags,())
+        return rows
+    if "sio-crc" in focus.scenes:
+        for j,metric in enumerate(("sio_tx_total","sio_rx_total")):
+            i=focus.nodes[0]
+            name=BY_KEY[metric].official
+            for index in (0,1):
+                tags=dict(node_uid=NODES[i],vdie_id=f"d{focus.card*2+index}")
+                hits=(placement.token("sio-crc",obj),) if index==j else ()
+                rows[wire_key(name,tags)]=(name,i,tags,hits)
+        return rows
     for field in FIELDS:
         name=field.name
         for i,tags,port in objects(field,focus):
@@ -220,6 +281,8 @@ def selected(obj):
                 continue
             if "link" in tags and (not focus.ports or tags["link"]!=str(focus.ports[0].plane)):
                 continue
+            if focus.die and name in MODULE_FIELDS:
+                tags=dict(tags,vdie_id=str(focus.card))
             hits=[]
             for scene in focus.scenes:
                 affected=name in AFFECTED[scene]
@@ -233,6 +296,13 @@ def selected(obj):
                 if affected:
                     hits.append(placement.token(scene,obj))
             rows[wire_key(name,tags)]=(name,i,tags,tuple(hits))
+    if focus.die:
+        from modules.cluster_view.src.inventory import inventory
+        for die in focus.observed_dies[1:]:
+            d=inventory().dual.dies[die]
+            tags=dict(node_uid=d["node"],vdie_id="d"+str(d["phy"]))
+            for name in (BY_KEY["network_health"].official,"npu_chip_info_bandwidth_tx"):
+                rows[wire_key(name,tags)]=(name,NODES.index(d["node"]),tags,())
     return rows
 
 
@@ -247,18 +317,58 @@ def target_index(tokens):
     return {k:tuple(v) for k,v in result.items()}
 
 
-def render(elapsed,fault,durations,occurrences,stamp,target=None):
+NOMINAL_LANES = 8
+DIE_ROCE_BYTES = 25_000_000_000
+DARK_FIELDS=names("@optical_rx_mw @optical_tx_mw @optical_temp @optical_vcc_mv /live_optical_rx_power_dbm /optical_lane_rx_power_dbm sre_a3_switch_optical_rx_power_dbm")
+LINK_DOWN=("roce-link","module-down")
+
+
+def render(elapsed,fault,durations,occurrences,stamp,target=None, *, widths=None):
     lines=[]
     current=placement.token(fault,target)
     tagged=tuple(k for k in dict.fromkeys([*durations,*occurrences,current]) if placement.SEP in k)
     index=target_index(tagged)
     rows=layout()+display_layout()
+    focus=placement.resolve(target) if target else None
+    rail_rates={}
+    if focus and focus.rail and fault=="roce-link":
+        from modules.cluster_view.src.inventory import inventory
+        for idx,obj in enumerate(focus.rail):
+            d=inventory().dual.dies[obj]
+            rail_rates[wire_key("npu_chip_info_bandwidth_tx",dict(node_uid=d["node"],vdie_id=f'd{d["phy"]}'))]=22000 if idx%2 else 0
     if target:
         rows.extend((name,i,k,()) for k,(name,i,_,_) in selected(target).items() if k not in static_keys())
-    displayed = {}
+    die_speeds = {wire_key("sre_sim_a3_live_port_link_speed_bytes_per_second",
+                           dict(switch_uid=p.device,port=p.port))
+                  for p in focus.ports if p.role=="leaf_down"} if focus and focus.die else set()
+    dark=selected(target) if fault=="module-down" else {}
+    displayed = defaultdict(dict)
+    chart_keys = {}
+    # Parent throughput is the sum of both logical channels. The two channels
+    # share a transceiver even when the switch ends are broken out.
+    aggregate={}
+    if focus and focus.die and focus.ports and focus.ports[0].role=="leaf_down":
+        totals=defaultdict(float)
+        for d,_,rate in channel_rates(focus,fault):
+            totals[d["node"],d["phy"]//2]+=rate
+        for (node,card),rate in totals.items():
+            parent=fabric.access()[NODES.index(node),card]
+            for suffix in ("rx","tx"):
+                tags=dict(switch_uid=parent.device,port=parent.port)
+                wire=wire_key("sre_sim_a3_live_port_"+suffix+"_bytes_per_second",tags)
+                aggregate[wire]=rate*1e9
+                card_wire=wire_key("npu_chip_info_bandwidth_"+suffix,dict(node_uid=node,vdie_id=str(card)))
+                aggregate[card_wire]=rate*1000
     chart_fields = {BY_KEY[k].official:k for k in
-                    ("frequency_mhz","hbm_util","health","temperature","optical_tx_mw")}
+                    ("frequency_mhz","hbm_util","health","temperature","optical_tx_mw","optical_rx_mw")}
+    if focus and focus.die:
+        for key,(name,_,tags,_) in selected(target).items():
+            if name in chart_fields:
+                chart_keys[key]=(tags["node_uid"],tags["vdie_id"])
     for name,i,key,scenes in rows:
+        if name in DARK_FIELDS and key in dark:
+            # A removed transceiver has no DDM or valid receive power.
+            continue
         if key in index:
             scenes=scenes+index[key]
         unit,normal,bad,mode=metric_samples.SHAPES[name]
@@ -280,7 +390,7 @@ def render(elapsed,fault,durations,occurrences,stamp,target=None):
         if mode in ("delta","window"):
             value=100+normal*elapsed/10
             for f in scenes:
-                interval=0 if f.partition(placement.SEP)[0]=="roce-link" else bad
+                interval=0 if f.partition(placement.SEP)[0] in LINK_DOWN else bad
                 value+=(interval-normal)*durations.get(f,0)/10
             if not unit.startswith(("秒","CPU 秒")):
                 value=int(round(value,6))
@@ -296,46 +406,72 @@ def render(elapsed,fault,durations,occurrences,stamp,target=None):
             if mode=="integer" or unit=="B":
                 value=round(value)
         if name=="npu_chip_link_up_num":
-            keys=[v for v in scenes if v.partition(placement.SEP)[0]=="roce-link"]
+            keys=[v for v in scenes if v.partition(placement.SEP)[0] in LINK_DOWN]
             value=max(0,sum(occurrences.get(v,0) for v in keys)-int(current in keys))
-        if active and fault=="roce-link" and ("bandwidth" in name or "bytes_per_second" in name):
+        if active and fault in LINK_DOWN and ("bandwidth" in name or "bytes_per_second" in name):
             value=0
         if active and name.endswith(("port_rx_bytes_per_second","port_tx_bytes_per_second")) and fault=="electrical":
             value=7e9
         if target and "/die-" in target and active and fault=="electrical" and name.endswith("link_speed_bytes_per_second"):
             value=14e9
+        if fabric.FULL and name=="sre_training_step_duration_seconds":
+            value=step_millis(fault)/1000
+        if fabric.FULL and fault.startswith("rank-") and name=="sre_training_tokens_per_second":
+            value=normal*step_millis("healthy")/step_millis(fault)
         if active and name==BY_KEY["hbm_util"].official:
             value=100
         if active and name in ("node_filesystem_files_free","kubelet_volume_stats_available_bytes","kubelet_volume_stats_inodes_free"):
             value=0
         if active and name=="kubelet_volume_stats_used_bytes":
             value=1024<<30
-        if target and name in chart_fields and 'vdie_id="d' in key:
-            displayed[chart_fields[name]]=value
+        if key in die_speeds:
+            value=DIE_ROCE_BYTES
+        if name=="npu_chip_link_speed" and 'vdie_id="d' in key:
+            value=DIE_ROCE_BYTES/1e6
+        if widths is not None and name=="sre_sim_a3_electrical_lane_width" and value<NOMINAL_LANES:
+            widths.add(key)
+        if key in rail_rates:
+            value=rail_rates[key]
+        if key in aggregate:
+            value=aggregate[key]
+        if key in chart_keys:
+            displayed[chart_keys[key]][chart_fields[name]]=value
         lines.append(f"{key} {value}")
-    if target:
-        focus=placement.resolve(target)
-        if focus.die:
-            lines.extend(rail_metrics(focus,fault,displayed))
+    if focus and focus.die and "sio-crc" not in focus.scenes:
+        lines.extend(rail_metrics(focus,fault,displayed))
     return "\n".join(lines)+"\n"
 
 
-def rail_metrics(focus, fault, displayed):
-    """Offered traffic on a synthetic pair. No actual routing or fault labels."""
+def channel_rates(focus, fault):
     from modules.cluster_view.src.inventory import inventory
     dual=inventory().dual
     switched=bool(focus.rail and fault=="roce-link")
-    for idx,obj in enumerate(focus.rail or (focus.die,)):
+    for idx,obj in enumerate(focus.observed_dies):
         d=dual.dies[obj]
-        failed=idx==0 and fault=="roce-link"
+        failed=fault=="module-down" or (idx==0 and fault=="roce-link")
         rate=(0 if idx%2==0 else 22) if switched else (0 if failed else 18)
+        yield d,failed,rate
+
+
+def rail_metrics(focus, fault, displayed):
+    """Offer one module summary per measured pair. Keep port activity independent."""
+    modules=defaultdict(list)
+    for idx,(d,failed,rate) in enumerate(channel_rates(focus,fault)):
         labels=dict(node_uid=d["node"],card=str(d["phy"]//2),die=str(d["index"]))
-        values=dict(roce_gbps=rate*8,link_up=int(not failed),
+        modules[d["optic"]].append((d,failed,rate))
+        values=dict(roce_gbps=rate*8,roce_capacity_gbps=DIE_ROCE_BYTES*8/1e9,link_up=int(not failed),
                     ub_capacity_gbs=182 if idx==0 and fault=="electrical" else 196)
-        if idx==0:
-            values.update(displayed)
+        values.update(displayed.get((d["node"],"d"+str(d["phy"])),{}))
         for name,value in values.items():
             yield wire_key("sre_sim_die_"+name,labels)+f" {value}"
+    for optic,ports in modules.items():
+        if len(ports)!=2:
+            continue
+        d=ports[0][0]
+        labels=dict(node_uid=d["node"],card=str(d["phy"]//2),optic=optic)
+        capacity=sum(p["gbps"] for p,down,_ in ports if not down)
+        for name,value in (("available_gbps",capacity),("traffic_gbps",sum(rate*8 for _,_,rate in ports))):
+            yield wire_key("sre_sim_roce_module_"+name,labels)+f" {value}"
 
 
 @lru_cache(maxsize=1)
@@ -367,7 +503,63 @@ def sources(target=None):
     return result
 
 
+def window_sources(objects):
+    # Combine endpoints, never scene names, across every sampled placement.
+    result = {s["name"]:dict(s, targets=list(s["targets"])) for s in sources()}
+    seen = {name:{(t["uid"],t.get("port")) for t in s["targets"]} for name,s in result.items()}
+    for obj in objects:
+        for src in sources(obj):
+            name=src["name"]
+            for entry in src["targets"]:
+                key=entry["uid"],entry.get("port")
+                if key not in seen[name]:
+                    result[name]["targets"].append(entry)
+                    seen[name].add(key)
+    if any(placement.resolve(obj).rail for obj in objects):
+        result["network"]["rules"]=[*result["network"]["rules"],
+            dict(id="hccl-rail-switch",mode="signal",match=dict(template="hccl-rail-switch",component="HCCL",action="switch"))]
+    return list(result.values())
+
+
+def bind_dies(plan, job, objects):
+    from modules.cluster_view.src.inventory import inventory
+    from modules.topology.src.fabric_links import link_id
+    inv=inventory()
+    members={m["physical_npu"]:m for m in job["segments"][0]["members"]}
+    for obj in sorted({die for o in objects for die in placement.resolve(o).observed_dies}):
+        info=inv.dual.dies[obj]
+        member=members[info["card"]]
+        label=f'd{info["phy"]}'
+        member.setdefault("die_ids",[]).append(label)
+        src=inv.dual.links[info["roce"]]
+        switch=src["right"]["device"]
+        left=dict(device=info["card"],port=f'roce-d{info["index"]}',node_uid=info["node"],
+                  optic=info["optic"],parameter_ip=info["parameter_ip"],logical_port=info["index"])
+        right=dict(src["right"],device_uid=switch)
+        link=dict(left=left,right=right,segment="roce_access",source="synthetic",
+                  source_ref=info["roce"],valid_from="2025-01-01T00:00:00Z")
+        link["link_id"]=link_id(link)
+        plan["network_inventory"]["bindings"].append(dict(node_uid=info["node"],
+            exporter_vdie_id=label,physical_npu=info["card"],switch=switch,
+            switch_uid=switch,port=right["port"],physical_links=[link]))
+        plan["network_inventory"]["revision"]="dual-"+inv.version
+    for obj in objects:
+        focus=placement.resolve(obj)
+        if focus.rail:
+            # Both directions are candidates, independent of the actual incident.
+            rails=plan["network_inventory"].setdefault("rail_pairs",[])
+            endpoints=[[inv.dual.dies[x]["node"],"d"+str(inv.dual.dies[x]["phy"])] for x in focus.rail]
+            for row in (endpoints, endpoints[2:]+endpoints[:2]):
+                if row not in rails:
+                    rails.append(row)
+        for p in focus.ports:
+            if p.electrical:
+                expected=plan["network_inventory"].setdefault("expected_electrical",{})
+                expected.setdefault(p.device,{})[p.port]=dict(width=NOMINAL_LANES,speed=28e9 if focus.die else 25e9)
+
+
 def registry(end,seconds=150,prom=2,es=4,user="root",target=None):
+    selected_objects=(target,) if isinstance(target,str) else tuple(sorted(set(target or ())))
     # Register four windows so historical pod membership can be validated.
     span=seconds*1000+1
     scope=dict(cluster_id=CLUSTER,source="synthetic",end_ms=end,start_ms=end-4*span+1)
@@ -378,8 +570,8 @@ def registry(end,seconds=150,prom=2,es=4,user="root",target=None):
             key=tuple(sorted(tags.items()))
             profile=assets.setdefault(key,"p"+str(len(assets)))
             profiles[profile].append(field.name)
-    if target:
-        for name,_,tags,_ in selected(target).values():
+    for obj in selected_objects:
+        for name,_,tags,_ in selected(obj).values():
             key=tuple(sorted(tags.items()))
             profile=assets.setdefault(key,"p"+str(len(assets)))
             if name not in profiles[profile]:
@@ -401,6 +593,8 @@ def registry(end,seconds=150,prom=2,es=4,user="root",target=None):
                  dict(JOB,start_ms=scope["start_ms"],end_ms=end,source_ref="sim-placement",
                       members=[dict(rank=fabric.demo_rank(fabric.HOSTS[i],c),node_uid=n,vdie_id=str(c),physical_npu=fabric.access()[i,c].peer,pod_uid=f"sim-pod-{i+1}")
                                for i,n in enumerate(NODES) for c in range(8)])])
+    if selected_objects:
+        bind_dies(plan, job, selected_objects)
     fields={"cluster_id","namespace","source","kind","@timestamp","node_uid","switch_uid"}
     keys={"cluster_id","source"}|{k for key in assets for k,_ in key}
     site=dict(revision="sim-v1",labels={k:k for k in sorted(keys)},
@@ -408,7 +602,7 @@ def registry(end,seconds=150,prom=2,es=4,user="root",target=None):
                                     **({"healthy":1} if f.name in rules.HEALTH else {})) for f in FIELDS},
               logs=dict(index=INDEX,keyword_suffix="",fields={k:k for k in sorted(fields)}))
     logs=[dict(src,history_offsets_ms=[i*span for i in range(1,4)]) if "history_offsets_ms" in src else src
-          for src in sources(target)]
+          for src in window_sources(selected_objects)]
     item=dict(plan=plan,snapshot=snapshot,site_mapping=site,workload=job,users=[user],verified_prom=True,
               nightingale=dict(prom=prom,es=es),budget=dict(prom_requests=2304 if target else 2048,es_requests=64,seconds=60),
               workflow=dict(job_name=JOB["job_uid"],window_seconds=seconds,max_steps=2,token_budget=4096),
@@ -416,3 +610,50 @@ def registry(end,seconds=150,prom=2,es=4,user="root",target=None):
     config=dict(namespace=NAMESPACE,plans=[item])
     service.validate_registry(config,NAMESPACE)
     return config
+
+
+def basic_die_metrics(now, fault, target):
+    """Display-only synthetic baseline. Never add channels to the inspection inventory."""
+    from modules.cluster_view.src.inventory import inventory
+    dual=inventory().dual
+    focus=placement.resolve(target) if target else None
+    targeted=selected(target) if target else {}
+    rates={d["optic"]:{} for d,_,_ in channel_rates(focus,fault)} if focus and focus.die and "sio-crc" not in focus.scenes else {}
+    if rates:
+        for d,failed,rate in channel_rates(focus,fault):
+            rates[d["optic"]][d["index"]]=(int(not failed),rate*8)
+    fields={k:BY_KEY[k].official for k in ("frequency_mhz","temperature","hbm_util","health")}
+    rows=[]
+    for card,pair in dual.by_card.items():
+        a=dual.dies[pair[0]]
+        node=a["node"]
+        idx=NODES.index(node)
+        slot=str(a["phy"]//2)
+        tags=dict(node_uid=node,card=slot)
+        labels=dict(node_uid=node,vdie_id=slot)
+        capacity=traffic=0
+        for obj in pair:
+            d=dual.dies[obj]
+            side=d["index"]
+            ch=dict(tags,die=str(side))
+            binding=dict(ch,vdie_id="d"+str(d["phy"]),optic=d["optic"],parameter_ip=d["parameter_ip"])
+            rows.append(wire_key("sre_base_die_binding",binding)+" 1")
+            up,gbps=rates.get(d["optic"],{}).get(side,(1,72))
+            capacity+=up*200
+            traffic+=gbps
+            vals=dict(link_up=up,roce_gbps=gbps,roce_capacity_gbps=200,ub_capacity_gbs=196)
+            for field,name in fields.items():
+                _,normal,bad,mode=metric_samples.SHAPES[name]
+                key=wire_key(name,labels)
+                active=(fault in AFFECTED and name in AFFECTED[fault] and key in targeted) if target else applies(name,idx,labels,None,fault)
+                value=bad if active else normal
+                if field=="hbm_util" and active:
+                    value=100
+                elif field!="health":
+                    value*=1+.005*math.sin(now/60+idx+int(slot)+side)
+                vals[field]=round(value,3)
+            for field,value in vals.items():
+                rows.append(wire_key("sre_base_die_"+field,ch)+" "+str(value))
+        for k,v in (("traffic_gbps",traffic),("available_gbps",capacity)):
+            rows.append(wire_key("sre_base_roce_module_"+k,dict(tags,optic=a["optic"]))+" "+str(v))
+    return "\n".join(rows)+"\n"

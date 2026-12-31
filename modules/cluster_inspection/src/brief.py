@@ -60,6 +60,10 @@ def scope_and_coverage(db, task, item, row):
     if job:
         result["job"] = {**pick(job, "job_uid", "run_id", "attempt_id"),
                          **pick(fleet.get("workload", {}), "gaps", "incomplete_segments", "member_signal_nodes")}
+    if job and job.get("job_uid")=="sim-training" and job.get("source")=="synthetic":
+        coverage = joint.Membership(item).allocation.die_coverage()
+        if coverage:
+            result["device_scope"] = coverage
     if row["diagnosis"]:
         diagnosis = json.loads(row["diagnosis"]) or {}
         result.update(pick(diagnosis, "stop"))
@@ -191,7 +195,7 @@ def render(db, task, item, row, position=None):
         # Avoid a generic 413 for an unusually long combination of gap/revision fields.
         result = {**pick(result, "task_id", "state", "plan_id", "cluster_id", "source", "start_ms",
                          "end_ms", "batch_coverage", "report_path", "impact", "object_relations",
-                         "distinct_entities", "findings", "domain_states"),
+                         "distinct_entities", "findings", "domain_states", "device_scope"),
                   "partial_output": True, "details_in_report": True,
                   "metrics": pick(result["metrics"], "scope", "expected", "observed", "judged", "outcomes"),
                   "logs": pick(result["logs"], "coverage", "checked", "decisions"),

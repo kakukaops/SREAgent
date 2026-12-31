@@ -11,7 +11,7 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 from . import inspection_data as sim, inspect_live, inspection_results, targets
-from .replay_control import ReplayControl
+from .replay_control import ReplayControl, SCENARIOS
 from modules.cluster_inspection.src import log_scan, log_evidence
 
 ES = os.getenv("SRE_SIM_ES_URL", "http://127.0.0.1:19200").rstrip("/")
@@ -23,7 +23,8 @@ def valid_channel(obj):
 
 
 class Control(ReplayControl):
-    faults = sim.SCENES
+    run_id = sim.JOB["run_id"]
+    faults = {**sim.SCENES, **targets.EXTRA, **SCENARIOS}
     _key = staticmethod(targets.token)
 
     def read(self):
@@ -45,13 +46,14 @@ class Control(ReplayControl):
 
     def pc_interval(self, seconds=None):
         """Persist a workstation-only scrape interval alongside the original controls."""
-        if seconds is not None and (type(seconds) is not int or seconds not in (10, 60)):
-            raise ValueError("采集间隔只支持 10 或 60 秒")
+        if seconds is not None and (type(seconds) is not int or seconds not in (5, 60)):
+            raise ValueError("采集间隔只支持 5 或 60 秒")
         with self.locked():
             state = self.read()
             if seconds is not None:
                 self.write(self.state_file, dict(state, pc_interval=seconds))
-            return seconds or state.get("pc_interval", 60)
+            # Never silently upgrade an old 10-second setting to higher PC load.
+            return seconds or (5 if state.get("pc_interval")==5 else 60)
 
 
 
@@ -120,14 +122,30 @@ def documents(stamp,fault,events, *, history=False,target=None):
                 continue
             common=dict(cluster_id=sim.CLUSTER,namespace=sim.NAMESPACE,source="synthetic",
                         **{"@timestamp":e["@timestamp"]})
-            if before=="roce-link":
-                direct=prev.affected[0] if prev else sim.fabric.access()[i,0]
-                port=next(t for s in sim.sources(e.get("previous_target")) if s["name"]=="network" for t in s["targets"]
-                          if (t["uid"],t["port"])==direct.identity)
-                yield "up-"+e["event_id"],dict(common,kind="log",action="up",expected=False,template="link-state",
-                    log_source="network",origin_id=e["event_id"],switch_uid=port["uid"],
-                    **{k:v for k,v in port.items() if k!="uid"})
+            for module,action in ((prev,"recovered"),(next_,"removed")):
+                if not module or not module.module or i not in module.nodes:
+                    continue
+                if (before if action=="recovered" else after)!="module-down":
+                    continue
+                yield f'optic-{action}-'+e["event_id"],dict(common,kind="a3_resource_event",node_uid=node,
+                    component="RoCE-optic",action=action,
+                    severity="WARNING" if action=="removed" else "INFO",
+                    body=f"{module.module} shared 400G module / 2 x 200G",scenario=after)
+            if before in sim.LINK_DOWN:
+                endpoints=prev.affected if prev else (sim.fabric.access()[i,0],)
+                for index,endpoint in enumerate(endpoints):
+                    port=next(t for s in sim.sources(e.get("previous_target")) if s["name"]=="network" for t in s["targets"]
+                              if (t["uid"],t["port"])==endpoint.identity)
+                    yield f'up-{index}-'+e["event_id"],dict(common,kind="log",action="up",expected=False,template="link-state",
+                        log_source="network",origin_id=e["event_id"],switch_uid=port["uid"],
+                        **{k:v for k,v in port.items() if k!="uid"})
             if next_ and next_.rail and after=="roce-link":
+                port=next_.affected[0]
+                entry=next(t for src in sim.sources(next_.obj) if src["name"]=="network"
+                           for t in src["targets"] if (t["uid"],t["port"])==port.identity)
+                yield "switch-"+e["event_id"],dict(common,kind="log",log_source="network",node_uid=sim.NODES[i],
+                    origin_id=e["event_id"],template="hccl-rail-switch",component="HCCL",action="switch",
+                    expected=False,switch_uid=port.device,**{k:v for k,v in entry.items() if k!="uid"})
                 for k,die in enumerate(next_.rail[::2]):
                     host=die.split("/")[0]
                     yield f'rail-{k}-{e["event_id"]}',dict(common,kind="a3_resource_event",
@@ -188,7 +206,65 @@ class InspectionSimulation:
             self.control.status(True)
         self.publisher = Publisher()
         self.report_lock = Lock()
+        self.width_lock = Lock()
+        self.warmup_lock = Lock()
+        self.warmup = None
+        self.width_stamp = 0
+        self.reduced_since = {}
         self.results = inspection_results.Results(directory)
+        self.rank_windows=None
+        if sim.fabric.FULL:
+            from .rank_window import Windows
+            self.rank_windows=Windows(directory)
+
+    def observe_warmup(self, stamp, interval, fault, target):
+        """Count generated healthy samples, not wall time since clicking Start."""
+        with self.warmup_lock:
+            if interval!=5 or fault!="healthy":
+                self.warmup=None
+                return
+            prev=self.warmup
+            if not prev or prev[0]!=target or stamp-prev[2]>12000:
+                self.warmup=(target,stamp,stamp,1)
+            elif stamp-prev[2]>=4000:
+                self.warmup=(target,prev[1],stamp,prev[3]+1)
+
+    def sampling_status(self):
+        interval=self.control.pc_interval()
+        with self.warmup_lock:
+            prev=self.warmup
+            if interval!=5 or not prev or time()*1000-prev[2]>12000:
+                return dict(interval=interval,healthy_samples=0,warmup_seconds=0)
+            return dict(interval=interval,healthy_samples=prev[3],warmup_seconds=(prev[2]-prev[1])//1000)
+
+    def set_interval(self, seconds):
+        if seconds is None:
+            raise ValueError("请选择采集周期")
+        before=self.control.pc_interval()
+        if self.control.pc_interval(seconds)!=before:
+            with self.warmup_lock:
+                self.warmup=None
+
+    def width_metrics(self, stamp, reduced, interval):
+        # Count the uninterrupted observed interval, never the injection clock.
+        with self.width_lock:
+            if stamp < self.width_stamp:
+                return ""
+            if stamp-self.width_stamp > interval*1500:
+                self.reduced_since.clear()
+            self.width_stamp=stamp
+            self.reduced_since={k:self.reduced_since.get(k,stamp) for k in reduced}
+            return "".join(k.replace("electrical_lane_width","reduced_width_seconds",1)
+                           +f" {(stamp-first)/1000}\n" for k,first in self.reduced_since.items())
+
+    def basic_metrics(self):
+        if not sim.fabric.FULL:
+            return b""
+        with self.control.locked():
+            state=self.control.read()
+        if not state["running"]:
+            return b""
+        return sim.basic_die_metrics(time(),state.get("fault","healthy"),state.get("target")).encode()
 
     def metrics(self):
         with self.control.locked():
@@ -200,7 +276,18 @@ class InspectionSimulation:
             return b""
         elapsed, fault, durations, events = state
         stamp = int(time()*1000)
-        body = sim.render(elapsed, fault, durations, counts, stamp, target)
+        reduced=set()
+        body = sim.render(elapsed, fault, durations, counts, stamp, target, widths=reduced)
+        interval = self.control.pc_interval() if os.getenv("SRE_ADMIN_PC_SAMPLING")=="1" else 5
+        body += self.width_metrics(stamp, reduced, interval)
+        body += inspection_results.line("electrical_nominal_lanes",sim.NOMINAL_LANES)
+        body += inspection_results.line("sample_seconds",stamp/1000)
+        body += inspection_results.line("scrape_interval_seconds",interval)
+        self.observe_warmup(stamp,interval,fault,target)
+        if target:
+            from modules.cluster_view.src import sampling
+            with self.control.locked():
+                sampling.record(self.control.directory, stamp, target)
         try:
             self.publisher.write(stamp, fault, events, target)
             ok = 1
@@ -213,12 +300,15 @@ class InspectionSimulation:
             logging.exception("Dashboard result projection failed")
             exported = inspection_results.line("last_run_ok",0)
         return (body + f"sre_inspection_log_delivery_ok {ok}\n" + inspection_results.line("delivery",ok)
-                + inspection_results.live_labels(fault,target) + exported).encode()
+                + inspection_results.live_labels(fault,target) + exported
+                + (self.rank_windows.metrics(stamp,(events or [{}])[-1].get("event_id","initial")) if self.rank_windows else "")).encode()
 
     def update(self, action, data):
         if action == "sim-inject":
             fault = data.get("fault")
-            if not isinstance(fault, str) or fault not in sim.SCENES:
+            if not isinstance(fault, str) or (fault not in sim.SCENES and
+                    not (self.rank_windows and fault in SCENARIOS) and
+                    not (data.get("target") and fault in targets.EXTRA)):
                 raise ValueError("请选择巡检模拟场景")
             target = data.get("target")
             if target is not None:
@@ -226,9 +316,18 @@ class InspectionSimulation:
             state = self.control.inject(fault,target=target,title=targets.title(fault,target,sim.SCENES))
         else:
             state = self.control.status({"sim-status": None, "sim-start": True, "sim-stop": False}[action])
+        if action in ("sim-inject","sim-stop"):
+            with self.warmup_lock:
+                self.warmup=None
+        if action=="sim-stop":
+            with self.width_lock:
+                self.reduced_since.clear()
         recent = self.control.read().get("events", [])[-8:]
         target=self.control.read().get("target")
         scenes=dict(sim.SCENES)
+        if self.rank_windows:
+            scenes.update(SCENARIOS)
+            state["rank_window"]=self.rank_windows.info
         if target:
             scenes[state["fault"]]=targets.title(state["fault"],target,sim.SCENES)+" · "+target
         return dict(state, scenes=scenes, events=[
@@ -241,8 +340,10 @@ class InspectionSimulation:
             raise FileExistsError("正在生成另一份巡检报告，请稍后重试")
         try:
             end = int(time()*1000) - 4000
+            from modules.cluster_view.src import sampling
+            selected = sampling.window(self.control.directory, end-seconds*1000, end)
             config = sim.registry(end, seconds, int(os.getenv("SIM_PROM_ID", "2")),
-                                  int(os.getenv("SIM_ES_ID", "4")),target=self.control.read().get("target"))
+                                  int(os.getenv("SIM_ES_ID", "4")),target=selected)
             _, html = inspect_live.run(config, end, "root",
                                        publish=self.results.save if seconds==150 else None)
             return html
