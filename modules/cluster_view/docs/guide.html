@@ -1,0 +1,32 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>A3 集群仿真操作手册</title>
+<style>body{background:#f3f6f8;color:#183246;max-width:1150px;margin:auto;padding:3vw;font:16px/1.75 system-ui,sans-serif}a{color:#006b69}img{display:block;width:100%;height:auto;border:1px solid #c4d5df}section,aside{background:white;padding:20px;margin:16px 0;border-radius:10px}aside{border-left:5px solid #197877}h2{font-size:21px}h1{line-height:1.35}code{overflow-wrap:anywhere}figcaption{color:#516979}figure{margin:10px 0}@media print{figure{break-inside:avoid}}</style></head><body>
+<nav><a href="requirements.html">需求</a>　<a href="design.html">技术方案</a>　<a href="project-plan.html#current">开发进度</a>　<a href="../../../deploy/docs/a3-demo-deploy.html">部署</a></nav>
+<h1>用一张图查看 A3 集群故障</h1>
+<p>打开管理后台首页的「集群仿真」。本机默认入口为 <a href="http://127.0.0.1:18090/cluster-view.html">集群仿真页面</a>，远端演示请使用实际后台地址加 <code>/cluster-view.html</code>。本手册截图来自独立千卡模拟环境。</p>
+<aside>「仿真实况」显示注入位置。「巡检诊断」只显示后台最近一次发布的 150 秒报告。两者使用不同的时间基准，切换视图不会提交新巡检。</aside>
+<section><h2>1　先找到异常区域</h2>
+<p>默认打开「分层总览」。蓝色上层为 RoCE，按 Spine、汇总上联和 Leaf 读取。中间的四列共用同一份服务器清单。绿色下层为域内灵衢，各列只包含本域的板载 L1、P0～P6 和对应 L2。各平面下方的数字 16 表示该平面模拟的 L2 芯片数。选择任意平面或其芯片数可展开该平面。</p>
+<figure><img src="images/layered-ub.png" alt="上方 RoCE，中间 128 台服务器，下方灵衢 P3 的标记只在超节点 01 显示"><figcaption>灵衢 P3 多下联场景。下层在 P3 标出异常，中间 H001～H003 是受影响主机。上层 RoCE 不继承灵衢的链路标记。</figcaption></figure>
+<p>点击右上角「故障模拟」，在原页面启动模拟，选择 RoCE 共享上联拥塞。返回仿真页后等待前台刷新，或点「刷新」。顶部按对象类型计数，点任一分类可筛选右侧证据。共享上联只计一条，两个通信端点显示橙色。</p>
+<figure><img src="images/overview.png" alt="四个超节点和两个 Spine，第一域至 Spine A 的共享上联出现拥塞"><figcaption>红色表示注入点或报告直接信号，橙色表示影响，紫色表示待核实，灰纹表示证据缺口。↳ 表示下属卡有标记。未着色不代表已确认健康。</figcaption></figure>
+<p>H001～H128 是按超节点、Leaf 和主机位置排序的展示号，各超节点依次为 H001～H032、H033～H064、H065～H096、H097～H128。旧版模拟保留最早的六台样本编号，所以 H004 对应 sim-node-07，H033 对应 sim-node-04。悬停可核对原编号。输入位置号如 <code>H033</code>、节点名如 <code>sim-node-01</code> 或端口名如 <code>sim-up-a</code> 定位。重名端口要按所属设备选择。点服务器查看八张卡，点卡或交换机查看链路两端，点面包屑或按 Esc 返回。</p></section>
+<section><h2>从总览追到具体 Leaf 和端口</h2>
+<p>每个超节点上方的 A、B 对应两台模拟 Spine。分母是库存中此域连接该 Spine 的上联数量。优先显示直接异常数，没有直接异常时显示最高优先级图标和标记总数。比如 A · ！1/8 表示八条上联中有一条异常。点击分数或曲线，逐条核对 Leaf 和端口。</p>
+<figure><img src="images/leaf.png" alt="RoCE Leaf 展开两条上联和三十二条下联"><figcaption>点 Leaf 可看两条上联和 32 条接入边。点击端口对查看双端详情，点击设备继续追踪。扇形图分行重复中心名称，表示同一设备的不同连接。未采样的对端不显示为正常。</figcaption></figure>
+<p>点击超节点进入局部图。异常和候选按链路去重，超过 6 条时会显示已展示数量，点「展开全部」核对所有标记边。侧栏保留每条证据。</p></section>
+<section><h2>2　区分异常段与候选通信路径</h2>
+<p>点击「查看 01 → 04 预设通信」，或自行选择「通信路径」、两端服务器和卡号。RoCE 只选整机时列出接入范围。灵衢选择同域两台整机时可直接查看 L1 到 L2 再到对端 L1 的候选路径，选择具体卡可展开电链。点击箭头核对端口。共享上联的下挂列表仅列出可能经过的节点。</p>
+<figure><img src="images/routes.png" alt="经两个 Spine 的两条候选路径，预设经过 Spine A 的上联有标记"><figcaption>可见的连线来自布线库存，只有场景明确指定的方向才标注为预设。不能据此推算实际 ECMP 选路。</figcaption></figure></section>
+<section><h2>3　查看灵衢同一平面上的多条链路</h2>
+<p>在故障模拟页切换到灵衢 P3 多下联异常。选择「灵衢网络」并点击超节点 01 的 P3。逐条打开下联，核对 L1 对端与 L2 的设备、芯片及端口。多条异常链路共享同一个 L2，仍需要设备级证据才能确认整机故障。</p>
+<figure><img src="images/lingqu.png" alt="P3 平面上三个不同 L1 和同一 L2 相连，三条光链路分别标记"></figure></section>
+<section><h2>从一颗 L1 查到共同的 L2</h2>
+<p>在 P3 选择 H001 旁的 L1[3]，页面分别展开 16 条光上联、8 条代表性电下联。点击光上联的 L2[5]，查看它接入的 32 台服务器。P3、L2[5] 与大盘使用相同的从零编号，库存明细仍显示 p4、chip 6 和原端口。点「模拟分组 03」可同时查看 L2[4] 和 L2[5]，下联按芯片分列。模拟分组未对应客户真实机框。</p>
+<figure><img src="images/l1.png" alt="分两行展示同一颗 L1 的十六条光上联，L2[5] 的链路被标记"><figcaption>端口 06 对应 L2[5]，本例具有双侧交换端口采样。旁边的 L2[4] 只有布线。</figcaption></figure>
+<figure><img src="images/l2.png" alt="L2[5] 下联至 32 台不同服务器的 L1"><figcaption>三条标记边接入同一颗芯片，不能据此确认整台交换设备故障。</figcaption></figure>
+<p>「仅布线」「单侧采样」「双侧采样」描述计划采集的交换端点数量。卡侧指标另计。只有「本窗信号」表示当前报告有该段的异常或候选证据。已知方向的模拟注入在反向查看时提示对向标记。光链按一端 TX 和另一端 RX 配对核实，不能把单端信号当成对端损坏。</p></section>
+<section><h2>查看同域灵衢路径</h2><p>进入「灵衢网络」，选超节点 02 的 P3，再选「通信路径」。选择 H033 与 H034，两侧选「整机」。当前模拟布线每个平面有 16 个共同 L2 芯片，归入 8 个模拟分组，每组的两颗芯片独立计算。候选路径按芯片区分。页面的 P3 对应底层设备名称中的 p4。切换主机时保留原卡号，跨域端点需改选同域服务器或使用 RoCE。</p>
+<figure><img src="images/ub-path.png" alt="A3-02 的 H033 和 H034 在 P3 平面的整机灵衢路径"><figcaption>同一候选路径两端必须使用同一个平面和同一个 L2 芯片。实际流量经过哪条路径需另有选路证据。</figcaption></figure></section>
+<section><h2>4　核对诊断并恢复</h2>
+<ol><li>需要验证检测效果时，让模拟持续覆盖足够采样周期，按部署手册预热。在原故障模拟页手动生成最近 150 秒报告。</li><li>切换到「巡检诊断」，核对窗口时间、信号、规则和关联对象。点「下载同窗报告」查看完整记录。证据不足时查看未定位列表和缺证对象。窗口内经历多次注入时，不能把所有信号归为当前场景。</li><li>在原模拟页恢复健康。实况刷新后清除旧位置，历史窗口保持不变。若要核对恢复效果，待旧样本移出窗口后再手动生成报告。</li></ol>
+<p>30 秒下载和夜莺 10／15 分钟任务卡不会更新此快照。旧报告拓扑不兼容时仅提供下载。浏览器切到后台会暂停轮询，返回后刷新。失联时请核对上次读取时间。</p></section></body></html>

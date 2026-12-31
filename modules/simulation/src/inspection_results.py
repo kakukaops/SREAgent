@@ -17,8 +17,13 @@ def snapshot(db, task, result):
     facts, logs = [], []
     by_node={uid:Counter() for uid in sim.NODES}
     pods={f"sim-pod-{i+1}":node for i,node in enumerate(sim.NODES)}
-    for _,page in evidence_pages.metrics.pages(db,task):
-        for row in page:
+    from modules.cluster_view.src.inventory import inventory
+    inv=inventory()
+    bindings={}
+    for offset,page in evidence_pages.metrics.pages(db,task):
+        for pos,row in enumerate(page,offset):
+            if row["decision"] in metric_audit.FINDINGS:
+                bindings[pos]=row["labels"]
             labels=row["labels"]
             node=labels.get("node_uid") or pods.get(labels.get("pod_uid"))
             if node in by_node:
@@ -36,6 +41,16 @@ def snapshot(db, task, result):
             by_node[uid]["log_gap"]+=1
     for offset, page in evidence_pages.findings.pages(db, task):
         for i, row in enumerate(page, offset):
+            for e in row["evidence"]:
+                pos=e["position"]
+                if e["ref"]=="metric-checks":
+                    labels=bindings.get(pos,{})
+                elif e["ref"]=="log-checks":
+                    target=records[pos]["target"]
+                    labels=dict(switch_uid=target["uid"],port=target.get("port")) if target["uid"] in inv.by_device else {}
+                else:
+                    labels={}
+                e["binding"]={k:v for k,v in labels.items() if k in ("vdie_id","node_uid","switch_uid","port")}
             facts.append(dict(position=i, **{k: row[k] for k in (
                 "entity", "entity_type", "relation", "start_ms", "end_ms", "alert", "evidence")},
                 review=row.get("cross_check","")))
@@ -46,7 +61,8 @@ def snapshot(db, task, result):
             logs.append(dict(position=i, entity=row["target"]["uid"], **{k:row[k] for k in (
                 "source","rule","decision","issue","count","rate","unit","alert","start_ms","end_ms","action",
                 "code","forwarded","requests","document") if k in row}))
-    return dict(start_ms=result["start_ms"],end_ms=result["end_ms"],coverage=result["coverage"],
+    identity=dict(sim.JOB,cluster_id=sim.CLUSTER,source="synthetic",topology_version=inv.version)
+    return dict(view_identity=identity,start_ms=result["start_ms"],end_ms=result["end_ms"],coverage=result["coverage"],
                 by_node=by_node,audit=audit,log_info=log_info,joint=joint,facts=facts,logs=logs)
 
 

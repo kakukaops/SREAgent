@@ -14,7 +14,7 @@ PLUGIN = UPSTREAM + "docs/zh/scheduling/06_api/02_ascend_device_plugin.md"
 POLICY = UPSTREAM + "component/ascend-device-plugin/build/"
 FD = UPSTREAM + "component/ascend-faultdiag/src/ascend_fd/utils/fault_code.py"
 
-from ..src.log_library import SEL, OTHER
+from ..src.log_library import SWITCH_CODES
 
 # This is a subset of the public tool's symbols, separate from numeric device codes.
 INTERNAL = [
@@ -76,9 +76,7 @@ def verified():
     tables = list(source_rows(src))
     if [len(t) for t in tables] != [23, 15, 8, 21, 15, 17, 3]:
         raise ValueError("review changed diagnostic items")
-    if [row[1][1].upper()[2:] for row in tables[3]] != [entry[0] for entry in SEL]:
-        raise ValueError("BMC SEL list differs from pinned source")
-    for _, code, _, _, _, line in OTHER:
+    for _, code, _, _, _, line in SWITCH_CODES:
         if "0X"+code not in src.splitlines()[line - 1].upper():
             raise ValueError("review displaced code reference")
     return tables
@@ -101,12 +99,6 @@ def qualification(group, i):
         if i in (14, 15) or i >= 21:
             return "按当时的双端连接、方向和端口角色复核，缺对端时至多报告本端。"
         return "确认光模块实际在位要求、型号、速率及 Lane。仅对支持项使用部件规格。"
-    if group == 2:
-        return {1: "查询 SEL 码表，事件时间与清除标志应单列。",
-                2: "历史 linkdown 可为闪断，不能代表当前仍 Down。",
-                7: "0x28000049 需 CPU、UBC、macro 与端口文本。",
-                8: "验证该 L1 交换芯片的全部 CPU 端口异常。漏采不能当作全端口异常。"
-                }.get(i, "保留传感器、通道、单位和驱动版本。核实是否仅为主机采集的同源副本。")
     if group == 4:
         return {1: "该工具快照比较 BER > 5×10⁻⁶。不能用于 CRC 错误数量判定。",
                 2: "0x081300BC，需 CRC 快增的端口与对端。",
@@ -142,9 +134,7 @@ def row(group, state, name, what, guard, source):
 
 def entries():
     tables = verified()
-    for (code, obj, text, guard), (n, _) in zip(SEL, tables[3], strict=True):
-        yield row("BMC SEL", "工具码义", "0x"+code, obj+" · "+text, guard, source_link(TOOLKIT+f"#L{n+1}", f"TK L{n+1}"))
-    for family, code, obj, what, guard, line in OTHER:
+    for family, code, obj, what, guard, line in SWITCH_CODES:
         yield row(family, "工具码义", "0x"+code, obj+" · "+what, guard, source_link(TOOLKIT+f"#L{line}", f"TK L{line}"))
     for code, text, guard in [
         ("80E01801", "Device Plugin 描述为片上内存多比特故障", "插件策略示例中 FaultTimeout 为 30 秒。需核实部署策略，不将其作为告警去重窗。"),
@@ -158,15 +148,17 @@ def entries():
     for code, category, guard in [
         ("80C98001", "RestartNPUCodes", "项目模拟的 npu-throttle 样例引用该值。未核实其精确硬件含义，严禁据此翻译成降频。"),
         ("8C1F8608", "NotHandleFaultCodes", "另见 Kubernetes 静默配置示例。策略或举例不能证明具体硬件含义。"),
-        ("80E01801", "RestartBusinessCodes", "另有 DP 与 BMC 语义。策略项不能用来确定告警是否仍激活。"),
+        ("80E01801", "RestartBusinessCodes", "请核实设备插件版本。策略项不能用来确定告警是否仍激活。"),
         ("81078603", "NotHandleFaultCodes", "须结合版本、是否自定义以及事件原文。见 DP 与 FD 两行。"),
-        ("80E18402", "SeparateNPUCodes", "BMC 报告另有自己的键。不能把处置分类当作现场授权。"),
-        ("80CB8009 / 80CB800A", "RestartRequestCodes", "相邻两个码的处理类相同，但 BMC 语义不同。"),
+        ("80E18402", "SeparateNPUCodes", "不能把处置分类当作现场授权。"),
+        ("80CB8009 / 80CB800A", "RestartRequestCodes", "同一处置类别不能证明设备故障原因相同。"),
     ]:
         yield row("插件策略", "仅策略", code, "发行配置 · "+category, guard, source_link(POLICY+"faultCode.json", "DP · 配置"))
     yield row("插件策略", "仅策略", "0x00F10509", "SwitchFaultCode 配置按附加信息细分", "132332 与 132333 在 L2 及 CPU/NPU 端点上的分类不同。须匹配完整元组。", source_link(POLICY+"SwitchFaultCode.json", "DP · 交换配置"))
-    for table_id, group in [(0, "主机"), (2, "BMC 检查"), (4, "交换机"), (5, "HCCS"), (6, "通用")]:
+    for table_id, group in [(0, "主机"), (4, "交换机"), (5, "HCCS"), (6, "通用")]:
         for i, (line, cells) in enumerate(tables[table_id], 1):
+            if cells[0].startswith("BMC"):
+                continue
             state = "仅离线复核" if table_id == 0 and i in (19, 20) else (
                 "需核实" if table_id == 4 and i == 15 else "诊断项")
             paths = cells[2].replace("；", "、")
@@ -194,39 +186,39 @@ li{margin:.6em 0}code{font:14px/1.5 monospace;overflow-wrap:anywhere}small{color
 <nav><a href="index.html">巡检首页</a><a href="#query">按码检索</a><a href="#cases">反例</a><a href="#limits">未决项</a><a href="#refs">版本依据</a><a href="log-correlation-research.html">日志关联</a></nav>
 <header>夜莺 v9.4.0　/　巡检知识参考　/　2026-12-26
 <h1>昇腾 A3 故障码与 FaultDiag 诊断项</h1>
-<p>先选原始来源，再查同版本定义。<b>25 条完整告警码定义来自工具箱的 BMC 与交换机诊断规则。</b>另列 Device Plugin 的 2 条明示含义、24 个诊断器内部符号、7 条策略辨误和 66 条诊断项。共 124 条检索记录，存在同值异源与同源多视图。不能据此推算 A3 故障码总量、发生率或已支持的生产规则数。</p></header>
+<p>先选原始来源，再查同版本定义。<b>3 条交换机活动告警码来自工具箱的交换机诊断规则。</b>另列 Device Plugin 的 2 条明示含义、24 个诊断器内部符号、7 条策略辨误和 57 条诊断项。共 93 条检索记录，存在同值异源与同源多视图。不能据此推算 A3 故障码总量、发生率或已支持的生产规则数。</p></header>
 <p>可查的对象包括 HBM ECC、AIV、掉卡、HCCS、供电与散热、RoCE 端口、光模块、交换机和通信异常。根据公开文档与项目快照选取，未获得客户故障频次或当期完整硬件故障手册。没有给任何条目附加自动处置。</p>
 <h2 id="query">按编码、告警现象或诊断项查询</h2>
 <aside>输入十六进制码可省略 0x，检索忽略大小写和前导零。归一化只用于查找，同值命中可能分属不同来源。纯数字仍按文本或十六进制检索，不自动把 Prometheus 十进制值转换为另一编码。只有已确认编码体系、位宽、值类型和版本才可另行换算。无需网络，外链仅供核对。</aside>
 <p class="pick">试查 <button data-q="80E01801">多比特 ECC</button><button data-q="0x00f10509">降 Lane</button><button data-q="80C98001">模拟降频码</button><button data-q="AISW_CANN_HCCL_029">HCCL CQE</button><button data-q="SNR">信噪比</button><button data-q="液冷">液冷</button></p>
-<form onsubmit="return false"><input type="search" id="q" aria-label="搜索" placeholder="例如 0x56000005、掉卡、端口"><select id="group" aria-label="来源范围"><option value="">全部来源与对象</option>@@GROUPS@@</select><select id="state" aria-label="核实范围"><option value="">全部核实范围</option>@@STATES@@</select><button type="button" id="reset">清空</button> <strong id="count" aria-live="polite">124 条</strong></form>
+<form onsubmit="return false"><input type="search" id="q" aria-label="搜索" placeholder="例如 0x8130059、光链路、端口"><select id="group" aria-label="来源范围"><option value="">全部来源与对象</option>@@GROUPS@@</select><select id="state" aria-label="核实范围"><option value="">全部核实范围</option>@@STATES@@</select><button type="button" id="reset">清空</button> <strong id="count" aria-live="polite">93 条</strong></form>
 <p id="empty" hidden>未找到对应记录。保留原始值、产品、固件和事件上下文，标记为未核实。不得按最接近的编码猜测含义。</p>
 <section><table><thead><tr><th style="width:21%">来源 / 原码或检查名</th><th style="width:29%">含义或离线证据路径</th><th>还需核实什么</th><th style="width:16%">限用范围 / 来源</th></tr></thead><tbody id="items">@@ITEMS@@</tbody></table></section>
 <p><b>来源标注</b>　TK 为 ascend-fd-tk 固定提交 e1c32ef7，L 为原文行号。DP 为 MindCluster Device Plugin v26.2.0。FD 为 ascend-fd v26.2.0 源码内部常量。完整出处见<a href="#refs">版本依据</a>。线上报告必须同时带上来源、原码和版本，不能只展示名称。</p>
 <h2 id="cases">三个容易误判的例子</h2>
 <ol>
-<li><strong>80E01801 在三行中出现。</strong> BMC SEL 与 Device Plugin 文档对多比特 ECC 的解释相符。插件策略表还将该值归为一项处理类别。先按服务器序列号、芯片身份、启动代次、发生与清除时间查原始事实。插件刷新与报告转述可能来自同一底层事件，不能把三条检索结果当成三次独立错误。Device Plugin 配置里的 FaultTimeout 只影响相应处理流程，不是采样间隔、关联窗或持续时长实测值。</li>
+<li><strong>80E01801 的两种用途。</strong> Device Plugin 文档给出片上内存多比特故障的含义。插件策略表还将该值归为一项处理类别。先按服务器序列号、芯片身份、启动代次、发生与清除时间查原始事实。插件刷新与报告转述可能来自同一底层事件，应按原始事件去重。Device Plugin 配置里的 FaultTimeout 只影响相应处理流程，不是采样间隔、关联窗或持续时长实测值。</li>
 <li><strong>F10509 和 00F10509 可同时被查到。</strong> 工具箱交换机活动告警以 0xF10509 识别降 Lane。另一个命名空间的 SwitchFaultCode.json 中，<code>[0x00f10509,132332,L2,na]</code> 在 NotHandleFaultCodes，<code>[0x00f10509,132332,npu,na]</code> 在 SubHealthFaultCodes。端点和附加字段会改变策略。不能把补零结果直接当作匹配键，更不能将插件中的 L2 与任意物理交换机等同。</li>
 <li><strong>80C98001 在项目模拟中与降频同现。</strong> <a href="../../simulation/src/generate_fault_telemetry.py">模拟生成器</a>人为将它放入 npu-throttle。已核实的 Device Plugin 规则只给出处置分类。尚无对应型号的原始硬件文档证实其为降频码。保留原始码，并独立核对有效工作量、频率、温度和实际限制事件。</li>
 </ol>
 <h2>哪些数值能作为判据</h2>
 <section><table><tr><th>字段来源</th><th>能确认的内容</th><th>不能外推的结论</th></tr>
-<tr><td>BMC 告警表与交换机诊断逻辑</td><td>能核对 21 个 SEL 事件码、1 个 BMC 当前事件码和 3 个交换机活动告警码的具体检查方向。</td><td>不覆盖完整 DCMI、驱动、CANN 或所有 VRP 型号。BMC 事件有时还依赖电压轨、槽位与文本。</td></tr>
+<tr><td>交换机诊断逻辑</td><td>能核对 3 个交换机活动告警码的具体检查方向。</td><td>不覆盖完整 DCMI、驱动、CANN 或所有 VRP 型号。</td></tr>
 <tr><td>工具箱诊断逻辑列</td><td>该快照明示部分阈值，例如主机侧 24 小时断链计数、BER 条件、连续三次不可纠正码字计数及 Lane 间功率差。</td><td>这些属于特定版本算法。上线还需核实硬件产品、数据窗口、采集能力、参数覆盖与部署版本。</td></tr>
 <tr><td>工具箱的异常输出示例列</td><td>例如 −15 dBm、8 dB、90 mA 或 CRC 统计阈值 1,000 是样例中展示的数值。</td><td>不能直接设置为全站默认值。优先对照部件与端口的实际规格，参见<a href="baseline-research.html">阈值来源研究</a>。</td></tr>
 <tr><td>HCCS 的 csr119_data、IIC 状态、光模块 Flag</td><td>0x380 是特定寄存器前缀，0x3802 是示例。0x40、0x10 或 0x03 也可能是寄存器状态或位组合。</td><td>不能把寄存器样例录入完整事件码表。解析前核实字段位置、位宽与子类型。</td></tr>
 <tr><td>FaultDiag 内部常量或配置</td><td>例如工具内部有针对 CQE 状态、Socket 异常和网络拥塞的分类。AI Core 报错分析配置还可能按多个寄存器组成的元组解释。</td><td>常量名与说明只证明有该分类，不能证明本次确实触发。不能把三元组中任一数值直接当成设备故障码。</td></tr></table></section>
 <h2 id="limits">适用条件与未决项</h2>
 <ul>
-<li><b>设备型号。</b> 工具箱资料面向多个产品。主机通用 23 项、BMC 8 项、交换机 15 项、HCCS 17 项和通用 3 项为文档索引。未纳入明确列为 Ascend 950PR/950DT 主机额外诊断的 15 项。交换机表的 QoS Credit 项标记为待核，未确认可用于 A3。BMC 液冷与风冷只匹配实际部署部件。环回项仅解释已有结果，训练中禁止自动发起。</li>
-<li><b>来源分流。</b> BMC SEL 对照 sel.txt，链路降级事件查 current_event.txt。交换机活动告警需要实际告警码和端口对象。普通 syslog 助记符如 IF_STATE 不能映射为以上三个交换机码。FaultDiag 文件表里的“故障码”也可能仅为工具内部定义，不能直接在 BMC 表查义。</li>
+<li><b>设备型号。</b> 工具箱资料面向多个产品。主机通用 23 项、交换机 15 项、HCCS 17 项和通用 3 项为文档索引。未纳入明确列为 Ascend 950PR/950DT 主机额外诊断的 15 项。交换机表的 QoS Credit 项标记为待核，未确认可用于 A3。环回项仅解释已有结果，训练中禁止自动发起。</li>
+<li><b>来源分流。</b> 交换机活动告警需要实际告警码和端口对象。普通 syslog 助记符如 IF_STATE 不能映射为以上三个交换机码。FaultDiag 文件表里的“故障码”也可能仅为工具内部定义，不能跨码族套用。</li>
 <li><b>Device Plugin。</b> 按 v26.2.0 的 Event 文档，type 固定为 Warning，reason 区分 Occur、Recovery、Notice，action 给故障级别。绑定对象指向插件 Pod。当前 <a href="../src/diagnostics.py">query_k8s</a> 只查作业和训练 Pod 的 UID，且投影未保留全部插件字段。因此这些查询没有返回插件事件时不能宣布设备无故障。需独立获授权地核对插件事件、节点与芯片分配。</li>
 <li><b>码表与部署。</b> 应记录产品型号、驱动、固件、插件、工具箱版本、实际策略文件摘要、原始日志和解析时间。DCMI 返回码、错误码列表元素、设备日志正文中的事件号和归一化 event_id 四者用途不同。若缺真实部署版《健康管理故障定义》或《黑匣子错误码信息列表》，无法凭一个数值核实完整 DCMI 语义。未知或冲突项保持未决。</li>
 <li><b>处置边界。</b> 本页不提交工具任务、不启用在线规则、不建议自动隔离、压测、拔插、更换或重启。只报告有时间、身份和原始引用依据的对象。已恢复的历史事件单列。看到检测项或案例不能推断当前任务发生了该故障。</li>
 </ul>
 <h2 id="refs">版本、证据与复现</h2>
 <ul>
-<li><b>TK。</b> 本地 <a href="../../../docs/references/ascend/网络与拓扑/FaultDiag-诊断项说明.md">诊断项快照</a>、<a href="../../../docs/references/ascend/网络与拓扑/FaultDiag-日志采集.md">日志输入</a>、<a href="../../../docs/references/ascend/网络与拓扑/FaultDiag-故障分析报告.md">报告字段</a> 与 <a href="@@TOOLKIT@@">固定上游提交</a>。生成时检查快照 SHA-256、表结构、21 条 SEL 和另外 4 条完整码的原文位置。文中所有诊断项路径仅用于查找已有制品。</li>
+<li><b>TK。</b> 本地 <a href="../../../docs/references/ascend/网络与拓扑/FaultDiag-诊断项说明.md">诊断项快照</a>、<a href="../../../docs/references/ascend/网络与拓扑/FaultDiag-日志采集.md">日志输入</a>、<a href="../../../docs/references/ascend/网络与拓扑/FaultDiag-故障分析报告.md">报告字段</a> 与 <a href="@@TOOLKIT@@">固定上游提交</a>。生成时检查快照 SHA-256、表结构、3 条交换机活动告警码的原文位置。文中所有诊断项路径仅用于查找已有制品。</li>
 <li><b>DP。</b> MindCluster v26.2.0，提交 6cb6683c8b73d1c26341bb81a2c1cefe12a855ca。<a href="@@PLUGIN@@">插件事件与 FaultTimeout</a>、<a href="@@POLICY@@faultCode.json">芯片默认分类</a>、<a href="@@POLICY@@SwitchFaultCode.json">交换默认分类</a>。部署方可能自定义策略，查到默认类别不构成现场指令。</li>
 <li><b>FD。</b> 同版本 <a href="@@FD@@">工具符号</a> 与 <a href="@@AI@@">AI Core 寄存器配置</a>。DP 和 FD 部分为人工核查后的静态摘录，离线再生成不会联网更新。</li>
 <li><b>A3 HDK 26.1。</b> <a href="https://www.hiascend.com/doc_center/source/zh/HDK/2610/A3/A3DCMI/dcmia3_029.html">设备故障码来源</a>、<a href="https://www.hiascend.com/doc_center/source/zh/HDK/2610/A3/A3DCMI/dcmia3_032.html">故障类型解释的边界</a>。更多身份核验见<a href="log-correlation-research.html">日志关联报告</a>。</li>
@@ -254,7 +246,7 @@ for(const b of document.querySelectorAll('[data-q]'))b.onclick=()=>{reset();el('
 
 def render():
     rows = list(entries())
-    if len(rows) != 124:
+    if len(rows) != 93:
         raise ValueError("check record counts")
     result = HEAD.replace("@@ITEMS@@", "\n".join(rows))
     for tag in ("group", "state"):

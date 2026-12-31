@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>A3 集群仿真 · SREAgent</title>
+<link rel="stylesheet" href="cluster-view.css"><script defer src="cluster-view.wiring.js"></script><script defer src="cluster-view.js"></script></head>
+<body>
+<header><a href="./">‹ 管理后台</a><strong>A3 集群仿真</strong><span id="scale"></span>
+<div class="grow"></div><a href="simulation.html" target="_blank" rel="noopener">故障模拟 ↗</a><a id="dashboard" hidden target="_blank" rel="noopener">夜莺大盘 ↗</a></header>
+<main>
+<section class="bar">
+<div class="tabs"><button id="live" aria-pressed="true">仿真实况</button><button id="inspection">巡检诊断</button></div>
+<div class="grow"><strong id="title">读取模拟库存…</strong><div id="stamp" class="muted"></div></div>
+<button id="refresh">↻ 刷新</button>
+</section>
+<div id="error" role="alert" hidden></div>
+<div id="summary"></div>
+<div class="layout">
+<section class="panel">
+<div class="bar"><div class="tabs"><button id="stack">分层总览</button><button id="roce">RoCE 网络</button><button id="ub">灵衢网络</button><button id="route">通信路径</button></div>
+<select id="plane" aria-label="灵衢平面" hidden></select><div class="grow"></div>
+<input type="search" id="search" list="objects" placeholder="节点、设备或端口" aria-label="定位对象"><datalist id="objects"></datalist><button id="find">定位</button></div>
+<div id="crumb"></div>
+<div id="map"></div>
+<div id="legend"> <span class="bad">！直接异常</span><span class="pending">◇ 待核实</span><span class="impact">△ 受影响</span><span class="gap">? 缺证</span><span>↳ 卡级标记　虚线 · 拓扑关联</span><span>蓝框 · 选中</span><span>分数 · 标记数 / 上联数</span></div>
+</section>
+<aside class="panel"><div id="detail"></div><div id="list"></div></aside>
+</div>
+<footer id="foot"></footer>
+</main></body></html>

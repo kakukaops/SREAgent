@@ -25,7 +25,7 @@ SCENES = {
     "lingqu-fault":"灵衢 P3 · L2 单口收光衰减", "ub-shared":"灵衢 P3 · L2 多下联异常", "roce-link":"RoCE 接入链路断开", "scrape":"目标采集失败", "mixed":"主机 01 磁盘慢、02 内存压力",
     "hbm":"HBM 容量耗尽", "optics":"光模块退化", "chassis":"交换机供电与散热异常",
     "electrical":"灵衢 P3 · L1 电口降宽", "visibility":"设备清单减少", "idle":"训练进程数降低",
-    "codes":"厂商码表验证（多事件，非单一故障）"
+    "codes":"内存与交换机码表验证（多事件）"
 }
 
 
@@ -68,12 +68,12 @@ for key,metrics in AFFECTED.items():
         metrics.update(names("sre_training_phase_duration_seconds sre_training_step_duration_seconds sre_training_tokens_per_second"))
 
 EVENTS = {
-    "chassis":"bmc.sel-5D000005", "electrical":"switch.active-F10509", "visibility":"bmc.sel-56000005",
+    "electrical":"switch.active-F10509",
     "memory":"oom", "disk":"block-io-error io-retry storage-read-retry", "nfs":"storage-timeout nfs-unresponsive io-retry",
     "full":"filesystem-readonly no-space", "pod":"restart Unhealthy BackOff data-worker-exit",
     "schedule":"scheduling FailedMount FailedAttachVolume Evicted NodeNotReady",
     "input":"data-retry data-read-retry", "checkpoint":"checkpoint-failure",
-    "loss":"skipped-update nonfinite-loss", "ecc":"device-reset runtime-code bmc.sel-80E01801",
+    "loss":"skipped-update nonfinite-loss", "ecc":"device-reset runtime-code",
     "switch-fault":"network-retry hccl-retry communication", "roce-link":"port-down switch.active-8130059",
     "lingqu-fault":"communication switch.active-8130059", "ub-shared":"communication switch.active-8130059",
     "codes":"memory-ecc " + " ".join(family+"-"+code for family,(_,_,codes) in log_library.FAMILIES.items() for code in codes),

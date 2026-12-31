@@ -21,6 +21,6 @@ docker run --rm --network none --pull never -w /src \
       go build -ldflags "-X github.com/ccfos/nightingale/v6/pkg/version.Version=v9.4.0-sre-demo" -o /src/sreagent-n9e ./cmd/center'
 python3 -B -m deploy.demo.stage "$work/context" "$work/upstream"
 install -m755 "$kubectl" "$work/context/kubectl"
-docker build --network=none --pull=false -f deploy/nightingale.Dockerfile -t sreagent/a3-nightingale:9.4.0-demo.1 "$work/context"
-docker build --network=none --pull=false -f deploy/demo/runtime.Dockerfile -t sreagent/a3-demo:9.4.0-demo.1 "$work/context"
+docker build --network=none --pull=false -f deploy/nightingale.Dockerfile -t sreagent/a3-nightingale:9.4.0-demo.4 "$work/context"
+docker build --network=none --pull=false -f deploy/demo/runtime.Dockerfile -t sreagent/a3-demo:9.4.0-demo.4 "$work/context"
 SRE_DEMO_LICENSE="$work/upstream/LICENSE" bash deploy/demo/package.sh

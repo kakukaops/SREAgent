@@ -33,7 +33,7 @@ assert len(sim.fabric.ports())==3840
 data=sim.registry(1798542600000)
 item,_,_,cost,preview=service.validate_registry(data,sim.NAMESPACE)["a3-inspection"]
 assert preview["planned_pairs"]==len(sim.layout())==62836
-assert preview["log_targets_rules"]==1960
+assert preview["log_targets_rules"]==1784
 assert cost["prom"]<=item["budget"]["prom_requests"] and cost["es"]<=item["budget"]["es_requests"]
 assert len(set(k for _,_,k,_ in sim.layout()))==len(sim.layout())
 assert len(set(m["physical_npu"] for m in item["workload"]["segments"][0]["members"]))==1024

@@ -5,7 +5,7 @@
 *{box-sizing:border-box}body{max-width:1060px;margin:0 auto;padding:4vw;background:#f3f6fa;font:16px/1.75 system-ui,sans-serif;color:#1b3049}h1,h2,h3{line-height:1.35}h1{font-size:clamp(26px,4vw,38px)}h2{font-size:22px}h3{font-size:16px;margin-bottom:4px}article,section{padding:clamp(16px,3vw,32px);margin:18px 0;border:1px solid #dce4ee;border-radius:14px;background:white}section{background:#153454;color:white}p{margin:6px 0 14px}a{color:#065ba8;text-underline-offset:4px}nav,small{color:#536782}code{overflow-wrap:anywhere}table{width:100%;border-collapse:collapse;margin:14px 0}td,th{padding:9px;text-align:left;border-bottom:1px solid #e0e6ed;vertical-align:top;overflow-wrap:anywhere}th{background:#f2f6fa}strong{color:#05705b}section strong{color:#97ffe3}footer{font-size:14px}ul{padding-left:20px}.links{display:flex;gap:20px;flex-wrap:wrap}
 </style>
 <nav><a href="research-status.html">巡检进展</a>　/　<a href="workflow.html">操作指南</a></nav>
-<h1>夜莺巡检卡能否找出注入故障的节点？</h1>
+<h1>夜莺巡检卡能否找出注入故障的节点？</h1><aside>2026-12-30 更新　当前为 162 项指标、33 条日志规则、13 组关联检查。千卡模拟计划包含 1,784 项日志检查。下文旧版任务实测数据保留当时的统计范围。<a href="detection-algorithms.html">当前判据清单</a></aside>
 <p>2026 年 12 月 29 日 · 北京时间 · Nightingale 9.4.0 · synthetic-a3-1024</p>
 <section><b>验证口径</b><p>管理后台注入故障，在夜莺新建会话中手动点击原生欢迎卡。对照三份记录，分别核实模拟器设置、巡检引擎判定和 AI 最终回答。节点范围与注入清单相符、证据与故障类型一致才判定通过。训练作业受影响程度及根因不在本次验收范围内。</p>
 <p>两次均使用 4 个 256 卡超节点，共 128 台模拟主机。只在接到任务 ID 后恢复模拟组，避免改变巡检已固定的窗口。下载的 HTML 为夜莺本机演示环境生成的原始合成数据报告，时间以各报告标注为准。</p></section>

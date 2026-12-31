@@ -1,5 +1,5 @@
 global:
-  scrape_interval: 5s
+  scrape_interval: 120s
 scrape_configs:
   - job_name: sre-demo
     fallback_scrape_protocol: PrometheusText0.0.4
@@ -22,8 +22,12 @@ scrape_configs:
       - targets: ["127.0.0.1:18088"]
   - job_name: a3-inspection
     metrics_path: /api/sim-metrics
-    scrape_interval: 5s
+    # The PC admin selects 60s for idle use or 10s for an inspection demo.
+    scrape_interval: 60s
+    params:
+      compact: ["1"]
     scrape_timeout: 4s
     honor_labels: true
-    static_configs:
-      - targets: ["127.0.0.1:18090"]
+    http_sd_configs:
+      - url: http://127.0.0.1:18090/api/pc-sim-targets
+        refresh_interval: 10s

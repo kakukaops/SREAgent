@@ -1,4 +1,5 @@
 """Local management UI for importing operator-published Profile batches."""
+import gzip
 import hashlib
 from html import escape
 import json
@@ -156,10 +157,13 @@ class Handler(BaseHTTPRequestHandler):
         super().setup()
         self.connection.settimeout(15)
 
-    def respond(self, status, mime, body, *, attachment=None):
+    def respond(self, status, mime, body, *, attachment=None, compressed=False):
         self.send_response(status)
         self.send_header("Content-Type", mime)
         self.send_header("Content-Length", str(len(body)))
+        if compressed:
+            self.send_header("Content-Encoding", "gzip")
+            self.send_header("Vary", "Accept-Encoding")
         if attachment:
             self.send_header("Content-Disposition", f'attachment; filename="{attachment}"')
         self.send_header("Cache-Control", "no-store")
@@ -189,6 +193,11 @@ class Handler(BaseHTTPRequestHandler):
                   "/rank-analysis.js": ("rank-analysis.js", "text/javascript"),
                   "/rank-analysis.css": ("rank-analysis.css", "text/css")}
         requested = urlsplit(self.path)
+        if requested.path.startswith(("/cluster-view.", "/api/cluster-view/")):
+            if not self.server.local_demo or not self.server.admin.simulation:
+                return self.json_response(404, {"error":"未启用巡检仿真"})
+            from modules.cluster_view.src.api import serve
+            return serve(self, requested)
         if requested.path in ("/inspection-results.html","/inspection-results.js","/api/sim-results","/api/sim-latest-report"):
             sim = self.server.admin.simulation
             if not self.server.local_demo or not sim:
@@ -205,8 +214,22 @@ class Handler(BaseHTTPRequestHandler):
                 return self.respond(200,"text/html; charset=utf-8",html,attachment=f"inspection-{end}.html")
             assets["/inspection-results.html"]=("inspection-results.html","text/html")
             assets["/inspection-results.js"]=("inspection-results.js","text/javascript")
+        if requested.path == "/api/pc-sim-targets":
+            if not (self.server.local_demo and self.server.admin.simulation and
+                    os.getenv("SRE_ADMIN_PC_SAMPLING") == "1"):
+                return self.json_response(404, {"error":"未启用本机采集配置"})
+            control = self.server.admin.simulation.control
+            targets = [{"targets":[f"127.0.0.1:{self.server.server_port}"],
+                        "labels":{"__scrape_interval__":f"{control.pc_interval()}s"}}] if control.read()["running"] else []
+            return self.json_response(200, targets)
         if requested.path == "/api/sim-metrics" and self.server.local_demo and self.server.admin.simulation:
-            return self.respond(200, "text/plain; version=0.0.4", self.server.admin.simulation.metrics())
+            body = self.server.admin.simulation.metrics()
+            # Only the workstation scrape opts in. Preserve raw responses for other consumers.
+            encodings = self.headers.get("Accept-Encoding", "").lower().split(",")
+            if body and requested.query == "compact=1" and any(e.strip()=="gzip" for e in encodings):
+                return self.respond(200, "text/plain; version=0.0.4",
+                                    gzip.compress(body, compresslevel=1), compressed=True)
+            return self.respond(200, "text/plain; version=0.0.4", body)
         simulation_enabled = self.server.admin.replay is not None or (
             self.server.local_demo and self.server.admin.simulation is not None)
         if requested.path == "/simulation.html" and not simulation_enabled:
@@ -261,6 +284,7 @@ class Handler(BaseHTTPRequestHandler):
                 body = body.replace(b'id="rank-analysis" hidden', b'id="rank-analysis"')
             if self.server.local_demo:
                 if self.server.admin.simulation:
+                    body = body.replace(b'id="cluster-view" hidden', b'id="cluster-view"')
                     body = body.replace(b'id="inspection-sim" hidden', b'id="inspection-sim"')
                 body = body.replace(b'<body>', b'<body data-local-demo>')
 
@@ -269,7 +293,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         action = self.path.removeprefix("/api/")
         if action == self.path or action not in {
-            "sim-status", "sim-start", "sim-stop", "sim-inject", "sim-report",
+            "sim-status", "sim-start", "sim-stop", "sim-inject", "sim-report", "sim-interval",
             "inspection-read", "inspection-preview", "inspection-publish",
             "browse", "preview", "import", "replay-status", "replay-start", "replay-stop", "replay-inject",
             "rank-investigations", "handoff-list", "handoff-detail", "handoff-confirm", "handoff-receipt",
@@ -295,7 +319,17 @@ class Handler(BaseHTTPRequestHandler):
                 return self.respond(200, "text/html; charset=utf-8", html,
                                     attachment=f'inspection-{data["seconds"]}s.html')
             if action.startswith("sim-"):
-                return self.json_response(200, self.server.admin.simulation.update(action, data))
+                sim = self.server.admin.simulation
+                pc = os.getenv("SRE_ADMIN_PC_SAMPLING") == "1"
+                if action == "sim-interval":
+                    if not pc:
+                        return self.json_response(404, {"error":"未启用本机采集配置"})
+                    sim.control.pc_interval(data.get("seconds", 0))
+                    action = "sim-status"
+                result = sim.update(action, data)
+                if pc:
+                    result["interval"] = sim.control.pc_interval()
+                return self.json_response(200, result)
             result = self.server.admin.request(action, data)
         except PermissionError:
             self.json_response(403, {"error": "目录或命名空间未获授权"})

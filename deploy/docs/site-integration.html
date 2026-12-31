@@ -490,8 +490,8 @@ site_network_ok{cluster=&quot;replace-cluster&quot;,host_uid=&quot;replace-node&
 <p>网络复核仅处理已导出的单端口 JSON。按现场版本、单位和端口映射核证后，在解包根目录以本机已经加载的工具镜像执行下例，文件换成实际的核实输入。程序不登录设备。</p>
 <pre>docker run --rm --network none -v "$PWD/modules/cluster_inspection/examples:/evidence:ro" --entrypoint python sreagent/tools:9.4.0-sre.9 -m modules.cluster_inspection.src.vendor_rules /evidence/vendor-ber.json</pre></section>
 <section id="p08"><h2>08　Elasticsearch 对接和日志分级验收</h2><p><b>可选规则库。</b> 参考<a href="../../modules/cluster_inspection/examples/extended-logs.json">扩展日志计划</a>。在 log_scan.sources 的数据源内设置 library。使用真实的 name、index、scope、targets、verified 和字段映射。变更时更新登记版本。</p>
-<pre>{"library":{"name":"bmc.sel","product_version":"lab-v1"}}</pre>
-<p>bmc.sel、bmc.current 用 node，组件 BMC。switch.active 用 port，组件 SWITCH。上游按库名归一 code_family，code 使用 0x 前缀与大写十六进制，保留前导零和原长度。要求精确版本与 raise 动作。lab-v1 仅供模拟。核实码表对应版本后再启用，不能将同值驱动码直接转为 BMC 码。</p>
+<pre>{"library":{"name":"switch.active","product_version":"lab-v1"}}</pre>
+<p>旧计划升级前先导出所需报告，删除 bmc.sel、bmc.current 及其展开规则，重新预检和发布。switch.active 用 port，组件 SWITCH。上游按库名归一 code_family，code 使用 0x 前缀与大写十六进制，保留前导零和原长度。要求精确版本与 raise 动作。lab-v1 仅供模拟。核实码表对应版本后再启用，不能将同值驱动码直接转为交换机告警。</p>
 <p>频率库 network-retry、storage-read-retry 用 node，hccl-retry、data-read-retry 用 pod。使用同名 template 和 retry 动作。library.rate 指定分母、最少次数、最小增幅、倍数及对照数。history_offsets_ms 在源上登记。每请求口径需去重请求流，按分钟口径需稳定采样。示例有 4 个刻意缺少分母的未决项。预检核对 ES 预算。告警绑定未登记时显示未知。</p><p>每请求频率规则可在 rate 中配置正整数 min_requests。低于该门槛的当前窗口标记未决，相关历史窗口和同伴也不参与比较。省略时只要求分母大于零。Pod 历史比较需要覆盖各个历史窗口的真实作业成员分段，仅有本次窗口成员时请勿假定历史可比。</p>
 <table>
 <thead>

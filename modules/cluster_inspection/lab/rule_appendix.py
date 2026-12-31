@@ -254,7 +254,7 @@ def render():
 <dt>稀疏 NPU 错误码</dt><dd>可分别登记 <code>npu_chip_info_error_code</code> 与后缀 _1 到 _9，每条序列最多保留最后 64 个码样本并记省略量。空序列可能是未发生事件。按产品版本、码族和码值检索复核说明，不能由空序列宣告设备健康。</dd>
 <dt>告警与专项报告</dt><dd>按登记的业务组、数据源、规则 ID、完整实体键和时间区间核对。告警源缺失或不完整记未知。FaultDiag 诊断项和插件处理策略供人工核对，不触发自动处置。</dd>
 </dl>
-<details id="fault-reference"><summary>展开 {len(knowledge)} 条参考记录 · BMC、插件、Ascend FaultDiag、交换机与 HCCS</summary>
+<details id="fault-reference"><summary>展开 {len(knowledge)} 条参考记录 · 插件、Ascend FaultDiag、交换机与 HCCS</summary>
 <p>按项目已核对的版本快照列出。相同数字可在不同码族出现。列出的工具阈值只适用于对应版本和条件。TK、DP、FD 分别指工具诊断项、设备插件与诊断器源码，链接用于联网复查。</p>
 {references}</details>
 <h3 id="app-source">D　依据、责任与现场校准</h3>

@@ -1,6 +1,6 @@
 name: sreagent-a3-demo
 x-runtime: &runtime
-  image: sreagent/a3-demo:9.4.0-demo.1
+  image: sreagent/a3-demo:9.4.0-demo.4
   pull_policy: never
 x-shared: &shared
   SRE_TOOLS_NAMESPACE: sre-demo
@@ -44,7 +44,7 @@ services:
     restart: unless-stopped
     command: ["python","offline_model.py"]
   nightingale:
-    image: sreagent/a3-nightingale:9.4.0-demo.1
+    image: sreagent/a3-nightingale:9.4.0-demo.4
     pull_policy: never
     restart: unless-stopped
     depends_on:
@@ -99,6 +99,7 @@ services:
     environment:
       <<: *shared
       SRE_ADMIN_LOCAL_DEMO: "1"
+      SRE_CLUSTER_VIEW_POLL_SECONDS: ${SRE_CLUSTER_VIEW_POLL_SECONDS:-5}
       SRE_ADMIN_BIND: 0.0.0.0
       SRE_ADMIN_PORT: "18090"
       SRE_ADMIN_CAPTURE_ROOT: /captures

@@ -2,7 +2,7 @@
 <title>A3 智能巡检 · 领域重构方案与进度</title>
 <style>body{margin:auto;max-width:1080px;padding:4vw;color:#17334a;background:#f3f6fa;font:16px/1.7 system-ui;overflow-wrap:anywhere}h1,h2{line-height:1.35}section,aside,pre{background:white;padding:20px;border-radius:12px;margin:18px 0}aside,pre{background:#153454;color:white}pre{white-space:pre-wrap}a{color:#005b83}table{width:100%;border-collapse:collapse}td,th{text-align:left;vertical-align:top;padding:10px;border-bottom:1px solid #d0dce4}th{background:#eaf2f5}li{margin:.5em 0}small{color:#526b7b}section{overflow:auto}</style>
 <nav><a href="research-status.html">项目进展</a>　/　<a href="requirements.html">需求</a>　/　<a href="design.html">原有设计</a></nav>
-<h1>A3 智能巡检领域重构方案</h1><small>2026-12-29 · 夜莺 9.4.0 · 模块一</small><p><a href="domain-matrix.html">查看 162 项指标、55 条日志规则与 13 组关联检查的依赖矩阵</a></p>
+<h1>A3 智能巡检领域重构方案</h1><aside>2026-12-30 更新　当前为 162 项指标、33 条日志规则、13 组关联检查。千卡模拟计划包含 1,784 项日志检查。下文旧版任务实测数据保留当时的统计范围。<a href="detection-algorithms.html">当前判据清单</a></aside><small>2026-12-29 · 夜莺 9.4.0 · 模块一</small><p><a href="domain-matrix.html">查看 162 项指标、33 条日志规则与 13 组关联检查的依赖矩阵</a></p>
 <aside>目标是让运维负责人即使只接入部分监控，也能尽快看到可信异常和未查范围。保留手动启动、同一任务 ID、统一报告与既有历史记录。一次巡检不修改训练、调度和客户数据源。</aside>
 <section><h2>一、重构前问题与边界</h2>
 <p>旧计划把同一指标的目录、现场映射和资产分组分开配置。直接移除一组时可能遗留标签或映射而无法登记。现有底层已经能够区分缺测、未映射和查询失败。改造复用这些判据、批次、资产对账和原始证据。</p>
@@ -28,7 +28,7 @@ src/service.py          登记、调度、持久化及查询
 src/brief.py            夜莺摘要与证据入口</pre>
 <p>各领域在自身子目录维护适用范围、专用规则和关联条件。指标求值器和传输层保持共享。关联检查只在两侧确有符合条件的同窗证据时触发。</p></section>
 <section><h2>三、开发计划和验收</h2><table><thead><tr><th>阶段</th><th>范围</th><th>通过条件</th></tr></thead><tbody>
-<tr><td>P0.1</td><td>领域目录与依赖矩阵</td><td>核对现有 162 项指标、55 条日志规则、13 组交叉检查，列明共享项和未知对象处理。</td></tr>
+<tr><td>P0.1</td><td>领域目录与依赖矩阵</td><td>核对现有 162 项指标、33 条日志规则、13 组交叉检查，列明共享项和未知对象处理。</td></tr>
 <tr><td>P0.2</td><td>能力感知和动态计划</td><td>区分确认不适用、存在但未接入、部分映射、运行期缺测和查询失败。无 ES 时保留指标巡检。未接入保留预期分母，不从空回包推断组件不存在。</td></tr>
 <tr><td>P1.1</td><td>预算与隔离</td><td>领域可以独立限额，受全局上限约束。单域读取失败保留其他成功数据。身份冲突、非法映射和证据损坏明确拒绝，不能绕过校验。</td></tr>
 <tr><td>P1.2</td><td>证据、报告和关联降级</td><td>可查看各领域覆盖和异常。缺依赖时保留单侧信号，禁止升级成双侧结论。对话输出仍受字节上限限制。</td></tr>

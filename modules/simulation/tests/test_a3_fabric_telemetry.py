@@ -156,6 +156,17 @@ class A3FabricTests(unittest.TestCase):
         self.assertGreater(fault, pre)
         self.assertEqual(fault, recovered)
 
+    def test_pc_rank_evidence_respects_pause(self):
+        from modules.simulation.src.generate_training_topology import write_scrape_config
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            write_scrape_config(root)
+            config = (root/"prometheus.yaml").read_text()
+            rank = config.split("job_name: a3-rank-diagnostic-evidence")[1].split("job_name:")[0]
+            self.assertIn("scrape_interval: 120s", rank)
+            self.assertIn("/replay-control/targets.json", rank)
+            self.assertNotIn("static_configs:", rank)
+
     def test_replay_switch_persists_and_removes_scrape_targets(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)

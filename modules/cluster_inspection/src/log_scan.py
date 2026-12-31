@@ -25,7 +25,7 @@ def token(value):
 
 
 def chunk_size(src):
-    # Bound target × rule buckets when the BMC bank expands beyond eight rules.
+    # Bound target × rule buckets when a rule set expands beyond eight rules.
     return min(CHUNK, CHUNK*8//len(src["rules"]))
 
 
@@ -51,6 +51,8 @@ def validate(item):
                 or type(src["verified"]) is not bool or src.get("keyword_suffix", "") not in ("", ".keyword")
                 or (src["index"] is not None and not site_mapping.matches(site_mapping.INDEX, src["index"]))):
             raise ValueError("invalid or duplicate log source")
+        if src["name"].lower() in {"bmc", "ibmc", "bmc.sel", "bmc.current"}:
+            raise ValueError("management controller logs are outside inspection scope")
         sources.add(src["name"])
         aliases = src.get("fields", {})
         if (not isinstance(aliases, dict) or not set(aliases) <= set(FIELDS)
@@ -94,6 +96,9 @@ def validate(item):
                     or ("code" in m and not {"code_family","component","product_version"} <= set(m))
                     or (rule["mode"] == "recovery" and "action" not in m)):
                 raise ValueError("invalid log match or incomplete code identity")
+            if (m.get("component", "").lower() in {"bmc", "ibmc"}
+                    or m.get("code_family", "").lower().startswith(("bmc.", "ibmc."))):
+                raise ValueError("management controller rules are outside inspection scope")
             if ("rate" in rule) != (rule["mode"] == "frequency"):
                 raise ValueError("frequency rules require a rate policy")
             if "rate" in rule:

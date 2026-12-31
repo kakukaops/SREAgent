@@ -26,6 +26,12 @@ def check():
         raise RuntimeError("模拟已暂停，请从后台恢复所需的模拟采集")
     if cards!=1024 or targets!=4 or not delivery or not logs:
         raise RuntimeError(f"卡数 {cards}，采集目标 {targets}/4，ES 投递 {delivery}，文档数 {logs}")
+    with urlopen("http://admin:18090/api/cluster-view/topology",timeout=10) as resp:
+        view=json.load(resp)
+    if len(view.get("chips",[])) != 448 or len(view.get("uplinks",{})) != 64:
+        raise RuntimeError("灵衢芯片或 RoCE 上联清单不符")
+    if len(view["nodes"])!=128 or view["links"]!=22592 or view["sampled"]!=3840:
+        raise RuntimeError("集群仿真库存不符")
     with urlopen("http://admin:18090/simulation.html",timeout=10) as resp:
         assert "故障模拟" in resp.read().decode()
     print(f'千卡模拟已就绪。NPU {cards}，采集目标 {targets}/4，ES 文档 {logs}，巡检场景 {len(status["scenes"])-1}，当前 {status["fault"]}。')

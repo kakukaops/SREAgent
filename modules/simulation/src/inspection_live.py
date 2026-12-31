@@ -19,6 +19,17 @@ ES = os.getenv("SRE_SIM_ES_URL", "http://127.0.0.1:19200").rstrip("/")
 class Control(ReplayControl):
     faults = sim.SCENES
 
+    def pc_interval(self, seconds=None):
+        """Persist a workstation-only scrape interval alongside the original controls."""
+        if seconds is not None and (type(seconds) is not int or seconds not in (10, 60)):
+            raise ValueError("采集间隔只支持 10 或 60 秒")
+        with self.locked():
+            state = self.read()
+            if seconds is not None:
+                self.write(self.state_file, dict(state, pc_interval=seconds))
+            return seconds or state.get("pc_interval", 60)
+
+
 
 def documents(stamp,fault,events, *, history=False):
     # Rotating five-second slots bound the volume for heartbeat and request streams.

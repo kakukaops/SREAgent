@@ -138,7 +138,7 @@ class DomainTests(unittest.TestCase):
     def test_domain_matrix_covers_current_catalogue(self):
         from modules.cluster_inspection.lab.domain_matrix import matrix
         metrics, logs, checks = matrix()
-        self.assertEqual([len(metrics),len(logs),len(checks)],[162,55,13])
+        self.assertEqual([len(metrics),len(logs),len(checks)],[162,33,13])
         self.assertFalse(any(r[0] == "归属待核实" for r in metrics+logs))
 
     def test_shared_port_names_require_identity(self):

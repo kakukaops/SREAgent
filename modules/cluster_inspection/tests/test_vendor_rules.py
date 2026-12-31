@@ -151,7 +151,7 @@ class VendorTests(unittest.TestCase):
             self.assertEqual(sha256((base/name).read_bytes()).hexdigest(),digest)
         for src in meta["files"].values():
             self.assertIn(src["sha256"],raw)
-        self.assertEqual(raw.count("data-log="),55)
+        self.assertEqual(raw.count("data-log="),33)
 
     def test_cannot_mix_dies_or_unverified_series(self):
         values = inputs(self.series)

@@ -87,11 +87,6 @@
       "blob": "e6940c0a81c3307c783a15ee028cc7e95ae44135",
       "sha256": "8d310a91ba74f1acd7d37bdb03f169f36eb5aab0096af8402489fc94ed28ad4c"
     },
-    "bmc_err_code_config.py": {
-      "path": "component/ascend-faultdiag/toolkit_src/ascend_fd_tk/core/fault_analyzer/bmc/bmc_err_code_config.py",
-      "blob": "d4139ab8a4998776bdb74145290f6cd615252e5a",
-      "sha256": "fd2fbcf8540d85f098717141c088114bec1b9452d880ce82725f78511588a306"
-    },
     "base.py": {
       "path": "component/ascend-faultdiag/toolkit_src/ascend_fd_tk/core/inspection/config/base.py",
       "blob": "dc773f724fac2f52d69b5130ebae37b89a32c42b",

@@ -67,9 +67,11 @@ def check(entries, git):
             errors.append(f"原件缺失或校验不符 {name}")
     # Compare generated material without running its writer or touching live systems.
     sys.path.insert(0, str(ROOT))
-    from modules.cluster_inspection.lab import domain_matrix, inspection_scope
+    from modules.cluster_inspection.lab import detection_manual, domain_matrix, inspection_scope
     from modules.cluster_inspection.src.service import TOOLS
     matrix = ROOT/"modules/cluster_inspection/docs/domain-matrix.html"
+    if not detection_manual.OUTPUT.exists() or detection_manual.render() != detection_manual.OUTPUT.read_text():
+        errors.append("检测算法手册已过期，请核对 modules.cluster_inspection.lab.detection_manual")
     if domain_matrix.render() != matrix.read_text():
         errors.append("领域矩阵已过期，请核对 modules.cluster_inspection.lab.domain_matrix")
     if inspection_scope.render() not in inspection_scope.BRIEF.read_text():

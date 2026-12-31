@@ -135,4 +135,4 @@ class RuleLibraryTests(unittest.TestCase):
         self.assertEqual(appendix, rule_appendix.render())
         for row in catalog():
             self.assertEqual(appendix.count(f'data-metric="{row.name}"'), 1, row.name)
-        self.assertEqual(appendix.count("data-log="), 55)
+        self.assertEqual(appendix.count("data-log="), 33)

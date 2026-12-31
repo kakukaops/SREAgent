@@ -14,6 +14,7 @@ shutil.copytree(upstream/'etc',out/'etc')
 toml = out/'etc/config.toml'
 toml.write_text(configure(toml.read_text()))
 patterns = [
+    'cluster_view/src/*.py','cluster_view/src/ui/*.*',
     'common/*.py','admin/src/*.py','admin/src/admin_ui/*.*','assistant/src/tools.py',
     'cluster_inspection/src/**/*.py','step_trace/src/**/*.py','profiling/src/*.py',
     'topology/src/*.py','topology/src/topology_ui/*.*',

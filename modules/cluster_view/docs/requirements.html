@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>训练集群故障在哪里？ · A3 集群仿真</title><style>
+*{box-sizing:border-box}body{margin:0;background:#f2f6f8;color:#203748;font:16px/1.75 system-ui,"Microsoft YaHei",sans-serif}main{max-width:1120px;margin:auto;padding:24px clamp(14px,4vw,48px) 50px}nav,footer{display:flex;flex-wrap:wrap;gap:10px 20px;padding:12px 0}a{color:#006e76;text-underline-offset:4px}nav a{text-decoration:none}[aria-current]{font-weight:700;border-bottom:3px solid}header{background:#113447;color:white;padding:26px;border-radius:12px;margin:10px 0 24px}small{color:#98e6d9;letter-spacing:.05em}h1{margin:6px 0;font-size:clamp(25px,4vw,35px)}h2{margin:32px 0 10px;font-size:22px}p{margin:8px 0}section,figure,aside{margin:14px 0;padding:18px;background:white;border:1px solid #d6e1e6;border-radius:10px}aside{border-left:5px solid #00827e;background:#e7f7f4}table{border-collapse:collapse;width:100%;background:white;font-size:15px}th,td{text-align:left;vertical-align:top;padding:10px;border:1px solid #d5e1e7;overflow-wrap:anywhere}th{background:#234c62;color:white}td:first-child{font-weight:650;min-width:70px}tr:nth-child(even){background:#f8fbfc}code,pre{font:14px/1.65 monospace;white-space:pre-wrap;overflow-wrap:anywhere}pre{background:#173749;color:#ecffff;padding:15px;border-radius:8px}.row,.two{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.two{grid-template-columns:1fr 1fr}figure div{min-width:0}.box{padding:12px;border:1px solid #aeccd8;border-radius:7px;text-align:center;background:#eff7fb;overflow-wrap:anywhere}.bad{color:#972727;border:2px solid #ca4845;background:#fff0ef}.warn{color:#814900;background:#fff5df;border-color:#c88e2c}.good{color:#006454;background:#e7f6ee;border-color:#54a890}.arrow,figcaption{text-align:center;color:#496479;margin:7px 0;font-size:14px}.path{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px}.path b{color:#a22525}footer{margin-top:25px;border-top:1px solid #bccfd8}
+@media(max-width:720px){.row{grid-template-columns:1fr 1fr}.two{grid-template-columns:1fr}table{font-size:13px}td,th{padding:6px}figure{padding:10px}}@media print{body{background:white}main{padding:0}nav,footer{display:none}tr,figure,aside{break-inside:avoid}h2{break-after:avoid}header,th{background:white;color:#183446}small{color:#006454}}
+</style></head><body><main><nav><a href="../../../docs/system/modules.html#context">系统目录</a><a href="requirements.html" aria-current="page">01　需求规格</a><a href="design.html">02　技术方案</a><a href="project-plan.html">03　开发计划与进展</a></nav>
+<header><small>A3　/　集群仿真　·　需求规格　·　2026-12-30　·　设计基线 v1</small><h1>训练集群故障在哪里？</h1><p>运维负责人打开管理后台的一张二维示意图，就能从集群看到异常服务器、交换设备或通信段，核对受影响范围和判断依据。</p></header>
+
+<p><a href="guide.html">打开操作手册和实际页面截图</a></p><h2>01　使用场景</h2>
+<p>演示人员在已有故障模拟页选择场景。运维负责人打开“集群仿真”，先看异常在哪个超节点，再点亮相关设备和链路。需要核对巡检效果时，切换到独立的巡检结果，查看该窗口内有哪些证据能支持同一判断。恢复后，现场状态和历史判断分别保留各自的时间。</p>
+<figure><div class="two"><div class="box"><b>仿真实况 · 运行中</b><br>场景为 RoCE 共享上联拥塞</div><div class="box">巡检诊断 · 尚无报告<br>可前往已有入口手动巡检</div></div>
+<div class="arrow">跨域网络　Spine A　／　Spine B</div>
+<div class="row"><div class="box bad">超节点 01<br>！1 条上联异常</div><div class="box warn">超节点 02<br>通信接收端</div><div class="box">超节点 03<br>未注入故障</div><div class="box">超节点 04<br>未注入故障</div></div>
+<div class="arrow">↓ 选中异常上联，展开模拟的通信方向</div>
+<div class="path"><div class="box">sim-node-01<br>NPU 0</div>→<div class="box">01 域 Leaf 01</div><b>━━ 拥塞 →</b><div class="box">Spine A</div>→<div class="box">02 域 Leaf 01</div>→<div class="box warn">sim-node-04<br>NPU 0</div></div>
+<figcaption>布局草图。端口 sim-up-a 是本例注入点。接收端和经过的交换机不会因位于路径上自动计入异常设备。</figcaption></figure>
+<h2>02　功能需求与验收</h2>
+<table><thead><tr><th>编号</th><th>使用要求</th><th>验收时应看到的结果</th></tr></thead><tbody>
+<tr><td>R01</td><td>从管理后台首页进入一个独立页面。</td><td>原“故障模拟”和“巡检配置”仍可访问。无需新增端口、账号、插件或公网依赖。仅对启用巡检模拟的演示环境开放。</td></tr>
+<tr><td>R02</td><td>一屏看全局，按异常优先展开。</td><td>千卡模式展示 4 个超节点、每域 32 台服务器和 256 张卡，跨域 Spine 单独画。顶部区分异常设备、异常链路、已观测影响与未知。六节点样本按其实际库存展示。</td></tr>
+<tr><td>R03</td><td>按超节点、服务器、卡逐级查看。</td><td>按布线顺序显示位置号，保留原节点 ID。可点选、搜索位置号、模拟节点名或布线标识并返回上级。服务器展示 8 张卡及已有 CPU、内存、磁盘、网卡证据。只有主机证据时不猜卡号。</td></tr>
+<tr><td>R04</td><td>分开查看 RoCE 和灵衢。</td><td>能查看 Leaf、Spine、灵衢 L1 与 L2、P0～P6、电链和光链。按芯片展开上下联，模拟分组与芯片分开。总览上联显示异常数和库存总数，可逐条展开。折叠时显示剩余范围。选中端口能查本端、对端、平面、方向和证据，未采样会明确提示。</td></tr>
+<tr><td>R05</td><td>选取两个服务器或 NPU，查看通信关系。</td><td>服务器未选具体卡时显示接入范围，同域灵衢还可按共同 L1 端点查看候选路径。列出符合布线的候选路径和已知异常段。示例预设路径与候选路径有不同标识。无映射、路径不唯一或域不符时说明原因。</td></tr>
+<tr><td>R06</td><td>仿真实况随已有故障注入、切换、暂停、恢复而变化。</td><td>覆盖健康对照和现有 25 个模拟场景。复合故障保留多个异常对象。恢复清除旧高亮，暂停冻结并标明时间。只读页面本身不改变模拟状态。</td></tr>
+<tr><td>R07</td><td>巡检诊断独立显示已完成报告。</td><td>标明报告来源、起止时间、对象与证据引用。可打开同窗报告，能区分无报告、部分覆盖、过期和查询失败。切换或刷新不自动发起巡检。</td></tr>
+<tr><td>R08</td><td>区分异常、待核实、已观测影响、仅拓扑关联和未知。</td><td>状态同时用文字、图标与颜色表达。共享端口不重复计数，下挂设备不自动变红。无证据不显示健康。点击聚合计数可核对对象明细。</td></tr>
+<tr><td>R09</td><td>在同一页面查看详情和关联入口。</td><td>保留视图、筛选和选中对象。详情列出异常现象、时间、关联端点和可用证据。可跳转已有故障模拟页、夜莺大盘和可用的报告。缺少地址或对象绑定时说明限制。</td></tr>
+<tr><td>R10</td><td>演示机断网可用，千卡总览清晰。</td><td>在 1366×768 和 1920×1080 核对首屏四域、图例及切换入口。放大后可滚动查看详情，键盘可选中对象并返回。断线提示失效，恢复后重新对齐数据。</td></tr>
+</tbody></table>
+<h2>03　必须验证的故障差异</h2>
+<table><thead><tr><th>例子</th><th>应该指出</th><th>不能推断</th></tr></thead><tbody>
+<tr><td>ECC 与设备复位</td><td>仿真中服务器 01 的目标卡，诊断中依据卡级标签定位。</td><td>仅凭日志中的节点名指定故障卡。</td></tr>
+<tr><td>双节点异常</td><td>01 磁盘变慢、02 内存压力分别展示。</td><td>将两台都归因于网络。</td></tr>
+<tr><td>RoCE 断链与拥塞</td><td>区分 NPU 接入段断链和 Leaf 到 Spine 的共享上联拥塞。</td><td>同一 Leaf 下全部服务器故障。</td></tr>
+<tr><td>灵衢光衰与电口降宽</td><td>区分 P3 的 L2 单口、多个下联和 L1 电口。</td><td>多个端口异常就证明整台交换机故障。</td></tr>
+<tr><td>应用、存储或采集异常</td><td>展示有绑定的工作负载、共享资源或缺口。无硬件映射时放入未定位列表。</td><td>强行指定物理链路，或把采集失败当作设备故障。</td></tr>
+</tbody></table>
+<h2>04　范围与交付边界</h2>
+<aside>首版面向现有 A3 千卡演示环境，沿用带内服务器数据和交换设备遥测。局部实况和后台 150 秒已发布报告是首版验收入口。夜莺 10／15 分钟任务结果接入单列后续阶段，需先验证授权范围、任务身份和窗口绑定。</aside>
+<p>不建设三维机房、物理流量仿真引擎或新巡检引擎。不加入带外传感器、自动巡检、自动处置或新的故障注入入口。客户真实布线、选路与流级证据须另行核实。示意图仅表示模拟范围，不将样本等同于生产观测。</p>
+<p>依据　<a href="../../topology/docs/scale.html">千卡规模</a> · <a href="../../simulation/src/inspection_data.py">场景定义</a> · <a href="../../cluster_inspection/docs/requirements.html">巡检边界</a> · <a href="design.html">技术方案 →</a></p>
+
+<footer><a href="requirements.html" aria-current="page">01　需求规格</a><a href="design.html">02　技术方案</a><a href="project-plan.html">03　开发计划与进展</a></footer></main></body></html>

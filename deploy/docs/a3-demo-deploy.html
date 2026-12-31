@@ -3,9 +3,9 @@
 <style>
 *{box-sizing:border-box}body{margin:0;font:16px/1.75 system-ui,"Microsoft YaHei",sans-serif;color:#153049;background:#f2f6f9;overflow-wrap:anywhere}header{background:#112e45;color:white;border-top:6px solid #56cbb3}main,header>div,nav,footer{max-width:1060px;margin:auto;padding:22px clamp(15px,4vw,38px)}header>div{padding-block:36px}small{letter-spacing:.05em}header small{color:#9de5d7}h1,h2,h3{line-height:1.35}h1{font-size:clamp(28px,4.3vw,42px);margin:12px 0}h2{font-size:24px;margin-top:0}h3{font-size:18px}nav,.flow{display:flex;flex-wrap:wrap;gap:10px 20px}a{color:#006956;text-underline-offset:4px}section{background:white;border:1px solid #d9e3ea;padding:clamp(16px,3vw,28px);border-radius:14px;margin-bottom:18px}nav{padding-bottom:0}p{margin:10px 0}pre{background:#102d42;color:#ecf6ff;white-space:pre-wrap;overflow-wrap:anywhere;border-radius:8px;padding:15px;font:14px/1.65 ui-monospace,monospace}code{font-size:.93em}aside,.flow div{padding:14px 16px;border-left:4px solid #128776;background:#e9f6f3;border-radius:5px;margin:12px 0}.flow div{flex:1 1 180px;margin:0}.flow b{display:block}.warn{background:#fff3db;border-color:#cc8721}table{width:100%;border-collapse:collapse;font-size:15px}td,th{text-align:left;vertical-align:top;padding:10px;border-bottom:1px solid #d8e1e9}th{background:#eef4f7}td:first-child{width:25%}ol,ul{padding-left:1.3em}li{margin-bottom:6px}footer{color:#486073}@media print{body{background:white}section{border:0;padding:5px}header,pre{color:#102d42;background:white}nav{display:none}tr,pre,aside{break-inside:avoid}}@media(max-width:550px){td,th{padding:7px}td:first-child{width:31%}}
 </style></head>
-<body id="top"><header><div><small>客户演示手册　/　9.4.0-demo.1　/　Linux x86_64</small>
+<body id="top"><header><div><small>客户演示手册　/　9.4.0-demo.4　/　Linux x86_64</small>
 <h1>在客户机上运行 A3 千卡巡检演示</h1>
-<p>使用 Docker Compose 在单台服务器启动夜莺、巡检工具、管理后台、监控与模拟数据生成器。全部镜像随包交付，运行时无需从镜像仓库下载。</p></div></header>
+<p>使用 Docker Compose 在单台服务器启动夜莺、巡检工具、管理后台、监控与模拟数据生成器。全部镜像随包交付，运行时无需从镜像仓库下载。</p></div></header><aside>本版保留 162 项指标和 33 条日志规则，包括交换机遥测和活动告警。升级原有演示卷前，请先使用 report.sh 导出需要留存的报告。初始化会备份旧登记、移除模拟计划中的 BMC 来源及节点大盘的带外列。登记变更后，旧任务可能无法再通过新版工具读取。历史 ES 数据和报告文件保留。</aside>
 <nav><a href="#start">安装</a><a href="#access">访问</a><a href="#show">演示步骤</a><a href="#ai">模型接入</a><a href="#ops">维护与迁移</a><a href="#fix">排障</a><a href="#check">验收清单</a></nav>
 <main>
 <section id="start"><h2>01　环境与安装</h2>
@@ -23,7 +23,7 @@ df -h .
 free -h
 ss -lnt | grep -E ':(17086|18090) ' || true</pre>
 <h3>复制压缩包和同名 .sha256 文件，在两者所在目录执行</h3>
-<pre>name=sreagent-a3-demo-9.4.0-demo.1-linux-amd64
+<pre>name=sreagent-a3-demo-9.4.0-demo.4-linux-amd64
 sha256sum -c "$name.tar.gz.sha256"
 tar -xzf "$name.tar.gz"
 cd "$name"
@@ -55,6 +55,8 @@ bash check.sh</pre>
 <h3>下载原生卡片报告</h3>
 <p>在解压目录执行，输入当前夜莺 root 密码，将示例占位符换成卡片返回的 32 位任务 ID。报告文件保存在命令执行目录，可离线打开。</p>
 <pre>bash report.sh 这里替换成任务ID</pre>
+<p>demo.4 支持查看双端布线。总览 A、B 分数表示标记与实际接线数量，点开检查 Leaf 与 Spine 的每条上联。灵衢按 P0～P6 和 L2[0]～L2[15] 展示。选择芯片查看 32 条下联，点击服务器旁的 L1 查看 16 条光上联与 8 条电下联。模拟分组仅表示库存分组。路径的“单侧采样”“双侧采样”表示交换端点的配置范围，只有“本窗信号”代表巡检报告命中。</p>
+<h3>查看集群仿真</h3><p>管理后台首页选择「集群仿真」，或打开同一地址的 /cluster-view.html。另开「故障模拟」页，启动模拟并选择 RoCE 共享上联拥塞。回到实况，点击“查看 01 → 04 预设通信”，对比两条候选路径，点击高亮箭头核对端口。选择灵衢多下联场景时，切换灵衢网络，选择 01 域的 P3。结束演示时回到模拟页恢复健康。默认前台每 5 秒刷新，后台容器环境变量 SRE_CLUSTER_VIEW_POLL_SECONDS 可设为 1 到 120 秒。</p><p>「巡检诊断」显示后台最近发布的 150 秒报告。请在模拟页手动生成。点击证据核对同窗原报告。暂停采集、恢复健康或切换场景均不会自动创建报告。旧版缺少拓扑绑定的快照只能下载。仿真实况、推测路径和已观测影响须分开解释。</p>
 <p>模拟后台的「手动巡检最近 150 秒并下载」是另一条测试入口，完成后更新模拟结果页及巡检大盘的判定摘要。30 秒补查不覆盖长窗。卡片任务独立保存，不会更新该摘要。大盘中依赖最新手工结果的面板可能在结果过期后空白，原始指标继续刷新。</p>
 <h3>第二组 · 慢 Step 与 Rank 拖尾</h3>
 <p>在故障模拟页下方展开「专项实验归档」，确认采集已启动，选择「单卡间歇拖尾」并注入。稍等夜莺生成「训练作业连续变慢（模拟）」告警，经内部回调触发独立的慢 Step 诊断，再看拖尾筛查证据大盘。结束后在该组点击恢复健康。此组使用独立历史模拟拓扑，不作为千卡集群实测，未产生诊断时对应大盘无数据。该回调不会创建千卡巡检。</p>

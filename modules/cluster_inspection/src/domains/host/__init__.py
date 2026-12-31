@@ -2,7 +2,7 @@ from ... import rules
 from ..model import Domain, NODE
 
 DOMAIN = Domain("host", "服务器", ("主机", "CPU 核", "网卡", "节点资源"),
-                ("kernel", "bmc.sel", "bmc.current"))
+                ("kernel",))
 
 CHECKS = (
     (NODE,rules.CPU_WAIT,"high",rules.CFS,"high","同机 CPU 等待和容器限流并存，核对配额及容器归属"),

@@ -79,6 +79,16 @@ if (simulation && !simulation.hidden) {
         try {
             const result = await request(action, data);
             running = result.running;
+            if (result.interval) {
+                const slow = result.interval === 60;
+                document.querySelector("#pc-sampling").hidden = false;
+                document.querySelector("#pc-info").textContent = slow
+                    ? "本机低频 · 每 60 秒采集。巡检前请切回演示并重新预热，低频时部分判据未决。"
+                    : "本机演示 · 每 10 秒采集。切换后请重新积累基线，演示结束可切回低频。";
+                const speed = document.querySelector("#pc-speed");
+                speed.textContent = slow ? "切换演示（10 秒）" : "切换低频（60 秒）";
+                speed.onclick = () => update("sim-interval", {seconds: slow ? 10 : 60});
+            }
             state.textContent = "当前场景　" + result.scenes[result.fault] + "　" + (running ? "采集中" : "已暂停");
             if (!controls.querySelector("[data-fault]")) {
                 for (const [key, title] of Object.entries(result.scenes)) {

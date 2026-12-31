@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>A3 千卡仿真 · 连接与路径评审</title>
+<style>
+body{font:16px/1.75 system-ui,sans-serif;color:#17374b;background:#f3f6f8;max-width:1110px;margin:auto;padding:3vw}h1{line-height:1.3}h2{font-size:22px;margin-top:32px}a{color:#006e70}nav,aside,figure,section{background:white;border-radius:10px;padding:15px 20px;margin:14px 0}aside{border-left:5px solid #b25324}figure{text-align:center}img{max-width:100%}figcaption{color:#4b6576;font-size:14px}table{width:100%;border-collapse:collapse;background:white;font-size:15px}th,td{border:1px solid #d2dfe6;padding:10px;vertical-align:top;text-align:left;overflow-wrap:anywhere}th{background:#194057;color:white}td:first-child{font-weight:650}code{overflow-wrap:anywhere}.path{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;margin:10px 0}.path b{padding:9px;border-radius:7px;background:#e4f3f2}.path .hot{background:#ffe6dc;color:#992d10}summary{cursor:pointer;color:#006e70}details{margin:12px 0}@media print{tr,figure{break-inside:avoid}h2{break-after:avoid}}
+</style></head><body>
+<nav><a href="guide.html">操作手册</a>　<a href="design.html">技术方案</a>　<a href="project-plan.html">开发进度</a>　<a href="#issues">评审发现</a>　<a href="#checks">核对记录</a></nav>
+<aside><b>整改后阅读提示</b>　下文记录修复前的评审证据。当前已按 W1、W2 处理四项优先问题，见<a href="project-plan.html#current">验收进度</a>及<a href="guide.html">新版操作截图</a>。实际物理配线与双 Die 的限制仍然适用。</aside><h1>4 × 256 卡 A3 仿真连接与路径评审</h1>
+<p>2026-12-30 · 评审对象为本机管理后台 <code>/cluster-view.html</code> 与当前工作区代码，包含整机路径和位置号修复。范围不含旧 Rank 回放、灰障算法和客户实网验收。</p>
+<aside><b>结论</b>　按现有模拟布线，域内灵衢两级交换的邻接关系、候选路径和双端端口核对通过。页面存在漏画异常边、芯片与设备混淆、路径与观测覆盖脱节的问题。适合演示逻辑通信关系，暂不宜用来指导现场拔插、认定物理交换机故障或判断某次通信的实际选路。</aside>
+<h2>一、从参考架构到当前模拟</h2>
+<p>以仓库<a href="../../../docs/references/a3/昇腾 A3 组网与故障诊断.html">组网教材及原图</a>、<a href="../../../docs/references/a3/昇腾 A3 运维信号与拓扑对齐.md">运维信号对齐记录</a>和<a href="../../topology/docs/scale.html">千卡缩放说明</a>为本地依据。另核对<a href="https://arxiv.org/html/2506.12708v3#S3.SS3">华为团队 CloudMatrix384 论文 §3.2、§3.3 和图 3～5</a>。参考架构是每域 48 台服务器，客户确认的是四域各 256 卡。后者不能唯一决定配线。</p>
+<figure><img src="../../../docs/references/a3/a3-network/inside.svg" alt="仓库原图，CloudMatrix384 参考架构的 P3 子平面"><figcaption>仓库参考图中的 48 台和每域 5,376 条上联只属于 384 卡参照。以下核对按每域 32 台计算。</figcaption></figure>
+<table><thead><tr><th>连接层次</th><th>现有模型与数量</th><th>能支持的判断</th></tr></thead><tbody>
+<tr><td>模组内部</td><td>每台 8 张卡，每卡保留一个代表 Die。模型未展开同封装双 Die、SIO、CPU 的 UB 连接。</td><td>卡级演示可用。同卡不同 Die、备用网口或 CPU 路径不能还原。不可直接把卡数换成 Rank 或线缆数。</td></tr>
+<tr><td>卡 → 板载 L1</td><td>每机 8 × 7＝56 条代表性电链，128 台共 7,168 条。每颗 L1 对应一个平面。</td><td>同机不同卡在指定平面经本机 L1，验证不绕 L2。同一个卡对象无法表达双 Die 间通信。</td></tr>
+<tr><td>L1 → L2</td><td>每机 7 × 16＝112 条，每域 32 × 112＝3,584 条，四域共 14,336 条。每域有 112 个模拟 L2 芯片身份。</td><td>每个芯片接本域 32 台不同服务器。跨机仅允许同域、同平面、同一 L2 芯片。未假设其余物理端口状态。</td></tr>
+<tr><td>RoCE 接入</td><td>每张代表卡一条接入，合计 1,024 条。每台主机 8 张卡均落到同一 Leaf，每 Leaf 接 4 台主机。</td><td>单 Leaf 集中接入属于模拟假设。双 Die 网口如何分布、是否按轨道拆分或有冗余接入，需要现场核实。</td></tr>
+<tr><td>Leaf → Spine</td><td>32 个 Leaf 各连模拟 Spine A、B，共 64 条。两台 Spine 的下联各 32 条。</td><td>同 Leaf 路径无需 Spine，异 Leaf 有两条结构候选。物理域内能查到 RoCE 布线，不代表 HCCL 一定使用它。</td></tr>
+<tr><td>管理与存储</td><td>保留主机资源和应用信号，不展开 VPC、存储交换机或带外网络。</td><td>不能把 NFS 或取数变慢直接归到训练网口。沿用既定带内范围。</td></tr>
+</tbody></table>
+<h2 id="issues">二、评审发现和整改顺序</h2>
+<section><h3>优先修复 1　异常链路被静默截断</h3>
+<p>浏览器临时构造 A3-01 P3 上 8 条不同的异常光链，右侧证据有 8 条，主图只有 6 条。<a href="../src/ui/cluster-view.js">linkStrip()</a> 对去重后的链路执行 <code>slice(0,6)</code>，没有剩余数量提示。该样例用于检查显示，并非一次实际八端口注入。</p>
+<p><b>建议验收</b>　按严重程度排序，明确显示“已展示 6 / 8”，支持展开全部。若同一条链路有多条证据，保留关联证据，不重复计边。</p></section>
+<section><h3>优先修复 2　8 个模拟分组、16 颗芯片和实际交换设备边界不清</h3>
+<p>实测 P3 页面只有 L2 · 1～8 八个按钮。<a href="../../topology/src/a3_wiring.py">fabric_inventory()</a> 用 <code>(chip+1)//2</code> 将相邻的两颗芯片归到同一个 cage 标识。<a href="../src/paths.py">paths()</a> 按设备和芯片联合求交，计算正确。页面路径标题标注了芯片序号，但路径框只写 cage 名，设备详情混列两颗芯片的下联。cage 分组没有现场机框依据。</p>
+<figure><div class="path"><b>H001 · P3 L1</b>→<b>cage03 · chip 5 · a</b>→<b>H002 · P3 L1</b></div>
+<div class="path"><b>H001 · P3 L1</b>→<b class="hot">cage03 · chip 6 · b</b>→<b>H002 · P3 L1</b></div>
+<figcaption>两条合法候选共用显示名称，交换芯片不同。chip 5 的入边不能接到 chip 6 的出边。本例只有下方光支路列入采样。</figcaption></figure>
+<p>原图 P3.L2[5]、大盘 L2[5]、页面第 6 颗、端口 sim-uplink-06、设备 l2-p4-cage03 指向同一条模拟分支。图中序号从 0 开始，库存从 1 开始。<a href="../../topology/src/n9e_inspection_dashboard.py">大盘定义</a>与页面使用不同标记。</p>
+<p><b>建议验收</b>　按 P0～P6、L2[0]～L2[15] 显示芯片。设备标识、端口、通道、原始编号放详情，cage 明确标“模拟分组”。选一颗芯片应列 32 条下联，选整个分组才列 64 条。禁止将同分组的两颗芯片解释成已核实的同一故障设备。</p></section>
+<section><h3>优先修复 3　视图聚合会掩盖实际故障边界</h3>
+<p><a href="../src/ui/cluster-view.js">wires()</a> 用四域和两台 Spine 的组合生成 8 条线，并未从上联边逐条聚合。当前每条总览线代表 8 条 Leaf 上联。一个端口异常会给整条汇总线着色。取第一条匹配证据也可能让后出现的直接信号被候选遮住。<code>planeMark()</code> 同样只取第一项。灵衢域内下钻仅列设备、主机和异常段，健康时不能直接看清一个 L1 连接哪些芯片。</p>
+<p><b>建议验收</b>　总览从真实边集合聚合，标明“1 / 8 上联异常”，点击列出有效 Leaf。灵衢提供选定 L1 的 16 条上联和选定 L2 的 32 条下联，避免同时铺开 512 条线。按证据等级聚合，不依赖记录顺序。移除测试库存的一条上联后，聚合数量和路径应同步变化。</p></section>
+<section><h3>优先修复 4　完整布线与有限遥测未能在路径上直接区分</h3>
+<table><thead><tr><th>段</th><th>逻辑边</th><th>列入交换端口采样的边</th><th>解释</th></tr></thead><tbody>
+<tr><td>灵衢电链</td><td>7,168</td><td>896，单侧</td><td>每机仅 NPU 0 对应的七个 L1 下联，其他 6,272 条没有交换端口采样。</td></tr>
+<tr><td>灵衢光链</td><td>14,336</td><td>896，双侧</td><td>每平面只采原图 L2[5]，覆盖 6.25%。13,440 条只有布线。</td></tr>
+<tr><td>RoCE 接入</td><td>1,024</td><td>1,024，Leaf 侧</td><td>卡侧指标另计，不能从交换侧覆盖推断卡侧采集完整。</td></tr>
+<tr><td>RoCE 上联</td><td>64</td><td>64，双侧</td><td>每条共享上联只按双端身份计一次。</td></tr>
+</tbody></table>
+<p><a href="../../simulation/src/inspection_fabric.py">ports() 与 detailed()</a> 合计选择 3,840 个交换端点，只有 8 台主机作为扩展指标采样锚点。入选不代表窗口内有读数，也不代表每项诊断指标都存在。当前只有点进端口才能看见采样提示。</p>
+<p><b>建议验收</b>　路径行直接区分仅布线、单侧采样、双侧采样及该报告窗口实际有证据的段。对光链两方向分别标明本端 RX、对端 TX；未采样时不补“正常”。首轮不建议盲目放大所有指标的模拟规模。</p></section>
+<section><h3>后续核对　业务方向、场景一致性和现场替换</h3>
+<figure><img src="../../../docs/references/a3/a3-network/roce.svg" alt="RoCE 数据方向、CNP 返回及 PFC 逐跳"><figcaption>本地参考图。数据方向、拥塞反馈和故障端口各有不同语义。</figcaption></figure>
+<p>核对 <a href="../../simulation/src/inspection_data.py">applies() 与 layout()</a>，预设发送端 H001、接收端 H033，队列和 ECN 标记落在源 Leaf 的 sim-up-a，PFC 暂停落在源 Leaf 下联，发送卡收到 CNP，接收卡发送 CNP。主方向符合示例。当前高亮以无方向链路键匹配，逆向查看也会沿用同一标记，不能直接认定反向拥塞。建议区分“该段存在信号”和“本方向有信号”。</p>
+<p>灵衢 <code>ub-shared</code> 在三条下联变化之外还模拟了 cage03 的 <code>device_state</code> 异常，而 <a href="../src/live.py">live()</a> 只列三条链路和受影响主机。实况与巡检结果的对象数可能不同。需先明确是多口光衰场景还是设备级故障，再对齐模拟信号。不能因三个端口共享分组直接判整机故障。</p>
+<p>另一条风险是旧回放使用 <code>topology()</code> 的每域四个灵衢分组和 <code>sim-spine-a</code> 等别名。本页实际使用 <code>fabric_inventory(4)</code> 的端口图与 <code>sim-roce-spine-a</code>，不应跨数据集拼接。</p></section>
+<h2 id="checks">三、核验记录与适用范围</h2>
+<ul><li>按当前工作区设置 <code>SRE_SIM_SCALE=1024</code>，独立枚举 22,592 条边及 45,184 个双端位置，未发现重复端口或跨域灵衢边。逐一复核 3,840 个采样端口与对端，均与库存相符。另按 48 台参照规模检查生成器，每个 L2 芯片接 48 台。</li>
+<li>128 台主机的 8,128 对不同主机，每对固定取源卡 2、目的卡 7。灵衢遍历七平面，13,888 组同域组合各返回 16 条候选，共 222,208 条。43,008 组跨域组合均返回零条。逐跳检查端点连续性及两条光边的芯片一致性。另对每台主机内部全部不同卡对验证 25,088 个组合，均只经 L1。</li>
+<li>RoCE 同 Leaf 的 192 对各返回一条，异 Leaf 的 7,936 对各返回两条。验证了当前模型的连通性，未对所有跨机卡对或 ECMP 实际选路作断言。</li>
+<li>本机 Chrome 核实 32 个 Leaf、8 条汇总线、P3 的 8 个分组、cage03 的 64 个端口及候选 5、6 的相同设备文字。八条异常边样例只在隔离浏览器内存中构造，未改后台或真实任务。</li></ul>
+<h2>四、现场还需哪些资料</h2>
+<p>先取得一台服务器的完整卡、Die、SIO、UB 端口及 RoCE 网口关系，再按各域核对 L1 板卡、端口、光笼、通道、L2 芯片与机框的双端表，最后对照 Leaf、Spine 的 LLDP、聚合成员、端口速率、轨道与冗余。需保留有效时间及设备序列号。实际业务路径还需事故时的 HCCL 分组、流量与选路证据。</p>
+<p>可直接对照本地 <a href="../../../docs/references/ascend/网络与拓扑/FaultDiag-故障分析报告.md">FaultDiag 的 L1 到 L2 链路分析表</a>、<a href="../../../docs/references/ascend/网络与拓扑/A3-RankTable-CANN-9.0.html">CANN RankTable</a> 和 <a href="../../../docs/references/ascend/计算与设备/npu-exporter-Prometheus-接口-v26.2.0.md">NPU Exporter 接口说明</a>。字段编号须按具体产品版本核实，不能由指标后缀直接推出面板位置。</p>
+</body></html>

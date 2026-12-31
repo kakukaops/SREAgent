@@ -4,7 +4,7 @@
 *{box-sizing:border-box}body{margin:auto;max-width:1100px;padding:4vw;background:#f4f7fa;color:#17334a;font:16px/1.7 system-ui,sans-serif;overflow-wrap:anywhere}a{color:#005b83}section,aside{background:white;border:1px solid #d6e1e9;padding:clamp(14px,3vw,30px);border-radius:12px;margin:20px 0}aside{background:#14344e;color:white}h1,h2{line-height:1.35}h1{font-size:clamp(26px,4vw,42px)}h2{font-size:23px}small{color:#506777}table{border-collapse:collapse;width:100%}th,td{text-align:left;vertical-align:top;padding:11px;border-bottom:1px solid #d3e1ea}thead{background:#eaf2f5}tbody th{width:22%}code{font-size:.92em}.flow{display:flex;flex-wrap:wrap;gap:12px}.flow div{flex:1 1 175px;padding:13px;border-top:4px solid #168779;background:#eef7f6}.flow b{display:block}li{margin:.45em 0}@media(max-width:700px){thead{display:none}tr,td,tbody th{display:block;width:100%}tbody th{background:#eaf2f5}td:last-child:before{content:"判断边界　";font-weight:bold}}
 </style>
 <nav><a href="research-status.html">巡检进展</a>　/　<a href="design.html#manual">技术方案</a>　/　<a href="tools.html">工具说明</a></nav>
-<h1>巡检工具能支持哪些判断？</h1>
+<h1>巡检工具能支持哪些判断？</h1><aside>2026-12-30 更新　当前为 162 项指标、33 条日志规则、13 组关联检查。千卡模拟计划包含 1,784 项日志检查。下文旧版任务实测数据保留当时的统计范围。<a href="detection-algorithms.html">当前判据清单</a></aside>
 <small>夜莺 9.4.0 · 模块一 · 2026 年 12 月 29 日</small>
 <aside>训练变慢时，运维负责人需要知道哪些对象有直接异常、哪些仅需复核、哪些范围仍然看不清。工具负责确定范围、核实归属、计算判据和保留证据。模型负责组织结论，判断是否值得继续取证。证据不足时允许未决。</aside>
 <section><h2>一、从任务记录到决策</h2><p><a href="domain-refactor.html">八领域重构后的状态和预算</a>。新任务用 domain_states 区分已执行、部分覆盖、未接入、失败、不适用和未登记，设备归属未核实另列。</p>

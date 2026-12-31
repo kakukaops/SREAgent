@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>一张拓扑，两种独立的证据来源 · A3 集群仿真</title><style>
+*{box-sizing:border-box}body{margin:0;background:#f2f6f8;color:#203748;font:16px/1.75 system-ui,"Microsoft YaHei",sans-serif}main{max-width:1120px;margin:auto;padding:24px clamp(14px,4vw,48px) 50px}nav,footer{display:flex;flex-wrap:wrap;gap:10px 20px;padding:12px 0}a{color:#006e76;text-underline-offset:4px}nav a{text-decoration:none}[aria-current]{font-weight:700;border-bottom:3px solid}header{background:#113447;color:white;padding:26px;border-radius:12px;margin:10px 0 24px}small{color:#98e6d9;letter-spacing:.05em}h1{margin:6px 0;font-size:clamp(25px,4vw,35px)}h2{margin:32px 0 10px;font-size:22px}p{margin:8px 0}section,figure,aside{margin:14px 0;padding:18px;background:white;border:1px solid #d6e1e6;border-radius:10px}aside{border-left:5px solid #00827e;background:#e7f7f4}table{border-collapse:collapse;width:100%;background:white;font-size:15px}th,td{text-align:left;vertical-align:top;padding:10px;border:1px solid #d5e1e7;overflow-wrap:anywhere}th{background:#234c62;color:white}td:first-child{font-weight:650;min-width:70px}tr:nth-child(even){background:#f8fbfc}code,pre{font:14px/1.65 monospace;white-space:pre-wrap;overflow-wrap:anywhere}pre{background:#173749;color:#ecffff;padding:15px;border-radius:8px}.row,.two{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.two{grid-template-columns:1fr 1fr}figure div{min-width:0}.box{padding:12px;border:1px solid #aeccd8;border-radius:7px;text-align:center;background:#eff7fb;overflow-wrap:anywhere}.bad{color:#972727;border:2px solid #ca4845;background:#fff0ef}.warn{color:#814900;background:#fff5df;border-color:#c88e2c}.good{color:#006454;background:#e7f6ee;border-color:#54a890}.arrow,figcaption{text-align:center;color:#496479;margin:7px 0;font-size:14px}.path{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px}.path b{color:#a22525}footer{margin-top:25px;border-top:1px solid #bccfd8}
+@media(max-width:720px){.row{grid-template-columns:1fr 1fr}.two{grid-template-columns:1fr}table{font-size:13px}td,th{padding:6px}figure{padding:10px}}@media print{body{background:white}main{padding:0}nav,footer{display:none}tr,figure,aside{break-inside:avoid}h2{break-after:avoid}header,th{background:white;color:#183446}small{color:#006454}}
+</style></head><body><main><nav><a href="../../../docs/system/modules.html#context">系统目录</a><a href="requirements.html">01　需求规格</a><a href="design.html" aria-current="page">02　技术方案</a><a href="project-plan.html">03　开发计划与进展</a></nav>
+<header><small>A3　/　集群仿真　·　技术方案　·　2026-12-30　·　设计基线 v1</small><h1>一张拓扑，两种独立的证据来源</h1><p>复用模拟器、拓扑库存和已发布报告。管理后台负责提供只读接口，页面负责分层展示。首版入口已接入模拟管理后台，详见操作手册与项目进展。</p></header>
+
+<h2>01　结构与数据方向</h2>
+<figure><div class="box"><b>公共布线库存</b>　节点与卡绑定 · 双端设备与端口 · 链路类型 · 拓扑版本</div>
+<div class="arrow">↓ 两侧分别关联同一版本的对象身份 ↓</div>
+<div class="two"><div><div class="box good"><b>仿真实况</b><br>原故障模拟控制器 → 当前场景与事件</div><div class="arrow">↓ 只读场景，解析预设位置</div><div class="box">场景映射<br>注入对象 · 预设影响 · 模拟方向</div></div>
+<div><div class="box"><b>巡检诊断</b><br>人工提交 → 已完成的报告快照</div><div class="arrow">↓ 只读报告，按窗口绑定</div><div class="box">证据映射<br>异常对象 · 观测影响 · 证据缺口</div></div></div>
+<div class="arrow">↓ 页面按模式取其中一侧，切换时清空上一侧状态 ↓</div>
+<div class="box"><b>管理后台 /cluster-view.html</b>　四域总览 → 网络分层 → 对象或路径 → 证据抽屉</div>
+<figcaption>诊断解析器只接收报告和版本匹配的拓扑，不能访问当前场景、注入事件或预设影响。既有模拟器继续独立生成指标与日志供巡检取证。</figcaption></figure>
+<h2>02　已有实现与新增职责</h2>
+<table><thead><tr><th>现有实现</th><th>已核对的能力</th><th>新增处理</th></tr></thead><tbody>
+<tr><td><a href="../../simulation/src/inspection_fabric.py">inspection_fabric.py</a></td><td>links、ports、bindings、hit 提供库存、采样端点和场景命中。</td><td>使用原始布线构建邻接索引。用双端身份关联采样，保留共享端口。</td></tr>
+<tr><td><a href="../../topology/src/fabric_links.py">fabric_links.py</a></td><td>link_id 按有序双端生成链路键。</td><td>原始 links() 行无现成 link_id。按库存顺序生成，反向浏览仍复用同一键。</td></tr>
+<tr><td><a href="../../simulation/src/inspection_data.py">inspection_data.py</a></td><td>SCENES、local、applies 区分目标、接收端与指标影响。</td><td>为各场景标明角色。不能把每个变化的计数器都当成故障位置。</td></tr>
+<tr><td><a href="../../topology/src/topology_ui/index.html">旧全景页</a>、<a href="../../topology/src/presentation.py">presentation.py</a></td><td>独立回放页内嵌五种场景，已有下钻与证据分层。</td><td>沿用交互和术语，复用适合的布局函数。保留回放入口，避免把旧数据集直接装入千卡页面。</td></tr>
+<tr><td><a href="../../admin/src/profile_admin.py">profile_admin.py</a></td><td>现有管理后台托管页面与模拟结果，按 local_demo 和 simulation 判断可用性。</td><td>增加首页链接、固定静态资源白名单、只读路由。模拟未启用时隐藏入口并返回 404。</td></tr>
+<tr><td><a href="../../simulation/src/inspection_live.py">inspection_live.py</a>、<a href="../../simulation/src/inspection_results.py">inspection_results.py</a></td><td>后台 sim-report 支持 30、150 秒，仅 150 秒调用结果发布。Results 轮转最近六份，重启可载入旧快照。</td><td>在发布前补齐必要身份、版本和证据锚点。复用原保存位置，不另建库。30 秒下载与夜莺卡片均不冒充最新快照。</td></tr>
+</tbody></table>
+<pre>modules/cluster_view/
+  docs/        需求、设计、开发计划与进展
+  src/         inventory.py 库存索引    paths.py 候选路径
+               live.py 场景映射         evidence.py 报告映射
+               api.py 只读查询          ui/ HTML、CSS、JS
+  tests/       库存、场景、路径、证据隔离、接口与页面验收</pre>
+<p><a href="guide.html">操作手册与实测截图</a> · <a href="../src/api.py">接口</a> · <a href="../src/inventory.py">库存</a> · <a href="../src/paths.py">路径</a> · <a href="../src/live.py">实况</a> · <a href="../src/evidence.py">报告</a>。由后台装配只读数据，页面脚本同源加载，无 CDN、额外端口或独立服务。诊断算法、阈值、故障注入与报告生成各由原模块负责。新模块不直接访问 Prometheus、ES 或巡检私有数据库。</p>
+<h2>03　对象身份与观测范围</h2>
+<p>以下为 SRE_SIM_SCALE=1024 时从 links() 和 ports() 枚举的模拟值。端口按采样侧计数，同一逻辑链路可能覆盖零、一或两个端点，不能直接用两列相除计算覆盖率。</p>
+<table><thead><tr><th>链路类型</th><th>逻辑链路</th><th>采样交换端口</th><th>显示规则</th></tr></thead><tbody>
+<tr><td>RoCE 接入</td><td>1,024</td><td>1,024</td><td>1,024 张 NPU 接入 32 个 Leaf，显示 Leaf 下联与对端卡。</td></tr>
+<tr><td>RoCE 上联</td><td>64</td><td>128</td><td>每个 Leaf 连接两台模拟 Spine，双端采样。共享链路仅画一次。</td></tr>
+<tr><td>灵衢电连接</td><td>7,168</td><td>896</td><td>每台服务器七个 L1，采样卡 0 对应的 L1 下联。</td></tr>
+<tr><td>灵衢光连接</td><td>14,336</td><td>1,792</td><td>按平面展示 L1 与 L2，采样指定 L2 支路双端。224 个不同 L2 设备标识不能直接当作芯片数。</td></tr>
+<tr><td>合计</td><td>22,592</td><td>3,840</td><td>全量用于布线查询，局部用于详细观测。按实际库存动态生成。</td></tr>
+</tbody></table>
+<p>库存按 source、cluster_id、拓扑版本隔离。用 NODES 与 HOSTS 同索引绑定，禁止通过 sim-node 序号推算所在域。界面仅对库存副本按布线主机名排序生成 H 位置号，任务和报告保持原节点 ID。卡键由节点和物理卡号组成，本模拟器通过 bindings 明确绑定 vdie_id 和物理卡。客户环境不可直接沿用相同编号。端口键由 device、port 组成，保留左右端点原值与数据方向。库存 1～7 显示为 P0～P6，内部编号 4 对应 P3。按稳定排序的设备、节点映射和边集合生成拓扑指纹，采样端点也参与指纹计算。</p>
+<h2>04　路径算法与状态判定</h2>
+<figure><div class="path"><div class="box">NPU A</div>→<div class="box">源 Leaf</div>→<div class="box warn">Spine A / B<br>候选分支</div>→<div class="box">目的 Leaf</div>→<div class="box">NPU B</div></div>
+<div class="arrow">RoCE　同一 Leaf 直接连接两端接入段，跨 Leaf 求共有 Spine</div>
+<div class="path"><div class="box">NPU A</div>→<div class="box">本机 L1</div>→<div class="box warn">同域同平面 L2<br>匹配芯片与端口</div>→<div class="box">对端 L1</div>→<div class="box">NPU B</div></div>
+<figcaption>灵衢　同机只展示库存支持的本地段。跨超节点不拼接灵衢。箭头是用户选择的查看方向，不能证明流量实际经过。</figcaption></figure>
+<ol><li>先核对两个端点所属域、平面、库存版本。服务器未指定卡时按接入交换设备聚合，不隐选卡 0。对同域灵衢，核对每台主机八张卡在所选平面共同接入一个 L1，按两端的 L2 设备与芯片交集列出光链。只在已指定卡的一端附加电链。相同端点不产生网络路径。</li>
+<li>按上图限定段序列，查端口邻接表并验证每一跳。灵衢同时核对芯片、机框、平面，内部连接缺证时只显示候选段。去重后按稳定键排序，一次返回有界候选集合，当前每对卡至多两条 RoCE 或 16 条灵衢路径，不枚举全网任意简单路径。</li>
+<li>用独立证据标记端口异常。方向明确且可唯一映射时高亮对应链路段，单端收光衰减保留 RX 端标记，不断言光纤或对端 TX 损坏。仅有交换机证据时停在设备层。</li>
+<li>共享链路下挂集合只表示可能经过。仅在有接收端或作业影响证据时标注已观测影响。分开统计直接异常、候选、受影响和缺口，同类按对象键去重。上层徽标统计下级异常，不将超节点本身判故障。</li></ol>
+<table><thead><tr><th>状态</th><th>样式与触发条件</th></tr></thead><tbody>
+<tr><td>注入点／直接异常</td><td>红色实线和惊叹号。前者来自模拟设定，后者必须有同窗直接信号，均不等于已证实根因。</td></tr>
+<tr><td>待核实／已观测影响</td><td>紫色问号表示候选，橙色三角表示受影响。与直接异常并存时保留各证据，优先显示直接异常。</td></tr>
+<tr><td>仅拓扑关联／选中路径</td><td>虚线表示下挂范围，蓝色轮廓表示选择，不能遮盖异常标志。</td></tr>
+<tr><td>未知／未见异常</td><td>灰色斜纹表示缺证对象，未采样在端口详情单列。无标记保留中性色，避免从部分检查推断整体健康。卡级标记用 ↳ 提示上级。</td></tr>
+</tbody></table>
+<h2>05　后台只读接口</h2>
+<p>GET 接口统一使用 <code>/api/cluster-view/</code> 前缀。所有参数只允许已知层级、模式、库存对象及有界分页。响应带 schema_version、cluster_id、source、topology_version、as_of_ms 和状态。仅允许访问当前演示集群。</p>
+<table><thead><tr><th>相对路径</th><th>请求和返回</th><th>一致性要求</th></tr></thead><tbody>
+<tr><td>topology</td><td>一次返回主机、所属域、Leaf、Spine 和库存统计。</td><td>静态库存按版本缓存。详细链路按需读取。其余请求传 version 对齐库存。</td></tr>
+<tr><td>search</td><td>q 支持节点、布线主机名、设备或端口。</td><td>先匹配确切身份，模糊查询最多显示 30 项。</td></tr>
+<tr><td>state</td><td>mode=live 返回运行状态、事件版本、场景及对象角色。mode=inspection 返回报告窗口、报告键、证据、缺口及未绑定对象。</td><td>两套响应分开构造。诊断响应禁止出现场景名、预设命中或注入事件。</td></tr>
+<tr><td>paths</td><td>指定 src、dst、network、plane 与版本，返回按方向排列的候选边。</td><td>只算布线。界面按当前模式叠加证据，状态变化不影响候选路径。</td></tr>
+<tr><td>detail</td><td>携带 id 与 offset，按 32 条分页返回静态双端链路。页面仅叠加所选模式的 state 快照。</td><td>对象不存在返回 404，参数错误 400，版本不一致 409 并提示刷新。来源中断返回 503，保留失效提示。</td></tr>
+</tbody></table>
+<p>实况从控制器在锁内取得一致快照，锁外计算映射。避免用 <code>/api/sim-metrics</code> 驱动页面，因为该调用会投递模拟日志。诊断读取与 <code>/api/sim-results</code> 相同的已发布快照。结合 facts、logs、by_node、覆盖统计与证据引用，在临时任务库关闭前保存必要的节点、卡、交换端口绑定和缺口。缺少对象级覆盖时仅展示已知证据，不从汇总反推全体正常。</p>
+<p>报告按集群、来源、作业、轮次、时间窗和版本核对。使用 <code>/api/sim-latest-report?end=…</code> 下载指定报告，过期后提示重新选择。重启后 ok=false 时显示“历史快照，待刷新”。旧快照缺拓扑版本时允许读原报告，禁用当前图映射。任务卡扩展须经已有夜莺身份与工具接口读取授权任务，不能依据相近时间猜测任务。</p>
+<h2>06　渲染、降级与交付</h2>
+<p>采用 HTML 网格、内联 SVG 和原生 JavaScript。全局聚合，展开只绘制选中分支和相邻端点。侧栏变窄时移至图下。前台默认每 5 秒轮询状态，SRE_CLUSTER_VIEW_POLL_SECONDS 可配置 1～120 秒，隐藏标签页暂停，恢复时立即刷新。上次轮询结束后再调度，丢弃早于当前选择的回包。连续两次失败显示失联及最后成功时间。拓扑版本变化时清空选中路径并重新获取。</p>
+<p>在 <a href="../../../deploy/demo/stage.py">演示打包白名单</a> 加入新模块的运行文件和静态资源，沿用<a href="../../../deploy/demo/compose.yaml">现有 Compose</a>、夜莺 v9.4.0 与后台入口。旧版后台、故障模拟、巡检配置及报告下载均纳入回归。回退时恢复上一版镜像与导航，保留模拟状态、登记和旧报告。新快照字段只做兼容性扩展。</p>
+
+<footer><a href="requirements.html">01　需求规格</a><a href="design.html" aria-current="page">02　技术方案</a><a href="project-plan.html">03　开发计划与进展</a></footer><section><h2>07　夜莺任务卡接入边界</h2>
+<p>夜莺 v9.4.0 的<a href="../../assistant/src/nightingale/install_overlay.py">报告路由</a>要求登录，<a href="../../assistant/src/nightingale/sre_tool_source.go">Go 工具桥</a>传递实际用户身份，<a href="../../cluster_inspection/src/service.py">服务端</a>按任务、命名空间、所有者和登记版本核对。后台页面无法从一个任务 ID 取得原始用户身份。现有卡片通道提供 HTML 下载，未发布可按版本匹配的仿真快照。</p>
+<p>V7 需先通过夜莺登录上下文提供所选任务的只读结构化快照，包含任务 ID、原窗口、作业轮次、端点绑定和拓扑版本。仍由现有工具校验任务可见范围。禁止通过共享账号或直接读取任务库代替用户会话。当前保留夜莺原生报告入口。</p></section><section><h2>08　连线整改实现 · demo.4</h2>
+<p><a href="../src/inventory.py">库存</a>保留原始端口键、链路键和版本指纹，以设备标识和库存芯片号派生独立的芯片查询键。原始端点 device、port 仍用于对齐遥测，target 用于页面跳转。芯片号仅在显示时减一。<code>topology</code> 增加 chips、uplinks、bundles。聚合键为超节点与 Spine，分母只来自现存上联。<code>detail</code> 的 edges 仍按 32 条分页，超过一页的设备额外返回完整邻接 adjacent，供主图绘制。</p>
+<p><a href="../src/ui/cluster-view.wiring.js">连线绘制</a>按实际链路汇总，直接异常优先于候选、影响和缺证。局部图按链路键去重并标明折叠数。单设备按端口绘制独立扇形连线，每行最多 8 个端点，小屏每行 4 个。L1、L2、Leaf 和 Spine 使用同一个邻接视图。模拟分组按芯片分列。选中端口不改变路径键。</p>
+<p>交换侧采样状态由两端 sampled 标志计算。报告信号只取当前快照中有双端映射的直接信号与候选。实况的上联拥塞、L2 收光场景按已知模拟方向提示，反向路径不继承同向故障结论。当前没有验证实际 ECMP 选路，不能从接入关系推断所有下挂节点受影响。</p>
+<p><a href="../tests/test_wiring.py">回归用例</a> · <a href="wiring-review.html">原评审</a> · <a href="guide.html">操作与截图</a></p></section><section><h2>09　默认分层总览</h2><p>四个超节点共用同一组列坐标。顶部 RoCE 的汇总线只从各 Spine 连到相应上联分组。中间每台服务器出现一次，点击后在八张卡上方显示 Leaf，下方显示板载 L1。底部灵衢按域、按平面独立分组，各平面只指向自己的 L2 芯片集合。总览线条表达分组关系，逐端口连接仍在独立设备视图查看。两个网络沿用同一版本双端库存，分别筛选异常边，受影响主机在中间标记。</p></section></main></body></html>

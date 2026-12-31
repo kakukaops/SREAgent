@@ -1,5 +1,6 @@
 """Local administration uses the configured filesystem scope without a login."""
 from http.server import ThreadingHTTPServer
+import gzip
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -82,6 +83,42 @@ class AdminTests(unittest.TestCase):
                 self.assertEqual(json.load(post("inject", fault="healthy"))["fault"], "healthy")
                 with patch.object(admin.simulation.publisher, "write"):
                     self.assertIn(b"sre_inspection_log_delivery_ok 1", urlopen(base+"/api/sim-metrics").read())
+                with patch.dict("os.environ", {"SRE_ADMIN_PC_SAMPLING":"1"}):
+                    discovery = base+"/api/pc-sim-targets"
+                    def interval():
+                        row, = json.load(urlopen(discovery))
+                        self.assertEqual(row["targets"], [f"127.0.0.1:{server.server_port}"])
+                        return row["labels"]["__scrape_interval__"]
+                    self.assertEqual(interval(), "60s")
+                    self.assertEqual(json.load(post("interval", seconds=10))["interval"], 10)
+                    self.assertEqual(interval(), "10s")
+                    self.assertEqual(InspectionSimulation(root/"control").control.pc_interval(), 10)
+                    with self.assertRaises(HTTPError) as invalid:
+                        post("interval", seconds=1)
+                    self.assertEqual(invalid.exception.code, 400)
+                    post("stop").close()
+                    self.assertEqual(json.load(urlopen(discovery)), [])
+                    post("start").close()
+                    self.assertEqual(interval(), "10s")
+                    post("interval", seconds=60).close()
+                    self.assertEqual(interval(), "60s")
+                with patch.dict("os.environ", {"SRE_ADMIN_PC_SAMPLING":"0"}):
+                    self.assertNotIn("interval", json.load(post("status")))
+                    with self.assertRaises(HTTPError) as disabled:
+                        post("interval", seconds=10)
+                    self.assertEqual(disabled.exception.code, 404)
+                    with self.assertRaises(HTTPError):
+                        urlopen(discovery)
+                body = b"sample 1\n" * 100
+                with patch.object(admin.simulation, "metrics", return_value=body):
+                    for suffix, encoding, compress in (("?compact=1", "gzip", True),
+                                                        ("?compact=1", "gzip;q=0", False),
+                                                        ("", "gzip", False)):
+                        req = Request(base+"/api/sim-metrics"+suffix, headers={"Accept-Encoding":encoding})
+                        with urlopen(req) as response:
+                            data = response.read()
+                            self.assertEqual(response.headers.get("Content-Encoding"), "gzip" if compress else None)
+                            self.assertEqual(gzip.decompress(data) if compress else data, body)
                 with patch("modules.simulation.src.inspect_live.run", return_value=({}, b"<html>test</html>")):
                     with post("report", seconds=150) as reply:
                         self.assertIn("inspection-150s.html", reply.headers["Content-Disposition"])

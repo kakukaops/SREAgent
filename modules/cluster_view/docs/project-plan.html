@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>集群仿真开发计划与进展 · A3 集群仿真</title><style>
+*{box-sizing:border-box}body{margin:0;background:#f2f6f8;color:#203748;font:16px/1.75 system-ui,"Microsoft YaHei",sans-serif}main{max-width:1120px;margin:auto;padding:24px clamp(14px,4vw,48px) 50px}nav,footer{display:flex;flex-wrap:wrap;gap:10px 20px;padding:12px 0}a{color:#006e76;text-underline-offset:4px}nav a{text-decoration:none}[aria-current]{font-weight:700;border-bottom:3px solid}header{background:#113447;color:white;padding:26px;border-radius:12px;margin:10px 0 24px}small{color:#98e6d9;letter-spacing:.05em}h1{margin:6px 0;font-size:clamp(25px,4vw,35px)}h2{margin:32px 0 10px;font-size:22px}p{margin:8px 0}section,figure,aside{margin:14px 0;padding:18px;background:white;border:1px solid #d6e1e6;border-radius:10px}aside{border-left:5px solid #00827e;background:#e7f7f4}table{border-collapse:collapse;width:100%;background:white;font-size:15px}th,td{text-align:left;vertical-align:top;padding:10px;border:1px solid #d5e1e7;overflow-wrap:anywhere}th{background:#234c62;color:white}td:first-child{font-weight:650;min-width:70px}tr:nth-child(even){background:#f8fbfc}code,pre{font:14px/1.65 monospace;white-space:pre-wrap;overflow-wrap:anywhere}pre{background:#173749;color:#ecffff;padding:15px;border-radius:8px}.row,.two{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.two{grid-template-columns:1fr 1fr}figure div{min-width:0}.box{padding:12px;border:1px solid #aeccd8;border-radius:7px;text-align:center;background:#eff7fb;overflow-wrap:anywhere}.bad{color:#972727;border:2px solid #ca4845;background:#fff0ef}.warn{color:#814900;background:#fff5df;border-color:#c88e2c}.good{color:#006454;background:#e7f6ee;border-color:#54a890}.arrow,figcaption{text-align:center;color:#496479;margin:7px 0;font-size:14px}.path{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px}.path b{color:#a22525}footer{margin-top:25px;border-top:1px solid #bccfd8}
+@media(max-width:720px){.row{grid-template-columns:1fr 1fr}.two{grid-template-columns:1fr}table{font-size:13px}td,th{padding:6px}figure{padding:10px}}@media print{body{background:white}main{padding:0}nav,footer{display:none}tr,figure,aside{break-inside:avoid}h2{break-after:avoid}header,th{background:white;color:#183446}small{color:#006454}}
+</style></head><body><main><nav><a href="../../../docs/system/modules.html#context">系统目录</a><a href="requirements.html">01　需求规格</a><a href="design.html">02　技术方案</a><a href="project-plan.html" aria-current="page">03　开发计划与进展</a></nav>
+<header><small>A3　/　集群仿真　·　开发计划与进展　·　2026-12-30　·　设计基线 v1</small><h1>集群仿真开发计划与进展</h1><p>按需求编号验收，每个阶段记录交付物、验证方式和遗留问题。本文是模块唯一进展表，开发时在这里更新。</p></header>
+
+<aside id="current"><a href="../../topology/docs/scale.html#pc">本机低频模式</a>已启用，正式演示前在故障模拟页切换 10 秒并重新预热。<b>2026-12-30　分层总览已在本机后台上线。</b>　上方 RoCE、中间服务器、下方灵衢。保留分网下钻和通信路径。<a href="guide.html">操作手册与截图</a>已更新。此前构建的 demo.4 不包含这次页面调整。第三阶段及 V7 的条件未变化。</aside>
+<p><a href="guide.html">使用手册与实测截图</a> · <a href="design.html">接口与 V7 核对结论</a> · <a href="../../../deploy/docs/a3-demo-deploy.html">部署手册</a> · <a href="../tests/test_state.py">场景和证据隔离测试</a></p>
+<section><h2>连线整改</h2><p><a href="wiring-review.html">评审依据与验收口径</a>。保留 4 × 256 模拟规模、双端身份与旧快照。双 Die、SIO 和实网布线另行核实。</p>
+<table><thead><tr><th>阶段</th><th>工作</th><th>通过条件</th></tr></thead><tbody>
+<tr><td>W1 已通过</td><td>异常边去重、分组与芯片拆分、上联聚合</td><td>八条边均可见，优先级与返回顺序无关，移除测试边时数量和候选路径同步减少。</td></tr>
+<tr><td>W2 已通过</td><td>双向展开、逐段采样与报告信号</td><td>验证 L1 16 上联、L2 32 下联、Leaf 和 Spine 邻接、双向端口、路径标记、交付包。</td></tr>
+</tbody></table></section><h2>01　里程碑与依赖</h2>
+<figure><div class="box good">V0　需求、设计、计划　✓</div><div class="arrow">↓</div><div class="box">V1　库存与身份对齐 ✓</div><div class="arrow">↓</div><div class="two"><div class="box">V2　后台入口与二维拓扑 ✓<br>↓<br>V3　通信路径与局部详情 ✓</div><div class="box">V4　仿真实况与 26 个场景 ✓<br>V5　独立报告证据映射 ✓</div></div><div class="arrow">↓ V2～V5 联调</div><div class="box">V6　首版验收与离线交付 ✓</div><div class="arrow">↓ 接入条件满足后</div><div class="box warn">V7　夜莺任务卡结果扩展 · 条件未满足</div></figure>
+<table><thead><tr><th>阶段与状态</th><th>依赖与需求</th><th>工作和交付物</th><th>退出条件</th><th>估算人日</th></tr></thead><tbody>
+<tr><td>V0 已完成</td><td>R01～R10</td><td>建立独立目录，完成需求、技术方案、计划和系统索引。</td><td>引用、规模、场景和需求追踪关系核对通过。</td><td>已完成</td></tr>
+<tr><td>V1 已通过</td><td>V0 · R02～R05</td><td>编写 inventory、测试夹具和只读拓扑接口。固定库存版本及对象键。</td><td>两种规模隔离。所有逻辑链路键唯一，采样端点可反查，跨域同名端口不混淆。</td><td>1～2</td></tr>
+<tr><td>V2 已通过</td><td>V1 · R01～R04、R09～R10</td><td>后台接入、四域总览、网络切换、搜索、面包屑、服务器与卡详情。</td><td>同页完成四域到单卡下钻和返回，刷新保留有效选择。非模拟环境入口与接口关闭。</td><td>2～3</td></tr>
+<tr><td>V3 已通过</td><td>V2 · R04、R05、R08</td><td>实现 paths、双端选择、方向、候选分支、单端缺证和端口抽屉。</td><td>同机、同 Leaf、跨 Leaf、跨域、灵衢同平面、未知端点均有对照。无虚构路径。</td><td>2～3</td></tr>
+<tr><td>V4 已通过</td><td>V1，联调需 V2、V3 · R06、R08、R09</td><td>实现 live、实时刷新、故障位置和影响分层，与原注入页联动。</td><td>下表 26 个场景逐个检查。切换、暂停、恢复、断线、迟到回包不残留误标。</td><td>2～3</td></tr>
+<tr><td>V5 已通过</td><td>V1，联调需 V2、V3 · R07～R09</td><td>补充快照绑定字段，编写 evidence 和详情接口，接入后台 150 秒报告。</td><td>同一报告在变更注入后展示不变，缺证不补猜，下载窗口一致，无自动创建任务。</td><td>2～3</td></tr>
+<tr><td>V6 已通过</td><td>V2～V5 · 全部首版需求</td><td>联调、页面与负载测试、打包白名单、离线安装复验、操作手册及回退验证。</td><td>下列放行条件通过，记录包名、版本、测试结果和限制。</td><td>2～3</td></tr>
+<tr><td>V7 受阻</td><td>V6 · R07、R09 扩展</td><td>核对夜莺 v9.4.0 结果访问接口、任务身份、报告版本与对象证据。验证后接入 10／15 分钟卡。</td><td>手动提交各一次，按任务 ID 选择，切换不重复提交。身份或版本不匹配时拒绝叠图。</td><td>核对接口后估算</td></tr>
+</tbody></table>
+<p>V1～V6 按一名开发者串行投入初估 <b>11～17 人日</b>，含自动化、界面联调和演示包验证。假设现有布线和模拟控制语义稳定，复用现有报告存储。V1 后按身份缺口、V5 后按快照字段差异更新估算。未承诺上线日期，V7 与客户真实网络适配均未计入。</p>
+<h2>02　仿真实况验收矩阵</h2>
+<p>逐个场景在隔离的模拟环境测试，保存注入前、注入后、恢复后的对象键、界面状态和截图。下列预期约束实况。巡检视图只按报告断言，不能用场景表补齐未检出的异常。</p>
+<table><thead><tr><th>分组</th><th>场景 ID</th><th>重点检查</th></tr></thead><tbody>
+<tr><td>基线与缺口</td><td><code>healthy scrape visibility</code></td><td>健康对照无注入点。抓取失败或清单缩小显示未知与受影响范围，不能删除库存对象或断言服务器宕机。</td></tr>
+<tr><td>主机与存储</td><td><code>cpu memory disk full nfs mixed</code></td><td>区分主机资源、挂载与共享 NFS。nfs 涉及前两台。mixed 分别标出 01 磁盘和 02 内存，计数去重。</td></tr>
+<tr><td>任务与应用</td><td><code>pod schedule input checkpoint loss idle</code></td><td>展示工作负载、调度、取数、保存、训练状态或进程数。绑定不足时留在任务层。</td></tr>
+<tr><td>NPU</td><td><code>card-slow ecc hbm</code></td><td>分别核对低频、ECC 与复位、容量耗尽。卡号与模拟器一致，其他卡不跟随变红。</td></tr>
+<tr><td>RoCE</td><td><code>roce-link optics switch-fault chassis</code></td><td>单端接入断链、光模块退化、01 到 04 的共享上联拥塞和交换机供电散热分开检查。端口与整机分别计数。</td></tr>
+<tr><td>灵衢</td><td><code>electrical lingqu-fault ub-shared</code></td><td>核对 P3 电口、单个 L2 下联光衰及三个下联异常。按同一 L2 聚合，保留三条端口证据。</td></tr>
+<tr><td>码表</td><td><code>codes</code></td><td>分别列出内存与交换机事件，标明组合验证，不能合并为单一故障。</td></tr>
+</tbody></table>
+<h2>03　首版放行条件</h2>
+<table><thead><tr><th>验收项</th><th>操作及证据</th></tr></thead><tbody>
+<tr><td>库存与身份</td><td>千卡核对 128 台、1,024 卡、22,592 条唯一逻辑链路、3,840 个采样交换端口。另测六节点、端点重名、缺卡、错平面与重复输入。保存命令和结果。</td></tr>
+<tr><td>证据独立</td><td>用相同快照分别配不同实况，比较诊断投影完全一致。覆盖无报告、旧版缺字段、报告已轮转、时间跨恢复点、快照缺口、无任务权限。检查浏览器请求无注入、提交或指标投递。</td></tr>
+<tr><td>人工演示</td><td>用原面板注入 ECC、共享拥塞和灵衢多下联，逐一恢复。独立手动生成 150 秒报告并按窗口核对。30 秒下载不替换已发布快照。验证旧配置页、原模拟页和夜莺跳转。</td></tr>
+<tr><td>性能建议值</td><td>在记录配置的本机千卡环境、1366×768 与 1920×1080 各测 10 次。首屏可操作中位数 ≤ 2 秒，已缓存的下钻 ≤ 500 毫秒，前台 5 秒轮询时注入到显示 ≤ 7 秒。记录每次耗时和最大值，超限需复核。仅作为开发目标。</td></tr>
+<tr><td>容错与交付</td><td>模拟 API 超时、乱序、重启和拓扑版本切换，确认标记失效并能恢复。离线 Compose 新装和复用旧卷各测一次，验证无新增端口、无外网请求、历史报告可下载或明确提示限制。回退后原入口可用。</td></tr>
+</tbody></table>
+<h2>04　进展记录</h2>
+<p>每项按“待开发 → 开发中 → 待验证 → 已通过”更新。受阻时补充阻塞对象、影响范围和恢复条件。验证记录区分源码、离线夹具、本机模拟和客户现场。未完成验收的项目不得标为通过。</p>
+<table><thead><tr><th>日期</th><th>阶段</th><th>结果和依据</th></tr></thead><tbody>
+<tr><td>2026-12-30</td><td>V0</td><td>完成<a href="requirements.html">需求规格</a>、<a href="design.html">技术方案</a>和本计划。按源码核对 links、ports、SCENES、Results 的规模与发布条件，仅有文档和库存核对结果。</td></tr>
+<tr><td>2026-12-30</td><td>V1 已通过</td><td>库存索引和双端唯一性校验完成。sample、1024 两种规模的库存和路径单测均通过，千卡核对 22,592 条链路及 3,840 个采样端口。只读 HTTP 路由随 V2 联调。</td></tr>
+<tr><td>2026-12-30</td><td>V2 已通过</td><td>已增加后台首页入口、仿真环境开关、只读路由和离线包白名单。实况与报告分开投影，等待页面联调。</td></tr>
+<tr><td>2026-12-30</td><td>V2 已通过</td><td>独立后台页面、两种网络、设备搜索与单卡下钻已实现。Chrome 1366×768 和 1920×1080 各 10 次，图例底边为 715 和 956 像素，无横向溢出。</td></tr>
+<tr><td>2026-12-30</td><td>V3 已通过</td><td>同 Leaf、跨域双 Spine、同机与灵衢 16 条同平面候选路径通过单测。浏览器验证预设方向和共享上联双端详情。</td></tr>
+<tr><td>2026-12-30</td><td>V4 已通过</td><td>已在两种规模逐个测试全部 26 种场景的投影与恢复。浏览器核对 RoCE 拥塞、灵衢多下联、模式切换。待离线环境端到端验证。</td></tr>
+<tr><td>2026-12-30</td><td>V5 已通过</td><td>实况与巡检视图分离。已验证无快照、身份不匹配、缺卡、错误轮次、单端绑定和实况隔离。待独立演示环境实际发布报告。</td></tr>
+<tr><td>2026-12-30</td><td>V5 补测</td><td>延长 RoCE 共享上联拥塞场景后，第二次 150 秒报告映射到 A3-01-leaf-01 的 sim-up-a 与 Spine A 对端。窗口仍包含之前的灵衢信号，链路位置可核对，不能把全部信号归为同一故障。30 秒补查后原快照结束时间保持不变。</td></tr>
+<tr><td>2026-12-30</td><td>V6 已通过</td><td>全模块 695 项测试、1,057 个子测试通过。已在本机后台启用入口。隔离 Compose 从 demo.2 升级后保留 ECC 场景，继续核对实际报告与空卷安装。</td></tr>
+<tr><td>2026-12-30</td><td>V4 已通过</td><td>两种规模各 26 场景投影与恢复通过。独立 Compose 验证 ECC、RoCE 共享上联、灵衢三个下联故障后已恢复健康。浏览器正常轮询可见延迟 4.954 与 4.969 秒，失联、恢复及乱序测试通过。</td></tr>
+<tr><td>2026-12-30</td><td>V5 已通过</td><td>独立千卡环境完成一次 150 秒后台手动报告。核对 sim-node-01 卡 0、P3 三条灵衢下联、同窗 HTML 下载一致及恢复后快照不变。该窗口未核到独立 RoCE 链路信号，未用实况补齐。</td></tr>
+<tr><td>2026-12-30</td><td>V5 补测</td><td>延长 RoCE 共享上联拥塞场景后，第二次 150 秒报告映射到 A3-01-leaf-01 的 sim-up-a 与 Spine A 对端。窗口仍包含之前的灵衢信号，链路位置可核对，不能把全部信号归为同一故障。30 秒补查后原快照结束时间保持不变。</td></tr>
+<tr><td>2026-12-30</td><td>V6 已通过</td><td>demo.3 已通过压缩包校验、独立空卷启动、demo.2 原卷升级、回退再升级。自检 1,024 卡、4/4 目标，报告逐字节比对一致。本机 18090 页面通过 Chrome 只读验证。</td></tr>
+<tr><td>2026-12-30</td><td>V7 受阻</td><td>V1～V6 首版已完成，V7 已核对接口。夜莺需要原登录用户与任务授权，后台无对应用户会话，任务卡通道也没有发布带拓扑版本的结构化快照。待夜莺按当前登录会话提供授权快照后再接入。保留原生报告。</td></tr>
+<tr><td>2026-12-30</td><td>V2 / V3 修复</td><td>原先选服务器会丢失卡号，整机只显示接入端，进入通信路径还会沿用跨域端点。现已继承网络、超节点和平面，保留卡号，整机可查同域灵衢路径。按 H001～H128 展示库存位置并保留原编号。两种规模各 6 个测试、26 个子测试通过。核对 1,984 对同域服务器的 13,888 组平面交集。Chrome 已验证 H033 与 sim-node-04 查找一致、整机与混合端点、跨域提示及全部七个平面。本次修复随 demo.4 交付，旧版 demo.3 不含此变更。</td></tr>
+<tr><td>2026-12-30</td><td>连线评审</td><td><a href="wiring-review.html">检查记录与整改建议</a>。复核 22,592 条边、8,128 对服务器、3,840 个采样交换端点。路径交集符合模拟拓扑，浏览器复现同一平面 8 条异常只画 6 条。当前为评审结果，未变更程序与部署。</td></tr>
+<tr><td>2026-12-30</td><td>分层总览 · 已验证</td><td>浏览器在 1366 × 768 核对 32 个 Leaf、128 台服务器、28 个域内平面及图例。隔离实况验证 RoCE 拥塞和灵衢 P3 多下联两种注入只标记各自网络。本机 18090 只读验证服务器上下接入、平面、上联及路径跳转。底层连线与判据不变。</td></tr>
+<tr><td>2026-12-30</td><td>PC 首轮降频（已更新）</td><td><a href="../../topology/docs/scale.html#pc">本机降频及测量口径</a>。千卡 5→10 秒并启用 gzip，小型示例 5→30 秒，历史 Rank 证据 15→120 秒。热加载后目标均在线，千卡单次样本量不变。21 项测试与 26 个子测试通过。客户离线包与页面状态刷新间隔保持原值。</td></tr>
+<tr><td>2026-12-30</td><td>PC 日常 60 秒</td><td><a href="../../topology/docs/scale.html#pc">PC 低频运行与测量</a>。本机健康模拟保持开启，默认改为 60 秒，故障模拟页可切回 10 秒。小型样例 120 秒，旧回放暂停时同步移除 Rank 抓取目标。实测时间戳间隔 60 秒，单次 74,505 条。31 项测试、52 个子测试通过。客户 Compose 未改。</td></tr>
+</tbody></table>
+<p>回归入口　运行 <code>python3 -B -m pytest -q -p no:cacheprovider modules/cluster_view/tests</code>。首版放行前运行 <code>python3 -B -m pytest -q -p no:cacheprovider modules</code>，另行保存真实浏览器和离线安装验收记录。文档检查使用 <code>python3 -B tools/project_context.py --check</code> 与 <code>git diff --check</code>。</p>
+
+<footer><a href="requirements.html">01　需求规格</a><a href="design.html">02　技术方案</a><a href="project-plan.html" aria-current="page">03　开发计划与进展</a></footer><h2>05　首版验收数据（demo.3 历史记录）</h2>
+<p>2026-12-30，Linux x86_64 本机 Chrome 无头浏览器。临时后台实测前台轮询可见延迟 4.941 秒和 4.945 秒，缓存下钻 102 和 103 毫秒。每个场景先切到健康对照，再注入，核对状态与标记，最后恢复。26 组截图和状态记录在本机构建目录 <code>output/demo-build/cluster-view-checks/</code>。选取三张放入操作手册。完整场景矩阵验证显示逻辑，只有文中列出的场景执行了真实监控软件和巡检联调。</p>
+<table><thead><tr><th>本机后台分辨率</th><th>首屏 10 次耗时（毫秒）</th><th>中位数 / 最大值</th></tr></thead><tbody>
+<tr><td>1366 × 768</td><td>296、135、120、116、120、116、113、111、111、113</td><td>116 / 296</td></tr>
+<tr><td>1920 × 1080</td><td>111、120、120、112、118、116、113、178、117、119</td><td>117.5 / 178</td></tr><tr><td>2026-12-30</td><td>W1 已通过</td><td>按稳定双端键索引芯片与聚合线，不修改原始报告身份。</td></tr>
+<tr><td>2026-12-30</td><td>W1 已通过</td><td>浏览器验证 8 条不同标记边能从 6 / 8 展开到 8 / 8，重复证据只计一次。实测 P3 有 16 个芯片入口，芯片与模拟分组分别返回 32 和 64 个端口。移除一条测试上联后，聚合和候选路径同步减少。</td></tr>
+<tr><td>2026-12-30</td><td>W2 已通过</td><td>已按双端库存展开灵衢、RoCE 设备邻接，正在复核图形连线、采样标识与实际窗口证据。</td></tr>
+<tr><td>2026-12-30</td><td>W2 已通过</td><td>W1 与 W2 已完成，本机后台 18090 和 demo.4 空卷环境均通过浏览器验证。可按设备展开双端布线，逐段核对采样与窗口信号。第三阶段及 V7 的条件未变化。</td></tr>
+</tbody></table>
+<p>首屏从导航到检测到首个超节点与状态加载完成，检测间隔约 100 毫秒。以上仅为本机示意，不代表客户 SLA。旧版缺身份快照在本机显示仅可下载，空卷显示暂无报告，重启后已绑定的历史报告可核对 138 条标记。离线包位于 <code>output/releases/sreagent-a3-demo-9.4.0-demo.3-linux-amd64.tar.gz</code>，对应校验文件同名加 .sha256。未在客户服务器或 ARM64 验证。</p><h2>06　连线整改验收 · demo.4</h2>
+<p>2026-12-30　<a href="wiring-review.html">原评审</a> · <a href="guide.html">操作手册和新版截图</a>。本机部署及独立 Docker Compose 空卷自检通过，校验 448 个 L2 芯片、64 条 RoCE 上联及 4/4 个采集目标。隔离浏览器覆盖 26 个场景和恢复。1366 × 768 及 1920 × 1080 的图例底边分别为 736、975 像素。</p>
+<p>验证 L1 上联 16 与下联 8，L2 单芯片下联 32 与模拟分组 64，Leaf 上联 2 与接入 32，Spine 下联 32。模拟删去一条上联后分母 8→7，源到目的候选 2→1。浏览器内存构造八条异常边，重复证据不增加计数，列表从 6/8 展开到 8/8。实况与报告采样标签、逆向查看和严重度排序通过脚本验证。</p>
+<p>测试命令 <code>python3 -B -m pytest -q -p no:cacheprovider modules</code> 通过 699 项测试及 1,057 个子测试。<code>node modules/cluster_view/tests/wiring-ui.cjs</code> 通过。千卡和六节点分别执行模块测试，各 9 项、26 个子测试通过。</p>
+<p>最新离线包 <code>output/releases/sreagent-a3-demo-9.4.0-demo.4-linux-amd64.tar.gz</code> 已通过 SHA-256 校验。沿用模拟布线和原采样集合，未扩大指标采集、未核验客户实网选路。双 Die、SIO、网口冗余以及机框与芯片的实际对应关系等待现场资料。</p></main></body></html>

@@ -190,10 +190,10 @@ python3 -m modules.cluster_inspection.src.vendor_rules modules/cluster_inspectio
 <p>先核实窗口三段心跳、对象、时间、分片及来源。排除计划事件并按 origin_id 去重。Pod 必须匹配作业尝试和完整时段分配。消息按短语，模板或故障码按精确条件。频率规则须同时满足计数、倍率、绝对增幅和两侧对照要求，缺分母或未达到 min_requests 时未决。</p>
 <p><a href="https://github.com/kubernetes/kubernetes/blob/v1.32.0/pkg/kubelet/events/event.go">kubelet 事件定义</a>与<a href="https://github.com/kubernetes/kubernetes/blob/v1.32.0/pkg/kubelet/eviction/helpers.go">驱逐事件定义</a>提供 FailedMount、FailedAttachVolume、BackOff、Unhealthy、NodeNotReady、Evicted 的原因名。按对象类型、UID、原因及事件时间归一到模板。其余模板名、动作与触发条件由项目定义，不是厂商原始消息。</p>
 <p>归一后的恢复动作 up、recovery、recovered、cleared、resolved 不进入信号和频率计数。缺失或采用其他拼写的动作需先在上游澄清。每请求频率的分母要求请求记录去重后入库。</p>
-<p>扩展库增加 21 个 BMC SEL、1 个 BMC 当前事件和 3 个交换机活动告警码。依照下表固定版本的 TK 码义核实，按精确码族、组件、版本、码值和 raise 动作匹配。其余 99 条资料用于解释与复核。另有 4 个重试模板来自项目定义，须核实日志和请求口径。</p>
+<p>扩展库包含 3 个交换机活动告警码。依照下表固定版本的 TK 码义核实，按精确码族、组件、版本、码值和 raise 动作匹配。其余 {len(items) - 3} 条资料用于解释与复核。另有 4 个重试模板来自项目定义，须核实日志和请求口径。</p>
 {logs}
 <h2 id="knowledge">四、故障码、插件策略与诊断器的边界</h2>
-<p>在线结构化事件由 a3_native_logs.py 和 log_evidence.py 归一。VRP 端口变化需要唯一端口及明确方向，CANN、HCCL 的码须结合组件和版本。FaultDiag、BMC 与插件不是同一码空间。举例：{upstream("bmc_err_code_config.py","40-54")} 把 0x80E01801 与 HBM 多比特 ECC 事件关联，附带设备定位条件。{upstream("faultCode.json","1")} 中的处理策略不能代替设备故障解释。原始日志与转发副本不重复计票。</p>
+<p>在线结构化事件由 a3_native_logs.py 和 log_evidence.py 归一。VRP 端口变化需要唯一端口及明确方向，CANN、HCCL 的码须结合组件和版本。FaultDiag、设备插件和交换机的事件码必须按来源区分。{upstream("faultCode.json","1")} 中的处理策略不能代替设备故障解释。原始日志与转发副本不重复计票。</p>
 <details><summary>展开 {len(items)} 条来源记录与适用条件</summary><p>TK 指 FaultDiag Toolkit 固定源码快照，DP 指 Device Plugin，FD 指诊断器内部符号。供人工复核，只有明确接入的规则才执行。</p>{refs}</details>
 <h2 id="sources">五、版本、原始依据和维护方法</h2>
 <p id="workbooks">NPU 字段按 <a href="{NPU}">MindCluster v26.2.0 Prometheus 接口</a>核对，行号指 Markdown 源文件。另据固定提交 e1c32ef7 的两个工作簿标出 HDK 接口页签与行号，以及数据信息说明 labels 行号。两套版本不能自动视为相同。三项动态 X 指标必须核实该型号的链路或 Lane 编号。</p>

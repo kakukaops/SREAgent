@@ -25,7 +25,7 @@ class TestInspectionReplay(TestCase):
         item,_,_,cost,coverage=service.validate_registry(config,sim.NAMESPACE)["a3-inspection"]
         self.assertEqual(coverage["expected_pairs"],len(sim.layout()))
         self.assertEqual(coverage["planned_pairs"],9538)
-        self.assertEqual(coverage["log_targets_rules"],390)
+        self.assertEqual(coverage["log_targets_rules"],258)
         self.assertLessEqual(cost["es"],item["budget"]["es_requests"])
         current=workflow.materialize(item,dict(start_ms=STAMP-150000,end_ms=STAMP))
         for step in range(4):
@@ -73,7 +73,9 @@ class TestInspectionReplay(TestCase):
                         if all((v in doc.get("body","") if k=="message" else doc.get(k)==v)
                                for k,v in rule["match"].items()):
                             emitted.add(rule["id"])
-        self.assertEqual(len(emitted),55)
+        self.assertEqual(set(sim.EVENTS["ecc"].split()),{"device-reset","runtime-code"})
+        self.assertFalse(any("bmc" in name.lower() for name in emitted))
+        self.assertEqual(len(emitted),33)
         self.assertEqual(emitted,{r["id"] for s in sim.sources() for r in s["rules"]})
 
     def test_counter_survives_restart_and_pause(self):
@@ -200,5 +202,5 @@ for switches, training, missing in ((True, True, 0), (False, True, 12514),
     assert requests["prom"] <= item["budget"]["prom_requests"]
 item["nightingale"].pop("es")
 _, _, _, requests, status = service.validate_registry(cfg,sim.NAMESPACE)["a3-inspection"]
-assert requests["es"] == 0 and status["log_targets_rules"] == 1960
+assert requests["es"] == 0 and status["log_targets_rules"] == 1784
 """], check=True, cwd=Path(__file__).resolve().parents[3], env=dict(os.environ, SRE_SIM_SCALE="1024"))

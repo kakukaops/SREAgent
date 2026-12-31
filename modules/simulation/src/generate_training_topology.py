@@ -234,6 +234,8 @@ def write_scrape_config(output, include_fixture_replay=False):
         jobs.append(("a3-fabric-trends", "/a3-fabric-trends.prom", 5))
     if (output / "a3-live-ports.json").is_file():
         jobs.append(("a3-live-ports", "/a3-live-ports.prom", 60))
+    # Respect the same pause switch for archived Rank evidence on workstations.
+    jobs.append(("a3-rank-diagnostic-evidence", "/a3-rank-evidence.prom", 120))
     scrape = ["scrape_configs:"]
     for name, metrics_path, interval in jobs:
         scrape.extend([f"  - job_name: {name}", f"    scrape_interval: {interval}s",
@@ -243,9 +245,6 @@ def write_scrape_config(output, include_fixture_replay=False):
         if name in CASES and (output / "npu-snapshot.prom").is_file():
             scrape.extend(["    metric_relabel_configs:", "      - source_labels: [__name__]",
                            "        regex: sre_sim_npu_(clock_hertz|compute_active_ratio)", "        action: drop"])
-    scrape.extend(["  - job_name: a3-rank-diagnostic-evidence", "    scrape_interval: 15s",
-                   "    metrics_path: /a3-rank-evidence.prom", "    static_configs:",
-                   '      - targets: ["exporter:8000"]'])
     (output / "prometheus.yaml").write_text("\n".join(scrape) + "\n")
 
 

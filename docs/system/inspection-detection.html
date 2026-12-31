@@ -86,7 +86,7 @@ MAD = 各样本与中心值之差的绝对值的中位数
 <aside>瞬时偏移至少需要 23 个原始点，速率和比值至少需要 24 个。15 秒采样、5 分钟窗口通常只有 20～21 点，此时返回未决。如果从窗口开始就已持续退化，窗内比较也可能漏判。</aside>
 <p class="line">统计检测 <a href="../../modules/cluster_inspection/src/catalog_checks.py#L112">catalog_checks.py · shift · L112</a>　规则选择 <a href="../../modules/cluster_inspection/src/catalog_checks.py#L279">catalog_checks.py · apply · L279</a></p>
 <h2 id="logs">03　日志如何判异常</h2>
-<p>主动日志检查按计划中的 <code>log_scan.sources[].rules</code> 构造 ES 查询，按节点、Pod、交换机或端口聚合。原有 26 条，扩展库增加 25 个版本化事件码和 4 类重试频率检查，共 55 条。客户现场需要匹配实际索引、模板和标签。</p>
+<p>主动日志检查按计划中的 <code>log_scan.sources[].rules</code> 构造 ES 查询，按节点、Pod、交换机或端口聚合。原有 26 条，扩展库增加 3 个交换机活动告警码和 4 类重试频率检查，共 33 条。客户现场需要匹配实际索引、模板和标签。</p>
 <h3>事件模板、消息短语和错误码</h3>
 <table><thead><tr><th>匹配方式</th><th>登记示例</th><th>执行条件</th></tr></thead><tbody>
 <tr><td>事件模板</td><td>内核 <code>oom-kill</code>、K8s <code>FailedMount</code></td><td>精确匹配模板，示例还要求动作等于 <code>raise</code>。</td></tr>
@@ -137,8 +137,8 @@ MAD = 各样本与中心值之差的绝对值的中位数
 <tr><td>测试</td><td><a href="../../modules/cluster_inspection/tests/test_a3_scope.py">tests/test_a3_scope.py</a>　<a href="../../modules/cluster_inspection/tests/test_catalog_checks.py">tests/test_catalog_checks.py</a>　<a href="../../modules/cluster_inspection/tests/test_vendor_rules.py">tests/test_vendor_rules.py</a>　<a href="../../modules/cluster_inspection/tests/test_rule_library.py">tests/test_rule_library.py</a>　<a href="../../modules/cluster_inspection/tests/test_log_scan.py">tests/test_log_scan.py</a></td></tr>
 </tbody></table>
 <h2 id="limits">06　哪些能力还需要现场确认</h2>
-<p>162 项目录均有程序检查。两批共 55 条日志规则已使用隔离 Elasticsearch 和合成记录验证。实际覆盖面取决于巡检计划、客户数据源、有效库存、样本质量及查询预算。</p>
-<aside><b>当前最明显的缺口是未知日志。</b> 现有执行路径依赖已登记的模板、短语、动作和版本化错误码。无法保证发现首次出现的未知模板，也没有通用的非结构化日志异常识别能力。124 条故障参考资料中包含人工复核项，不能等同于自动检测规则。多源关联能帮助核实对象和时间，复杂因果仍需其他证据。</aside>
+<p>162 项目录均有程序检查。两批共 33 条日志规则已使用隔离 Elasticsearch 和合成记录验证。实际覆盖面取决于巡检计划、客户数据源、有效库存、样本质量及查询预算。</p>
+<aside><b>当前最明显的缺口是未知日志。</b> 现有执行路径依赖已登记的模板、短语、动作和版本化错误码。无法保证发现首次出现的未知模板，也没有通用的非结构化日志异常识别能力。93 条故障参考资料中包含人工复核项，不能等同于自动检测规则。多源关联能帮助核实对象和时间，复杂因果仍需其他证据。</aside>
 <aside><b>后续进展　2026-12-29</b>　第 07、08 节保留上一版判断。现已按收敛后的计划实现可选历史比较、扩展规则库和 13 组交叉复核。未知日志挖掘及独立 Agent 继续暂缓。详见<a href="../../modules/cluster_inspection/docs/datasource-plan.html#comparison-plan">交付与验收</a>。</aside>
 <h2 id="gaps">07　追问：未实现的部分是什么原因？</h2>
 <p class="line">2026-12-29 补充答复　·　对应 9.4.0-sre.7 的实现范围</p>
@@ -149,7 +149,7 @@ MAD = 各样本与中心值之差的绝对值的中位数
 <tr><td>固定阈值</td><td>执行逻辑已具备。部分指标只有定义与单位，缺少适用机型的异常限值。</td><td>整理已有规格和适用条件。缺少依据时保留未决，待现场确认。</td></tr>
 <tr><td>纵向、横向比较</td><td>支持 11 项 NPU 指标。分组及身份依赖节点和 Die，尚未适配端口、磁盘及训练进程。</td><td>抽取通用比较逻辑，按对象定义可比条件和变化方向。</td></tr>
 <tr><td>窗内偏移</td><td>82 项支持。若窗口开始时已异常，参考段会包含退化数据。</td><td>补测全窗退化及缺历史场景。实际健康参考需现场数据。</td></tr>
-<tr><td>厂商专项规则</td><td>部分规则已执行，部分仅能离线复核。124 条参考资料还包含码义和人工检查说明。</td><td>逐项区分可在线执行、仅离线复核、缺输入和仅供解释的资料。</td></tr>
+<tr><td>厂商专项规则</td><td>部分规则已执行，部分仅能离线复核。93 条参考资料还包含码义和人工检查说明。</td><td>逐项区分可在线执行、仅离线复核、缺输入和仅供解释的资料。</td></tr>
 <tr><td>确定性日志匹配</td><td>示例登记 26 条规则，适用范围取决于日志源、模板和版本。</td><td>扩充有依据的规则及反例。客户私有格式需核对原文。</td></tr>
 <tr><td>日志频率比较</td><td>通用算法已实现，目前仅 I/O 重试有完整频率示例。</td><td>为其他事件逐项定义计数、分母、历史窗和同类对象。</td></tr>
 <tr><td>未知模板发现</td><td>前期设计从已知规则发起查询，未匹配的日志可能根本不会进入分析。</td><td>用脱敏样本验证模板提取、新模板发现与频率变化。</td></tr>

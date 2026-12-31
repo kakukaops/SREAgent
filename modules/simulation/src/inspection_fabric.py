@@ -156,7 +156,7 @@ def topology_metrics(line):
     for i,node in enumerate(NODES):
         host=HOSTS[i]
         rows.append(line("host_info",1,node_uid=node,host=host,superpod=host[:5],
-                         leaf=access()[i,0].device,host_nic="eth0 / VPC",management="BMC"))
+                         leaf=access()[i,0].device,host_nic="eth0 / VPC"))
         for p in ports():
             if not visible(p,i):
                 continue

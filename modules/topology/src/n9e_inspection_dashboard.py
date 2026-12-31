@@ -176,11 +176,11 @@ def dashboards(source, fleet, topology_source, overview_id, detail_id, admin_por
         "### 所选节点的模拟布线 · 共享上联仅作候选路径\n\n"
         "域内　8 张 NPU ⇄ 7 颗板载 L1（电）⇄ P0–P6 各 16 颗 L2（光）⇄ 同域主机  \n"
         "跨域　NPU 网口 ⇄ Leaf 下联 ⇄ Leaf 共享上联 ⇄ Spine A / B ⇄ 对端 Leaf  \n"
-        "主机　eth0 ⇄ VPC 管理与存储　｜　带外维护通过 BMC")
+        "主机　eth0 ⇄ VPC 管理与存储")
     panels[-1]["layout"]["h"]=6
     y+=4
     table("host-binding","主机与网络平面",metric("sre_patrol_host_info",NODE),
-          {"node_uid":"节点","host":"模拟主机","superpod":"超节点","leaf":"RoCE Leaf","host_nic":"主机网","management":"带外"},
+          {"node_uid":"节点","host":"模拟主机","superpod":"超节点","leaf":"RoCE Leaf","host_nic":"主机网"},
           "host",4,"主机 eth0 承载管理与存储业务，独立于 NPU 训练网络。")
     for role,title in [("leaf_down","八张 NPU → Leaf 直连下联口"),("leaf_up","Leaf → Spine 共享候选上联"),
                        ("l1_down","NPU 0 → 板载灵衢 L1 电口"),("l1_up","灵衢 L1 → L2 光口 · 每平面采样 L2[5]")]:

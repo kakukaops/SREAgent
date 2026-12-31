@@ -134,6 +134,48 @@ def seed_history():
         flush()
 
 
+def migrate_demo(config, db):
+    """Upgrade the bundled synthetic plan and its node board without reseeding."""
+    registry=config/"registry.json"
+    if registry.exists():
+        data=json.loads(registry.read_text())
+        changed=False
+        for item in data["plans"]:
+            plan=item["plan"]
+            if (plan["source"],plan["cluster_id"],plan["inspection_id"]) != (
+                    "synthetic","synthetic-a3-1024","a3-inspection"):
+                continue
+            sources=item.get("log_scan",{}).get("sources",[])
+            keep=[src for src in sources if src["name"] not in {"bmc.sel","bmc.current"}]
+            if len(keep)!=len(sources):
+                sources[:]=keep
+                changed=True
+        if changed:
+            backup=config/"registry-before-inband.json"
+            if not backup.exists():
+                save(backup,json.loads(registry.read_text()))
+            save(registry,data)
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        row=db.execute("""SELECT payload FROM board_payload JOIN board USING(id)
+                          WHERE id=12 AND ident='sreagent-inspection-node' AND group_id=1""").fetchone()
+        if not row:
+            return
+        board=json.loads(row[0])
+        before=json.dumps(board,ensure_ascii=False)
+        for panel in board.get("panels",[]):
+            if panel.get("id")=="host-binding":
+                columns=panel.get("custom",{}).get("columns",[])
+                if "management" in columns:
+                    columns.remove("management")
+                for transform in panel.get("transformations",[]):
+                    transform.get("options",{}).get("renameByName",{}).pop("management",None)
+        after=json.dumps(board,ensure_ascii=False).replace("　｜　带外维护通过 BMC","")
+        if after!=before:
+            db.execute("UPDATE board_payload SET payload=? WHERE id=12",(after,))
+            db.execute("UPDATE board SET update_at=? WHERE id=12",(int(time.time()),))
+
+
 def main():
     wait("http://nightingale:17086/")
     wait("http://elasticsearch:9200/")
@@ -148,6 +190,9 @@ def main():
             raise RuntimeError("Empty demo business group")
         if first or ids.get("public")!=public:
             boards(db,ids)
+        if not first and not ids.get("inband"):
+            migrate_demo(CONFIG,db)
+        ids["inband"]=True
         provision_live_diagnosis.provision(db,1,"sre-topology-replay",
             "http://tools:8086/tools/submit_nightingale_fault_alert",os.environ["SRE_TOOLS_TOKEN"])
     if not (CONFIG/"registry.json").exists():

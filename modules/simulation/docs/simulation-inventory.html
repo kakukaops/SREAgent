@@ -1,8 +1,8 @@
 <!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>模拟环境指标与日志清单</title>
 <style>body{margin:auto;max-width:1150px;padding:3%;color:#14334b;font:16px/1.65 system-ui;background:#f5f9fa}header{background:#12394a;color:white;padding:1.6em;border-radius:14px}nav{padding:1em 0}a{color:#086a76}section{overflow:auto}table{width:100%;background:white;border-collapse:collapse;font-size:14px}td,th{border:1px solid #d5e3e8;text-align:left;padding:8px;overflow-wrap:anywhere;min-width:65px}th{background:#dcf0ec}input{width:90%;max-width:580px;padding:.7em;font-size:16px}aside{border-left:4px solid #d48a18;padding:1em;background:#fff2d9}h2{margin-top:1.5em}tr{break-inside:avoid}</style>
 <header>本机模拟环境　/　2026-12-29 14:12 上海时间<h1>哪些指标和日志现在有数据？</h1>Prometheus 即时查询与 Elasticsearch 分类统计。未注入新故障，恢复或过期后数量会变化。</header><aside>本页保留新增巡检模拟组之前的清单。后续已增加独立数据源任务 a3-inspection，见<a href="inspection-live.html">当前模拟组的完整清单和实测报告</a>。</aside>
-<nav><a href="#a3">A3 指标</a>　<a href="#cpu">其他演示</a>　<a href="#logs">ES 记录</a>　<a href="#compare">162 项对照</a>　<a href="#offline">55 条日志规则</a></nav>
-<aside>A3 有 125 个模拟指标名，另一套演示有 16 个。包含趋势副本、回放状态和诊断输出。序列数不是故障数。单独的 162 项指标和 55 条日志规则是巡检验证范围。</aside>
+<nav><a href="#a3">A3 指标</a>　<a href="#cpu">其他演示</a>　<a href="#logs">ES 记录</a>　<a href="#compare">162 项对照</a>　<a href="#offline">33 条日志规则</a></nav>
+<aside>A3 有 125 个模拟指标名，另一套演示有 16 个。包含趋势副本、回放状态和诊断输出。序列数不是故障数。单独的 162 项指标和 33 条日志规则是巡检验证范围。</aside>
 <p><input placeholder="筛选所有表格，例如 ECC、node_load1、FailedMount" aria-label="筛选表格"></p>
 <p>只读查询两个本机 Prometheus 的活动目标及 count by(job,__name__)，匹配 sre_、node_、kube_、npu_ 和 container_ 前缀。排除 up 等通用自监控项。ES 仅查指定索引分类和文档数，不含所有历史试验索引。</p>
 <h2 id="a3">A3 回放 · Prometheus 29090</h2>
@@ -429,7 +429,7 @@
 <tr><td>训练</td><td>sre_training_checkpoint_seconds</td><td>保存耗时秒数</td><td>未按此口径匹配</td></tr>
 <tr><td>训练</td><td>sre_training_skipped_steps_total</td><td>跳过更新次数</td><td>未按此口径匹配</td></tr>
 </tbody></table></section>
-<h2 id="offline">55 条日志规则 · 独立测试范围</h2><p>原 26 条和扩展 29 条均有隔离 ES 合成验证。以下为规则和示例参数，不能理解为当前实时上报。lab-v1 为演示版本。</p>
+<h2 id="offline">33 条日志规则 · 独立测试范围</h2><p>原 26 条和扩展 7 条均有隔离 ES 合成验证。以下为规则和示例参数，不能理解为当前实时上报。lab-v1 为演示版本。</p>
 <section><table><thead><tr><th>规则与范围</th><th>触发条件</th><th>复核要求</th></tr></thead><tbody>
 <tr><td>I/O 重试 io-retry kernel · 节点</td><td>频率候选 message=I/O retry 且 action=retry。每请求，去重至少 5 次，比较至少 3 个历史窗和 2 台其他主机。两侧均达到 3 倍且增量 ≥ 0.03 次/请求。</td><td>先核实同一挂载、请求分母及采样方式。对照读写时延、存储节点和维护记录。</td></tr>
 <tr><td>内核终止进程 oom kernel · 节点</td><td>出现即留信号 template=oom-kill 且 action=raise</td><td>核实受害 PID、容器限制和所属作业。同机其他租户 OOM 不能归给本作业。</td></tr>
@@ -457,28 +457,28 @@
 <tr><td>文件系统变为只读 filesystem-readonly storage · 节点</td><td>出现即留信号 template=filesystem-readonly 且 action=raise</td><td>确认原挂载可写，排除策略性只读。</td></tr>
 <tr><td>写入空间不足 no-space storage · 节点</td><td>出现即留信号 template=no-space 且 action=raise</td><td>区分配额、空间和 inode 耗尽。</td></tr>
 <tr><td>节点未就绪 NodeNotReady kube-node · 节点</td><td>出现即留信号 template=NodeNotReady 且 action=raise</td><td>核对 NodeNotReady 的 Node UID 和 Ready 状态。</td></tr>
-<tr><td>HBM 多比特 ECC 事件 bmc.sel-80E01801 bmc.sel · 节点</td><td>出现即留信号 component=BMC 且 code_family=bmc.sel 且 product_version=lab-v1 且 action=raise 且 code=0x80E01801</td><td>按下文 FaultDiag Toolkit 码表复核事件对象、端口和清除动作。lab-v1 仅用于回放。</td></tr>
-<tr><td>多比特 ECC，隔离行达到工具所述 64 行 bmc.sel-80E18402 bmc.sel · 节点</td><td>出现即留信号 component=BMC 且 code_family=bmc.sel 且 product_version=lab-v1 且 action=raise 且 code=0x80E18402</td><td>按下文 FaultDiag Toolkit 码表复核事件对象、端口和清除动作。lab-v1 仅用于回放。</td></tr>
-<tr><td>AIV 执行超时并涉及热复位 bmc.sel-80CB800A bmc.sel · 节点</td><td>出现即留信号 component=BMC 且 code_family=bmc.sel 且 product_version=lab-v1 且 action=raise 且 code=0x80CB800A</td><td>按下文 FaultDiag Toolkit 码表复核事件对象、端口和清除动作。lab-v1 仅用于回放。</td></tr>
-<tr><td>AIV 总线访问异常 bmc.sel-80CB8009 bmc.sel · 节点</td><td>出现即留信号 component=BMC 且 code_family=bmc.sel 且 product_version=lab-v1 且 action=raise 且 code=0x80CB8009</td><td>按下文 FaultDiag Toolkit 码表复核事件对象、端口和清除动作。lab-v1 仅用于回放。</td></tr>
-<tr><td>HCCS 断链 bmc.sel-2800004B bmc.sel · 节点</td><td>出现即留信号 component=BMC 且 code_family=bmc.sel 且 product_version=lab-v1 且 action=raise 且 code=0x2800004B</td><td>按下文 FaultDiag Toolkit 码表复核事件对象、端口和清除动作。lab-v1 仅用于回放。</td></tr>
-<tr><td>NPU 健康紧急告警 bmc.sel-56000003 bmc.sel · 节点</td><td>出现即留信号 component=BMC 且 code_family=bmc.sel 且 product_version=lab-v1 且 action=raise 且 code=0x56000003</td><td>按下文 FaultDiag Toolkit 码表复核事件对象、端口和清除动作。lab-v1 仅用于回放。</td></tr>
-<tr><td>与 NPU 连接丢失的告警 bmc.sel-56000005 bmc.sel · 节点</td><td>出现即留信号 component=BMC 且 code_family=bmc.sel 且 product_version=lab-v1 且 action=raise 且 code=0x56000005</td><td>按下文 FaultDiag Toolkit 码表复核事件对象、端口和清除动作。lab-v1 仅用于回放。</td></tr>
-<tr><td>NPU 过热关机事件 bmc.sel-56000009 bmc.sel · 节点</td><td>出现即留信号 component=BMC 且 code_family=bmc.sel 且 product_version=lab-v1 且 action=raise 且 code=0x56000009</td><td>按下文 FaultDiag Toolkit 码表复核事件对象、端口和清除动作。lab-v1 仅用于回放。</td></tr>
-<tr><td>异常下电，可能涉及系统、AI 模组或 NPU bmc.sel-2C000007 bmc.sel · 节点</td><td>出现即留信号 component=BMC 且 code_family=bmc.sel 且 product_version=lab-v1 且 action=raise 且 code=0x2C000007</td><td>按下文 FaultDiag Toolkit 码表复核事件对象、端口和清除动作。lab-v1 仅用于回放。</td></tr>
-<tr><td>上电超时，工具注明主板电压跌落场景 bmc.sel-2C00002B bmc.sel · 节点</td><td>出现即留信号 component=BMC 且 code_family=bmc.sel 且 product_version=lab-v1 且 action=raise 且 code=0x2C00002B</td><td>按下文 FaultDiag Toolkit 码表复核事件对象、端口和清除动作。lab-v1 仅用于回放。</td></tr>
-<tr><td>54 V 上电超时或 NPU 异常掉电 bmc.sel-5D00001D bmc.sel · 节点</td><td>出现即留信号 component=BMC 且 code_family=bmc.sel 且 product_version=lab-v1 且 action=raise 且 code=0x5D00001D</td><td>按下文 FaultDiag Toolkit 码表复核事件对象、端口和清除动作。lab-v1 仅用于回放。</td></tr>
-<tr><td>NPU 供电异常中断 bmc.sel-5D00001F bmc.sel · 节点</td><td>出现即留信号 component=BMC 且 code_family=bmc.sel 且 product_version=lab-v1 且 action=raise 且 code=0x5D00001F</td><td>按下文 FaultDiag Toolkit 码表复核事件对象、端口和清除动作。lab-v1 仅用于回放。</td></tr>
-<tr><td>PSU 过温 bmc.sel-5D000005 bmc.sel · 节点</td><td>出现即留信号 component=BMC 且 code_family=bmc.sel 且 product_version=lab-v1 且 action=raise 且 code=0x5D000005</td><td>按下文 FaultDiag Toolkit 码表复核事件对象、端口和清除动作。lab-v1 仅用于回放。</td></tr>
-<tr><td>液冷装置漏液告警 bmc.sel-12000023 bmc.sel · 节点</td><td>出现即留信号 component=BMC 且 code_family=bmc.sel 且 product_version=lab-v1 且 action=raise 且 code=0x12000023</td><td>按下文 FaultDiag Toolkit 码表复核事件对象、端口和清除动作。lab-v1 仅用于回放。</td></tr>
-<tr><td>液冷泵在位异常 bmc.sel-120000C3 bmc.sel · 节点</td><td>出现即留信号 component=BMC 且 code_family=bmc.sel 且 product_version=lab-v1 且 action=raise 且 code=0x120000C3</td><td>按下文 FaultDiag Toolkit 码表复核事件对象、端口和清除动作。lab-v1 仅用于回放。</td></tr>
-<tr><td>泵转速异常 bmc.sel-120000C7 bmc.sel · 节点</td><td>出现即留信号 component=BMC 且 code_family=bmc.sel 且 product_version=lab-v1 且 action=raise 且 code=0x120000C7</td><td>按下文 FaultDiag Toolkit 码表复核事件对象、端口和清除动作。lab-v1 仅用于回放。</td></tr>
-<tr><td>泵故障 bmc.sel-120000C9 bmc.sel · 节点</td><td>出现即留信号 component=BMC 且 code_family=bmc.sel 且 product_version=lab-v1 且 action=raise 且 code=0x120000C9</td><td>按下文 FaultDiag Toolkit 码表复核事件对象、端口和清除动作。lab-v1 仅用于回放。</td></tr>
-<tr><td>风扇冗余失效 bmc.sel-04000005 bmc.sel · 节点</td><td>出现即留信号 component=BMC 且 code_family=bmc.sel 且 product_version=lab-v1 且 action=raise 且 code=0x04000005</td><td>按下文 FaultDiag Toolkit 码表复核事件对象、端口和清除动作。lab-v1 仅用于回放。</td></tr>
-<tr><td>风扇转速偏差 bmc.sel-04000007 bmc.sel · 节点</td><td>出现即留信号 component=BMC 且 code_family=bmc.sel 且 product_version=lab-v1 且 action=raise 且 code=0x04000007</td><td>按下文 FaultDiag Toolkit 码表复核事件对象、端口和清除动作。lab-v1 仅用于回放。</td></tr>
-<tr><td>风扇背板供电异常 bmc.sel-18000003 bmc.sel · 节点</td><td>出现即留信号 component=BMC 且 code_family=bmc.sel 且 product_version=lab-v1 且 action=raise 且 code=0x18000003</td><td>按下文 FaultDiag Toolkit 码表复核事件对象、端口和清除动作。lab-v1 仅用于回放。</td></tr>
-<tr><td>风扇背板 MCU 自检异常 bmc.sel-1800000D bmc.sel · 节点</td><td>出现即留信号 component=BMC 且 code_family=bmc.sel 且 product_version=lab-v1 且 action=raise 且 code=0x1800000D</td><td>按下文 FaultDiag Toolkit 码表复核事件对象、端口和清除动作。lab-v1 仅用于回放。</td></tr>
-<tr><td>链路降级诊断入口 bmc.current-28000049 bmc.current · 节点</td><td>出现即留信号 component=BMC 且 code_family=bmc.current 且 product_version=lab-v1 且 action=raise 且 code=0x28000049</td><td>按下文 FaultDiag Toolkit 码表复核事件对象、端口和清除动作。lab-v1 仅用于回放。</td></tr>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 <tr><td>CRC 错误快速增长 switch.active-081300BC switch.active · 交换端口</td><td>出现即留信号 component=SWITCH 且 code_family=switch.active 且 product_version=lab-v1 且 action=raise 且 code=0x081300BC</td><td>按下文 FaultDiag Toolkit 码表复核事件对象、端口和清除动作。lab-v1 仅用于回放。</td></tr>
 <tr><td>端口降 Lane switch.active-F10509 switch.active · 交换端口</td><td>出现即留信号 component=SWITCH 且 code_family=switch.active 且 product_version=lab-v1 且 action=raise 且 code=0xF10509</td><td>按下文 FaultDiag Toolkit 码表复核事件对象、端口和清除动作。lab-v1 仅用于回放。</td></tr>
 <tr><td>光链路 LOS 告警 switch.active-8130059 switch.active · 交换端口</td><td>出现即留信号 component=SWITCH 且 code_family=switch.active 且 product_version=lab-v1 且 action=raise 且 code=0x8130059</td><td>按下文 FaultDiag Toolkit 码表复核事件对象、端口和清除动作。lab-v1 仅用于回放。</td></tr>
